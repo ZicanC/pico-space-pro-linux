@@ -338,6 +338,12 @@ changed(unsigned what)
 	}
 }
 
+void
+bars_mark(const char *region)
+{
+	(void)region;
+}
+
 static void
 shots(const char *dir)
 {

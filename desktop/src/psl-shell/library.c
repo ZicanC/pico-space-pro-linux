@@ -599,11 +599,19 @@ shown(struct panel *p, bool on, const char *why)
  * The part.
  */
 
+static bool decided; // whether it opens by itself: once, when the desktop is in view for the first time
+static int decide_timer;
+
 static void
 first_look(void *data)
 {
 	(void)data;
-	if (win_count() == 0 && !app_opening(NULL)) {
+	decide_timer = 0;
+	if (shell_mode != MODE_OPEN) {
+		return; // when it is open again
+	}
+	decided = true;
+	if (win_count() == 0 && !app_opening(NULL) && !lessons_on()) {
 		panel_show(&library, NULL);
 	}
 }
@@ -611,10 +619,8 @@ first_look(void *data)
 static void
 changed(unsigned what)
 {
-	static bool decided;
-	if (!decided && ui_connected()) {
-		decided = true; // psl-spaced sends its windows in a moment
-		ui_timer(DECIDE, first_look, NULL);
+	if (!decided && !decide_timer && ui_connected() && shell_mode == MODE_OPEN) {
+		decide_timer = ui_timer(DECIDE, first_look, NULL); // psl-spaced sends its windows in a moment
 	}
 	if (what & CH_APPS) {
 		panel_redraw(&library);

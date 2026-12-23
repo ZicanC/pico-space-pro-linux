@@ -101,8 +101,14 @@ toast_icon(const char *icon, const char *text)
 {
 	if (toast_instead) {
 		toast_instead(text);
-		return;
+	} else if (shell_mode != MODE_SHUT) { // it may be the name of a file
+		toast_always(icon, text);
 	}
+}
+
+void
+toast_always(const char *icon, const char *text)
+{
 	copy_str(toast_picture, sizeof(toast_picture), icon ? icon : "");
 	copy_str(toast_text, sizeof(toast_text), text);
 	for (char *c = toast_text; *c; c++) {
@@ -138,7 +144,7 @@ safety(const struct sm_msg *m)
 		bool was = away;
 		away = sm_int_or(m, "on", 0) != 0;
 		if (away && !was) {
-			toast_icon("walk", T("You have moved away, check your surroundings", "走远了，看一下周围"));
+			toast_always("walk", T("You have moved away, check your surroundings", "走远了，看一下周围"));
 		}
 	}
 }

@@ -16,12 +16,12 @@
 # 构建：desktop/pkgs/build-pkgs.sh
 pkgname=psl-desktop
 pkgver=0.1.0
-pkgrel=11
+pkgrel=12
 pkgdesc='PICO Space Linux spatial desktop: Wayland windows as OpenXR quad layers'
 arch=('aarch64')
 license=('BSL-1.0')
 depends=('psl-compositor' 'sway' 'wayland' 'openxr' 'vulkan-icd-loader' 'bash' 'systemd' 'util-linux' 'procps-ng'
-         'cairo' 'pango' 'librsvg' 'json-c' 'libxkbcommon' 'systemd-libs' 'glib2')
+         'cairo' 'pango' 'librsvg' 'json-c' 'libxkbcommon' 'systemd-libs' 'glib2' 'libxcrypt')
 makedepends=('wayland-protocols' 'vulkan-headers' 'librime' 'leveldb')
 optdepends=('adobe-source-han-sans-cn-fonts: 外壳和应用的中文，没有中文字体时外壳显示英文'
             'librime: 用拼音打中文'

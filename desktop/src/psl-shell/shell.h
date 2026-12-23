@@ -39,6 +39,8 @@ void app_hide(struct app *a, bool hidden);          // on the library
 bool app_pinned(const struct app *a);               // in the dock
 void app_pin(struct app *a, bool pinned);
 int app_pins(struct app **out, int max); // in the order of the dock
+void apps_expect(void); // for main.c: psl-spaced is connected and does not know what is opening
+void apps_leave_space(int space, int to); // what is opening for this space comes up in another one
 
 /*
  * Windows (wins.c): what psl-spaced and sway say about them.
@@ -54,20 +56,36 @@ struct win
 	char title[128];
 	double w, h;     // dp
 	bool visible, min, locked, only, focus;
+	int space;       // number of the space it belongs to (3.12), 0: psl-spaced has not been told any
+	char host[32];   // the main window of its group (3.13), also in that window itself; "": it is alone
+	int seat;        // in the group: -1 left or above, 0 the main window, 1 right or below
+	bool stacked;    // the group stands one above the other
 	unsigned long order; // the window that was opened or had the focus last has the highest
 };
-extern struct win wins[MAX_WINS];
+extern struct win wins[MAX_WINS]; // of all spaces
 
 struct win *win_find(const char *id);
 struct win *win_focused(void); // or NULL
-int win_count(void);           // windows that have come up, also minimised ones
-int win_of_app(const struct app *a, struct win **out, int max); // newest first
+bool win_here(const struct win *w); // it is in the space in view
+int win_count(void);           // windows that have come up in the space in view, also minimised ones
+int win_of_app(const struct app *a, struct win **out, int max);     // in the space in view, newest first
+int win_of_app_any(const struct app *a, struct win **out, int max); // in all of them
 const char *win_name(const struct win *w); // name of the application, or the title
 void win_raise(struct win *w, const char *from);
 void win_minimise(struct win *w);
 void win_lock(struct win *w, bool on);
 void win_only(struct win *w, bool on);
 void win_close(struct win *w); // asks the application; after 5 s asks the user whether to end it
+void wins_close(struct win *const list[], int n); // several at once: three or more only after a question
+void win_to_space(struct win *w, int space); // with those it is together with
+void win_fetch(struct win *w, const char *from); // raises it; from another space it comes here before, and a message says so
+#define GROUP 3 // so many windows at most stand together
+// The windows of its group in the order in which they stand, left to right or top to bottom. 1: it is alone.
+// psl-spaced tells of one window after the other, so for a moment some of a group may be missing here.
+int win_group(const struct win *w, struct win *out[GROUP]);
+void win_join(struct win *w, const struct win *with); // with, or its group, stays where it is
+void win_split(struct win *w);
+void win_stack(struct win *w, bool on);
 bool wins_message(const struct sm_msg *m); // main.c: "window", "gone", "resize"; true: nobody else needs it
 
 /*
@@ -127,8 +145,11 @@ struct settings
 	char hide[2048];      // applications that are never shown (only from /etc)
 	char names_zh[2048];  // app=name, separated by commas: what they are called in Chinese (only from /etc)
 	char sizes[2048];     // app=WxH, separated by commas: size of the last window
+	char eyes[96];        // six numbers, separated by commas (4.6), or "": they have not been calibrated
+	int lock_after;       // s without the headset on before it locks itself
+	bool setup;           // the first use has not been finished yet
 };
-extern struct settings settings;
+extern struct settings settings; // environment, immersion and dock are those of the space in view (spaces.c)
 void settings_changed(void); // call it after changing a field: writes the file a moment later, tells psl-spaced and the parts
 void settings_environment(const char *name); // the user has chosen it: with almost no immersion there would be nothing to see
 // For main.c: tells psl-spaced all of them (after a connection); psl-spaced says that the immersion has changed, last:
@@ -136,6 +157,8 @@ void settings_environment(const char *name); // the user has chosen it: with alm
 void settings_send(void);
 void settings_immersion(double value, bool last);
 void settings_flush(void); // writes the file now when there is something to write
+void settings_with_head(bool on); // until the eyes are calibrated the head points, whatever the setting says (6.10)
+const struct settings *settings_defaults(void); // those from /etc
 // For the settings application: psl-shell keeps the settings. Changes are told to it, and what it writes is read again.
 // Call it before the parts are started. settings_failed(): it has not taken the last change, and is not there again yet.
 void settings_remote(void);
@@ -152,6 +175,8 @@ enum // what has changed
 	CH_STATUS = 4,
 	CH_SETTINGS = 8, // also the language
 	CH_NOTES = 16,   // the list of notifications, or the number of unread ones
+	CH_SPACES = 32,  // which spaces there are, their names, or which one is in view
+	CH_MODE = 64,    // shell_mode
 };
 struct part // leave out what is not needed
 {
@@ -160,12 +185,13 @@ struct part // leave out what is not needed
 	void (*changed)(unsigned what);  // CH_ bits
 	bool (*action)(const char *name, const char *by); // 05-shell.md 8.3 "action"; true: done, do not ask the others
 	bool (*command)(int argc, char **argv);           // the words of "cmd"; true: it was for this part
-	void (*message)(const struct sm_msg *m);          // "hello", "safety", "picture": all parts get them
+	// "hello", "safety", "picture", "moved", "join", "eyes", "worn": all parts get them
+	void (*message)(const struct sm_msg *m);
 	void (*shots)(const char *dir);  // offline: pictures of its panels with made-up data
 };
-extern const struct part part_apps, part_wins, part_status, part_settings, part_picture; // no panels
+extern const struct part part_apps, part_wins, part_status, part_settings, part_picture, part_mode, part_spaces; // no panels
 extern const struct part part_library, part_dock, part_control, part_tasks, part_notes, part_bars, part_menu, part_dialog,
-    part_feedback, part_palm, part_keyboard;
+    part_feedback, part_palm, part_keyboard, part_spaces_panel, part_lock, part_setup, part_lesson;
 extern const struct part part_prefs; // the settings application, instead of all panels
 void shell_changed(unsigned what); // the parts are told before the loop sleeps
 
@@ -173,10 +199,103 @@ void shell_changed(unsigned what); // the parts are told before the loop sleeps
 void sample_fill(void);
 
 /*
+ * The three modes (mode.c, 6.8): as always, locked, the first use.
+ */
+
+enum mode
+{
+	MODE_OPEN,
+	MODE_SHUT,
+	MODE_SETUP,
+};
+extern enum mode shell_mode; // what psl-spaced has said last, or has been told since
+void mode_ask(enum mode to); // changes to it, at once
+void mode_unlocked(void);    // the PIN was right, or is gone: back to the desktop, or on with the first use
+bool mode_worn(void);        // the headset is on, or nobody has said that it is not
+bool mode_worn_known(void);  // somebody has said it since the session began: there is something that notices it
+// For main.c: psl-spaced is connected; what may be done now.
+void mode_hello(const struct sm_msg *m);
+bool mode_lets_action(const char *name);
+bool mode_lets_command(int argc, char **argv);
+
+/*
+ * What is typed and clicked with a real keyboard or a mouse reaches no window while one of these wants it so (hold.c, 6.9).
+ */
+
+enum hold
+{
+	HOLD_MODE,  // it is locked, or it is the first use: mode.c
+	HOLD_PAD,   // a PIN is typed: typing_own() (typing.h) says it
+	HOLD_FIELD, // a text is typed into a dialog, the same. The shortcuts go on working
+	HOLDS,
+};
+void hold_keys(enum hold who, bool on);
+bool keys_held(void); // by one of them
+bool keys_held_by(enum hold who);
+
+/*
+ * Parallel spaces (spaces.c, 3.12, 7, 9.11)
+ */
+
+#define MAX_SPACES 10
+#define MAX_SPACE_ID 99
+#define SPACE_NAME 24 // characters at most
+struct space
+{
+	int id;        // 1 ... MAX_SPACE_ID
+	char kind[16]; // "default", "viewing", "meditation", "productivity", "own"
+	char name[SPACE_NAME * 4 + 1]; // that the user has given it, or ""
+	char environment[16];          // as in struct settings
+	double immersion;
+	char dock[1024];
+	// Not in the file:
+	char last[16]; // the scenery that was in use last, for the button that switches it (9.3)
+	double before; // the immersion before a scenery was chosen (6.6)
+};
+extern struct space spaces[MAX_SPACES]; // in the order of the panel
+extern int nspaces;
+extern int space_now; // the number of the one in view
+
+struct space *space_find(int id); // or NULL
+struct space *space_here(void);   // the one in view. NULL in the settings application, which knows nothing about spaces
+struct space *space_default(void);
+const char *space_name(const struct space *s); // in the language in use
+// Changes to it, and a message says its name. Nothing happens when it is in view or does not exist.
+void space_go(int id);
+void spaces_take(void);           // for settings.c: settings that belong to the space in view may have changed
+void spaces_save(void);           // the file is written at once
+void spaces_save_later(void);     // in a moment, when nothing changes any more
+void spaces_flush(void);          // at once, when there is something to write
+void spaces_hello(int told);      // for main.c: psl-spaced is connected; told: the one in view there, 0: it has none yet
+
+/*
+ * The lock (lock.c, 6.9, 9.12)
+ */
+
+bool lock_has_pin(void); // there is one, or a file that cannot be read
+void lock_now(void);     // or says that there is no PIN
+void lock_begin(void);   // for mode.c: it is locked now, the pad comes up
+void lock_end(void);     // for mode.c: it is not any more
+void lock_set(const char *from);    // asks for a new PIN, and for the old one before when there is one
+void lock_remove(const char *from); // asks for it once more
+
+/*
+ * The first use, the calibration of the eyes (setup.c, 6.10, 9.13), and the lessons (lesson.c, 9.14)
+ */
+
+void setup_begin(bool from_desktop); // from the first page. from_desktop: it can be cancelled, and changes nothing then
+void setup_eyes(void);               // only the calibration, from the desktop
+bool setup_going_on(void);           // for mode.c: a page is there, if out of sight while it is locked. It goes on, or it is over
+void setup_end(void);                // for mode.c: the mode is another one
+bool setup_eyes_there(void);         // the eyes have had data in this session: they can be calibrated
+void lessons_begin(void);
+bool lessons_on(void);
+
+/*
  * What the parts offer to each other.
  */
 
-// Panels by name ("library", "control", "tasks", "notes"): from as in panel_show().
+// Panels by name ("library", "control", "tasks", "notes", "spaces"): from as in panel_show().
 void shell_open(const char *panel, const char *from);
 void shell_close(const char *panel);
 void shell_toggle(const char *panel, const char *from);
@@ -188,6 +307,7 @@ struct menu_item
 	const char *icon; // or NULL
 	bool faint;       // not available
 	bool red;
+	const struct app *app; // its icon instead, or NULL
 };
 // Opens a menu at a point (dp) of a panel. One menu at a time. chosen gets the id of the item; the menu is closed then.
 void menu_open(const char *parent, double x, double y, bool above, const struct menu_item *items, int n,
@@ -202,17 +322,30 @@ void dialog_ask(const char *title, const char *text, const char *const buttons[]
 void dialog_withdraw(const void *data);
 void power_open(void); // the panel to shut down or restart
 
-void toast(const char *text);              // a line for 3 s; replaces the one before
+void toast(const char *text);              // a line for 3 s; replaces the one before. Not while it is locked
 void toast_icon(const char *icon, const char *text);
+void toast_always(const char *icon, const char *text); // also while it is locked: what is not about anything in there
 extern void (*toast_instead)(const char *text); // somebody else shows them, or NULL
 void feedback_volume(void);                // shows the volume for 3 s, or says that there is none
 void feedback_immersion(double value);
+
+// For the lessons (6.10): this part of the bar of every window has a blue edge: "move", "close", or NULL, none.
+void bars_mark(const char *region);
 
 bool keyboard_on(void);
 void keyboard_toggle(void);
 
 int notes_unread(void);
 void notes_open(const char *from); // the panel, everything counts as read then
+// Nothing pops up while one of these wants it so (9.5).
+enum quiet
+{
+	QUIET_LOCKED,  // what has come in meanwhile pops up afterwards
+	QUIET_LESSONS,
+	QUIET_CARD,    // another card is in its place: it waits
+	QUIETS,
+};
+void notes_quiet(enum quiet who, bool on);
 
 // Takes a picture (picture.c): "window" of the window in use, "view" of everything in view (8.8). A panel that is in the way
 // of the whole view (or NULL) goes away first.

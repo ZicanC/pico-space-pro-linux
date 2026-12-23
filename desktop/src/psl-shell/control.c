@@ -14,9 +14,9 @@
 #include <string.h>
 
 #define PANEL_W 740.0
-#define PANEL_H 520.0
+#define PANEL_H 592.0
 #define PLATE_X 40.0
-#define PLATE_H 348.0
+#define PLATE_H 420.0
 #define HEAD_Y 56.0 // middle of the line with the time
 #define ROW_H 56.0
 #define TILE_W 128.0
@@ -24,12 +24,11 @@
 #define SLIDER_W 164.0
 #define ROUND 56.0 // the round buttons on the right; two of them share a column
 #define ROUND_HIT 60.0
-static const double tile_x[] = {72, 216}, round_x[] = {568, 640}, row_y[] = {116, 188, 260};
+static const double tile_x[] = {72, 216}, round_x[] = {568, 640}, row_y[] = {116, 188, 260, 332};
 static const double head_x[] = {496, 568, 640}; // the buttons beside the time
 
 static struct panel control;
-static bool room;                 // the room is being looked at
-static char scenery[16] = "lake"; // the one that was in use last
+static bool room; // the room is being looked at
 
 /*
  * Settings with a few values: every click goes to the next one.
@@ -306,7 +305,7 @@ on_environment(void)
 	if (status_no_scenery()) {
 		toast(status_no_scenery());
 	} else {
-		settings_environment(env_find(settings.environment) < 0 ? scenery : "none");
+		settings_environment(env_find(settings.environment) < 0 ? space_here()->last : "none");
 	}
 }
 
@@ -319,6 +318,38 @@ on_keyboard(void)
 	} else {
 		panel_redraw_region(&control, "keyboard");
 	}
+}
+
+static void
+on_spaces(void)
+{
+	shell_open("spaces", "control");
+}
+
+static void
+on_lock(void)
+{
+	if (lock_has_pin()) {
+		lock_now();
+	} else {
+		lock_set("control");
+	}
+}
+
+static void
+on_eyes(void)
+{
+	if (setup_eyes_there()) {
+		setup_eyes();
+	} else {
+		toast_icon("eye", T("There are no data from the eyes", "没有眼睛的数据"));
+	}
+}
+
+static void
+on_lessons(void)
+{
+	lessons_begin();
 }
 
 // The action "home" would only close this panel (05-shell.md 6.1).
@@ -349,8 +380,9 @@ static const struct
     {"notes", on_notes},           {"settings", on_settings},   {"power", on_power},
     {"wifi", on_wifi},             {"recenter", on_recenter},   {"room", on_room},
     {"dnd", on_dnd},               {"bluetooth", on_bluetooth}, {"screenshot", on_screenshot},
-    {"environment", on_environment}, {"keyboard", on_keyboard}, {"home", on_home},
-    {"close", on_close},
+    {"environment", on_environment}, {"keyboard", on_keyboard}, {"spaces", on_spaces},
+    {"lock", on_lock},             {"eyes", on_eyes},           {"lessons", on_lessons},
+    {"home", on_home},             {"close", on_close},
 };
 
 static void
@@ -561,6 +593,20 @@ draw_environment(struct panel *p, cairo_t *cr)
 	          missing ? UI_FAINT : now < 0 ? 0 : UI_ON, T("Scenery, hold to choose", "环境，按住可以选"));
 }
 
+// 3.12, 6.9, 6.10
+static void
+draw_last_row(struct panel *p, cairo_t *cr)
+{
+	draw_tile(p, cr, 0, 3, "spaces", "spaces", T("Spaces", "平行空间"), space_name(space_here()), 0, T("Parallel spaces", "平行空间"));
+	draw_tile(p, cr, 1, 3, "lock", "lock", T("Lock", "锁定"), lock_has_pin() ? NULL : T("No PIN", "没有密码"), 0,
+	          lock_has_pin() ? T("Lock now", "现在锁定") : T("Set a PIN first", "先设一个密码"));
+	ui_pill(p, cr, "eyes", "eye", T("Calibrate eyes", "校准眼睛"), setup_eyes_there() ? NULL : T("Unavailable", "不可用"), SLIDER_X, row_y[3],
+	        SLIDER_W, ROW_H, setup_eyes_there() ? 0 : UI_FAINT);
+	ui_tip(p, "eyes", T("Calibrate the eyes", "校准眼睛"));
+	ui_pill(p, cr, "lessons", "lessons", T("Lessons", "教程"), NULL, round_x[0] - ROUND / 2, row_y[3], round_x[1] - round_x[0] + ROUND, ROW_H, 0);
+	ui_tip(p, "lessons", T("Learn how things are done", "学一学怎么用"));
+}
+
 static void
 draw_slider(struct panel *p, cairo_t *cr, const struct slider *s, const char *icon, const char *tip)
 {
@@ -608,9 +654,10 @@ draw(struct panel *p, cairo_t *cr)
 	for (size_t i = 0; i < NCYCLES; i++) {
 		draw_cycle(p, cr, &cycles[i]);
 	}
-	ui_round_button(p, cr, "home", "home", PANEL_W / 2, 412, 48, 64, 56, 0);
+	draw_last_row(p, cr);
+	ui_round_button(p, cr, "home", "home", PANEL_W / 2, 484, 48, 64, 56, 0);
 	ui_tip(p, "home", T("Home", "主页"));
-	ui_round_button(p, cr, "close", "close", PANEL_W / 2, 476, 48, 64, 56, 0);
+	ui_round_button(p, cr, "close", "close", PANEL_W / 2, 548, 48, 64, 56, 0);
 	ui_tip(p, "close", T("Close", "关闭"));
 }
 
@@ -653,14 +700,12 @@ changed(unsigned what)
 	struct settings t = settings;
 	const struct win *w = win_focused();
 	const char *name = w ? win_name(w) : "";
-	if (env_find(settings.environment) >= 0) {
-		copy_str(scenery, sizeof(scenery), settings.environment);
-	}
 	s.volume = old_status.volume;
 	s.light = old_status.light;
 	s.muted = old_status.muted;
 	t.immersion = old_settings.immersion;
-	if (memcmp(&s, &old_status, sizeof(s)) != 0 || memcmp(&t, &old_settings, sizeof(t)) != 0 || strcmp(old_window, name) != 0) {
+	if (what & (CH_SPACES | CH_MODE) || memcmp(&s, &old_status, sizeof(s)) != 0 || memcmp(&t, &old_settings, sizeof(t)) != 0 ||
+	    strcmp(old_window, name) != 0) {
 		panel_redraw(&control);
 	} else {
 		for (size_t i = 0; what & (CH_STATUS | CH_SETTINGS) && i < NSLIDERS; i++) {
@@ -683,7 +728,7 @@ action(const char *name, const char *by)
 		shell_toggle("control", NULL);
 	} else if (!strcmp(name, "room_on")) {
 		room = true;
-		toast_icon("room", T("Press the crown to go back", "按旋钮回来"));
+		toast_always("room", T("Press the crown to go back", "按旋钮回来"));
 		panel_redraw_region(&control, "room");
 	} else if (!strcmp(name, "room_off")) {
 		room = false;

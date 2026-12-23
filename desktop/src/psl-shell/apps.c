@@ -1013,23 +1013,29 @@ reload(void *data)
  * Opening (10.3).
  */
 
+#define SETTINGS "psl-settings"
+
 static struct opening
 {
 	bool used;
 	bool up;       // the window is there, psl-desktopctl is about to end
 	bool ended;    // the other way round: psl-spaced shows the window as soon as there is something in it
 	int timer;     // set when ended: it does not wait for ever
+	int space;     // in which it is to be
 	char win[32];
+	char from[32]; // the panel, or ""
 	char app[64];
 } openings[MAX_WINS];
 
+// Only what comes up in the space that is in view looks as if it was opening.
 static void
 update_starting(const char *app)
 {
 	struct app *a = app_find(app);
 	bool starting = false;
 	for (int i = 0; i < MAX_WINS; i++) {
-		starting = starting || (openings[i].used && !openings[i].up && !strcmp(openings[i].app, app));
+		const struct opening *o = &openings[i];
+		starting = starting || (o->used && !o->up && o->space == space_now && !strcmp(o->app, app));
 	}
 	if (a && a->starting != starting) {
 		a->starting = starting;
@@ -1083,6 +1089,43 @@ not_shown(void *data)
 	update_starting(o->app);
 }
 
+// Where the window is to come up, and in which space: the one from which it was asked for, whatever is in view by then.
+static void
+expect(const struct opening *o)
+{
+	struct sm_out *m = ui_msg("expect");
+	sm_str(m, "id", o->win);
+	if (o->from[0]) {
+		sm_str(m, "from", o->from);
+	}
+	if (o->space) {
+		sm_int(m, "space", o->space);
+	}
+	ui_send(m);
+}
+
+void
+apps_expect(void)
+{
+	for (int i = 0; i < MAX_WINS; i++) {
+		if (openings[i].used && !openings[i].up) {
+			expect(&openings[i]);
+		}
+	}
+}
+
+void
+apps_leave_space(int space, int to)
+{
+	for (int i = 0; i < MAX_WINS; i++) {
+		if (openings[i].used && !openings[i].up && openings[i].space == space) {
+			openings[i].space = to;
+			expect(&openings[i]);
+			update_starting(openings[i].app);
+		}
+	}
+}
+
 static void
 failed(struct opening *o)
 {
@@ -1104,8 +1147,11 @@ ended(int result, const char *out, void *data)
 	o->ended = o->used = status == 0 && !o->up;
 	if (o->ended) {
 		o->timer = ui_timer(SHOW_WAIT, not_shown, o);
-	} else if (status == 3 && a && win_of_app(a, &w, 1) > 0) {
-		win_raise(w, NULL); // it has told the program that runs already, and that one has opened nothing new
+	} else if (status == 3 && a && win_of_app_any(a, &w, 1) > 0) {
+		// It has told the program that runs already, and that one has opened nothing new, or a window beside its others.
+		if (o->space == space_now) {
+			win_fetch(w, NULL);
+		}
 		wins_forget_id(o->win);
 	} else if (status != 0 && !win_find(o->win)) {
 		failed(o);
@@ -1117,7 +1163,24 @@ ended(int result, const char *out, void *data)
 void
 app_open_new(struct app *a, const char *from)
 {
-	if (a->starting) {
+	struct win *w;
+	bool opening = false;
+	for (int i = 0; i < MAX_WINS; i++) {
+		struct opening *o = &openings[i];
+		if (o->used && !o->up && !strcmp(o->app, a->id)) {
+			opening = true;
+			if (o->space != space_now) { // in another space: it comes here instead
+				o->space = space_now;
+				expect(o);
+			}
+		}
+	}
+	if (opening) {
+		update_starting(a->id);
+		return;
+	}
+	if (!strcmp(a->id, SETTINGS) && win_of_app_any(a, &w, 1) > 0) {
+		win_fetch(w, from); // it runs only once; no need to wait until it has said so
 		return;
 	}
 	struct opening *o = NULL;
@@ -1125,18 +1188,14 @@ app_open_new(struct app *a, const char *from)
 		o = openings[i].used ? NULL : &openings[i];
 	}
 	if (!o || !wins_room()) {
-		toast(T("Too many windows are open. Close one first.", "打开的窗口太多了，先关掉一个"));
+		toast(T("Too many windows are open, counting all spaces. Close one first.", "所有空间里打开的窗口太多了，先关掉一个"));
 		return;
 	}
-	*o = (struct opening){.used = true};
+	*o = (struct opening){.used = true, .space = space_now};
 	copy_str(o->app, sizeof(o->app), a->id);
+	copy_str(o->from, sizeof(o->from), from ? from : "");
 	wins_new_id(a->id, o->win);
-	struct sm_out *m = ui_msg("expect");
-	sm_str(m, "id", o->win);
-	if (from) {
-		sm_str(m, "from", from);
-	}
-	ui_send(m);
+	expect(o);
 	char size[32];
 	snprintf(size, sizeof(size), "%dx%d", a->w, a->h);
 	// In the language of the shell. LC_ALL and LC_MESSAGES count for more than LANG and would keep it from working. LANGUAGE
@@ -1171,6 +1230,13 @@ app_open(struct app *a, const char *from)
 static void
 changed(unsigned what)
 {
+	static int space; // the one that was in view
+	if ((what & CH_SPACES) && space != space_now) {
+		space = space_now;
+		for (int i = 0; i < napps; i++) {
+			update_starting(apps[i].id);
+		}
+	}
 	if (!(what & CH_SETTINGS)) {
 		return;
 	}

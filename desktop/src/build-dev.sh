@@ -15,7 +15,7 @@ for x in "$P/staging/ext-image-capture-source/ext-image-capture-source-v1" "$P/s
   wayland-scanner private-code "$x.xml" "$G/$b-protocol.c"
 done
 SPACED_LIBS="wayland-client openxr vulkan"
-SHELL_LIBS="cairo pangocairo librsvg-2.0 json-c libsystemd wayland-client wayland-cursor xkbcommon"
+SHELL_LIBS="cairo pangocairo librsvg-2.0 json-c libsystemd libcrypt wayland-client wayland-cursor xkbcommon"
 PINYIN=1; printf '#include <%s>\n' rime_api.h leveldb/c.h | cc -E -xc -o /dev/null - 2> /dev/null || PINYIN=
 sources() { local p=$1 f; shift; for f in "$@"; do printf '%s\n' "$p" "$f"; done; }
 

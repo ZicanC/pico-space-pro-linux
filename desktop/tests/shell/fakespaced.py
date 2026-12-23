@@ -3,8 +3,8 @@
 
 It listens on the shell socket, keeps what psl-shell sends (panels, their regions, their canvases), answers as
 psl-spaced does, and lets a test act as the user: look at a region, click it, hold it, drag it. The rules for what is
-visible are only as good as the tests need them (one exclusive panel at a time, attached panels follow their parent);
-the real rules are in shell_core.c and have their own tests.
+visible are only as good as the tests need them (one exclusive panel at a time, attached panels follow their parent, only
+the windows of one space, less while it is locked); the real rules are in shell_core.c and have their own tests.
 
     with Shell("/path/to/psl-shell", env={...}) as s:
         s.wait_shown("dock")
@@ -16,8 +16,11 @@ Python 3.9 or newer, standard library only. Protocol: desktop/docs/05-shell.md 8
 """
 import mmap, os, re, select, shutil, socket, struct, subprocess, tempfile, time, zlib
 
-EXCLUSIVE = ("library", "control", "tasks", "notes")
+EXCLUSIVE = ("library", "control", "tasks", "notes", "spaces")
 ATTACHED = ("bar", "menu", "tip")
+OVER = EXCLUSIVE + ("menu", "tip")  # closed when the space changes
+ALWAYS = ("power", "volume", "immersion", "toast", "cursor")  # to be seen in every mode
+NOWHERE = dict(space=0, host="", seat=0, stacked=0)  # a window in a space without a number, by itself
 
 
 def encode(verb, *pairs):
@@ -79,6 +82,12 @@ class Shell:
         self.settings = {}
         self.surroundings = "yes"  # whether it can draw a scenery: "yes", "no", "cpu"; None: it says nothing about it
         self.view = b"P6\n2 1\n255\n" + bytes(range(6))  # the whole view as a PPM; a text: why there is none; None: no answer
+        self.mode = "none"  # "open", "shut", "setup"; "none": nobody has said anything yet, it is as "open"
+        self.space = 0  # the one in view; 0: it has not been given a number yet
+        self.room = 0
+        self.worn = "none"  # 1, 0
+        self.away = 0  # s since it was taken off
+        self.told = {}  # panel or window -> whether it was in view when psl-shell was told last
         self.hot = None
         self.server = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.server.bind(self.path)
@@ -156,7 +165,9 @@ class Shell:
         if verb not in ("commit", "regions"):
             self.log.append((verb, m))
         self.when[verb, m.get("id")] = time.monotonic()
-        getattr(self, "_on_" + verb, lambda m, p, f: None)(m, pairs, fds)
+        if not hasattr(self, "_on_" + verb):
+            self._error("psl-spaced does not know %s %r" % (verb, m))
+        getattr(self, "_on_" + verb)(m, pairs, fds)
         for fd in fds:
             os.close(fd)
 
@@ -174,9 +185,13 @@ class Shell:
             self._error("version %r" % m.get("version"))
         self.panels.clear()
         self.send("hello", ("version", 1), ("scale", self.scale), ("mr", 1),
-                  *([("surroundings", self.surroundings)] if self.surroundings else []))
+                  *([("surroundings", self.surroundings)] if self.surroundings else []),
+                  ("mode", self.mode), ("space", self.space), ("room", self.room), ("worn", self.worn),
+                  *([("away", self.away)] if self.worn == 0 else []))
         for w in self.windows.values():
-            self.send("window", *w.items())
+            for k, v in dict(NOWHERE, space=self.space).items():
+                w.setdefault(k, v)
+            self._tell(w)
 
     def _on_panel(self, m, pairs, fds):
         p = self.panels.setdefault(m["id"], Panel(m["id"]))
@@ -231,6 +246,36 @@ class Shell:
     def _on_set(self, m, pairs, fds):
         self.settings.update(m)
 
+    def _on_expect(self, m, pairs, fds):
+        pass
+
+    _on_immersion = _on_do = _on_eyes = _on_expect
+
+    def _on_mode(self, m, pairs, fds):
+        """Closes what does not come back by itself (6.8), and answers"""
+        name, leaves = m["name"], self.mode in ("none", "open") and m["name"] not in ("none", "open")
+        if name not in ("open", "shut", "setup"):
+            self._error("mode %r" % name)
+        for p in self.panels.values():
+            if (leaves and p.kind in OVER + ("power",)) or (name == "shut" and p.kind in ("toast", "volume", "immersion")):
+                p.wanted = False
+        self.mode = name
+        self.send("mode", ("name", name))
+        self._tell_all("mode")
+
+    def _on_space(self, m, pairs, fds):
+        space = int(m["id"])
+        if not 1 <= space <= 99:
+            self._error("space %r" % m["id"])
+        if not self.space:  # only a number for the one that is in view
+            for w in self.windows.values():
+                w["space"] = w["space"] or space
+        elif space != self.space:
+            for p in self.panels.values():
+                p.wanted = p.wanted and p.kind not in OVER
+        self.space = space
+        self._tell_all("space")
+
     def _on_picture(self, m, pairs, fds):
         if isinstance(self.view, bytes):
             with open(m["file"], "wb") as f:
@@ -240,16 +285,40 @@ class Shell:
         elif self.view:
             self.send("picture", ("file", m["file"]), ("ok", 0), ("why", self.view))
 
+    def _group(self, w):
+        return [o for o in self.windows.values() if o is w or (w["host"] and o["host"] == w["host"])]
+
+    def _join(self, w, m):
+        """To the right of the other one, or to the left when somebody is there"""
+        host = self.windows.get(m.get("with"))
+        if not host or w["host"] or w is host or len(self._group(host)) > 2:
+            self._error("these two cannot stand together: %r" % m)
+        main = host["host"] or host["id"]
+        taken = [o["seat"] for o in self._group(host)] if host["host"] else [0]
+        self.window(host["id"], host=main, seat=host["seat"], stacked=host["stacked"])
+        self.window(w["id"], host=main, seat=1 if 1 not in taken else -1, stacked=host["stacked"], focus=1)
+
     def _on_win(self, m, pairs, fds):
-        """raise, min, restore, lock, unlock, only, unonly, vacant: as the real one, but without places and pictures"""
+        """What can be done with a window: as the real one, but without places and pictures"""
         w, do = self.windows.get(m["id"]), m["do"]
         if not w:
             self._error("win about an unknown window: %r" % m)
         if do in ("raise", "restore"):
             for o in self.windows.values():
-                if o["focus"] and o is not w:
+                if o["focus"] and o is not w and o["space"] == w["space"]:
                     self.window(o["id"], focus=0)
             self.window(w["id"], visible=1, min=0, focus=1)
+        elif do == "space":
+            for o in self._group(w):
+                self.window(o["id"], space=int(m["space"]))
+        elif do == "join":
+            self._join(w, m)
+        elif do == "split":
+            for o in self._group(w):
+                self.window(o["id"], host="", seat=0, stacked=0)
+        elif do in ("stack", "row"):
+            for o in self._group(w):
+                self.window(o["id"], stacked=int(do == "stack"))
         elif do == "min":
             self.window(w["id"], visible=0, min=1, focus=0)
         elif do in ("lock", "unlock"):
@@ -259,23 +328,41 @@ class Shell:
         elif do != "vacant":
             self._error("win do=%s" % do)
 
+    def in_view(self, w):
+        """A window: w["visible"] is whether it would be, if its space were in view and nothing were locked"""
+        return bool(int(w["visible"])) and w["space"] == self.space and self.mode in ("none", "open")
+
     def _is_shown(self, p, depth=0):
         if not p.wanted or depth > 4:
             return False
-        if p.kind not in ATTACHED:
+        if p.kind in ATTACHED:
+            parent, w = self.panels.get(p.parent), self.windows.get(p.parent)
+            if parent:
+                return self._is_shown(parent, depth + 1)
+            return bool(w and self.in_view(w) and w["host"] in ("", w["id"]))  # a group has only one bar
+        if p.kind in ALWAYS:
             return True
-        parent = self.panels.get(p.parent)
-        if parent:
-            return self._is_shown(parent, depth + 1)
-        w = self.windows.get(p.parent)
-        return bool(w and int(w["visible"]))
+        return self.mode == "setup" if p.kind == "setup" else self.mode != "setup" if p.kind == "pin" else self.mode in ("none", "open")
+
+    def _tell(self, w):
+        seen = self.in_view(w)
+        m = dict(w, visible=int(seen), focus=int(bool(w["focus"]) and seen))
+        self.send("window", *[(k, v) for k, v in m.items() if m["host"] or k not in ("host", "seat", "stacked")])
+
+    def _tell_all(self, why):
+        for w in self.windows.values():
+            self._tell(w)
+        self._update(why)
 
     def _update(self, why):
+        now = {p.id: self._is_shown(p) for p in self.panels.values()}
+        now.update((w["id"], self.in_view(w)) for w in self.windows.values())
         for p in list(self.panels.values()):
-            on = self._is_shown(p)
-            if on != p.shown:
-                p.shown = on
-                self.send("shown", ("id", p.id), ("on", on), ("why", why))
+            if now[p.id] != p.shown:
+                p.shown = now[p.id]
+                follows = p.kind in ATTACHED and why != "mode" and now.get(p.parent) != self.told.get(p.parent)
+                self.send("shown", ("id", p.id), ("on", p.shown), ("why", "parent" if follows else why))
+        self.told = now
 
     # ---- what a test does
 
@@ -354,9 +441,9 @@ class Shell:
     def window(self, id, **keys):
         """Creates a window or changes its state, and tells psl-shell."""
         w = self.windows.setdefault(id, dict(id=id, output="HEADLESS-%d" % (len(self.windows) + 2), w=1280, h=800, visible=1,
-                                             min=0, locked=0, only=0, focus=1))
+                                             min=0, locked=0, only=0, focus=1, **dict(NOWHERE, space=self.space)))
         w.update(keys)
-        self.send("window", *w.items())
+        self._tell(w)
         self._update("parent")
         self.pump(0.02)
 
@@ -373,9 +460,16 @@ class Shell:
         self.pump(0.02)
 
     def again(self):
-        """psl-spaced ends and starts anew."""
+        """psl-spaced ends and starts anew. It still knows the mode and the space."""
         self.sock.close()
+        self.told = {}
         self.accept()
+
+    def wear(self, on, away=0):
+        """Somebody puts the headset on, or takes it off."""
+        self.worn, self.away = int(on), away
+        self.send("worn", ("on", self.worn))
+        self.pump(0.05)
 
     def action(self, name, by="key"):
         self.send("action", ("name", name), ("by", by))

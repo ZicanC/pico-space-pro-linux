@@ -36,6 +36,7 @@ extern struct sway_desk sway_desks[MAX_DESKS];
 extern int sway_ndesks;
 extern char sway_focus[32]; // the desk that has the keyboard, or ""
 extern char sway_rest[64];  // the first workspace in view that is not a desk, or "": there the keyboard is with no window
+extern char sway_mode[32];  // the binding mode, "": not known
 
 bool sway_on(void); // there is a connection and the lists are filled
 void sway_refresh(void); // has the lists made anew: wins_tree() follows
@@ -55,6 +56,16 @@ bool wins_room(void);   // there may be one more window
 void wins_new_id(const char *app, char out[32]);
 void wins_forget_id(const char *id); // it has come to nothing
 bool win_there(const struct win *w);  // there is something of the application in it, or there will be in a moment
+void wins_rest(void);  // for hold.c: no window has the keyboard, at once
+void wins_wake(void);  // the one gets it again that has the focus at psl-spaced
+
+/*
+ * hold.c, for sway.c
+ */
+
+void hold_again(void);   // sway is there, or it has forgotten everything: it is told once more
+void hold_binding(void); // sway_mode has changed
+void hold_focus(void);   // sway_focus may have changed
 
 /*
  * apps.c

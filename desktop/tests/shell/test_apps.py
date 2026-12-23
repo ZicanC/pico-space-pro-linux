@@ -816,7 +816,7 @@ class Open(Case):
         self.menu("one", 1)
         self.assertEqual(self.wait_call("open", 2)[1], "one-2")
         self.comes_up(self.calls()[1])
-        self.s.wait(lambda: self.s.sent("expect", id="one-2") == [{"id": "one-2", "from": "dock"}])
+        self.s.wait(lambda: self.s.sent("expect", id="one-2") == [{"id": "one-2", "from": "dock", "space": "1"}])
         # Of several the one that was used last.
         self.s.click("dock", "app:one")
         self.wait_last("win", {"id": "one-2", "do": "raise", "from": "dock"})
@@ -913,7 +913,7 @@ class Open(Case):
     def test_launch(self):
         self.s.cmd("launch two")
         self.comes_up(self.wait_call("open"))
-        self.wait_equal(lambda: self.s.sent("expect"), [{"id": "two"}])
+        self.wait_equal(lambda: self.s.sent("expect"), [{"id": "two", "space": "1"}])
         self.s.cmd("launch two")
         self.wait_equal(lambda: self.s.sent("win"), [{"id": "two", "do": "raise"}])
         self.s.cmd("launch three")
@@ -987,7 +987,7 @@ class Dock(Case):
     def test_pins(self):
         dock = self.s.panels["dock"]
         self.assertEqual((dock.kind, dock.w, dock.h), ("dock", 420, 148))
-        self.assertEqual(sorted(k for k in dock.regions if ":" not in k), ["library", "notes", "plate", "status", "tasks"])
+        self.assertEqual(sorted(k for k in dock.regions if ":" not in k), ["library", "notes", "plate", "spaces", "status", "tasks"])
         self.assertEqual(list(dock.regions)[0], "plate", "it is below everything else")
         self.assertEqual(dock.regions["plate"].kind, "move")
         self.s.cmd("launch x")
@@ -1265,7 +1265,7 @@ class Blanks(Case):
         self.wait_page(["My Game", "other"])
         self.s.cmd("launch My Game")
         self.comes_up(self.wait_call("open"))
-        self.wait_equal(lambda: self.s.sent("expect"), [{"id": "My-Game"}])
+        self.wait_equal(lambda: self.s.sent("expect"), [{"id": "My-Game", "space": "1"}])
         self.assertNotIn("unknown command", self.s.output())
 
 
@@ -1399,7 +1399,7 @@ class Sway(Case):
         second = self.sway.add("desk-" + id, "files", "Another", pid)
         call = self.wait_call("adopt")
         self.assertEqual(call, ["adopt", "files-2", "1280x800", str(second)])
-        self.wait_last("expect", {"id": "files-2", "from": "files"})
+        self.wait_last("expect", {"id": "files-2", "from": "files", "space": "1"})
         self.adopted(call)
         self.assertEqual(self.sway.of(id)[0], con)
         # The two belong to the same icon.
@@ -1432,7 +1432,7 @@ class Sway(Case):
         third = self.sway.add("desk-" + text, "unknown")
         call = self.wait_call("adopt")
         self.assertEqual((call[1], call[3]), ("window", str(third)))
-        self.wait_last("expect", {"id": call[1], "from": text})
+        self.wait_last("expect", {"id": call[1], "from": text, "space": "1"})
         self.adopted(call)
         self.wait_dock(["files", "text"])
         # On the screen of the headset nothing stays but the picture itself, whether it is known here or not.

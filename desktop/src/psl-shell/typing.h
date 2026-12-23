@@ -88,6 +88,22 @@ bool typing_secret(void);  // in this field they never are
 void typing_language(int chinese); // 1, 0, or -1: the other one
 
 /*
+ * What is typed for the shell itself: a text in a dialog, or a PIN. It takes the place of the window as long as it is there,
+ * whichever keyboard is used, and nothing of it reaches a window (hold.c).
+ */
+
+struct own
+{
+	// A character, BackSpace, Return, an arrow ... Pinyin has become text before. It may end the matter: typing_own(who, NULL).
+	void (*key)(xkb_keysym_t sym, bool shift, bool ctrl);
+	void (*composing)(void);     // typing_composed() has changed. NULL: letters are never pinyin, and no keyboard comes up
+	const char *(*before)(void); // with composing: the text in front of the cursor
+};
+void typing_own(enum hold who, const struct own *to); // HOLD_PAD or HOLD_FIELD; NULL: it is over
+const char *typing_composed(int *cursor); // what is still pinyin, and words behind it; cursor: bytes
+void typing_held(void); // for hold.c: something has changed there
+
+/*
  * The keyboard on the screen (keyboard.c) is told:
  */
 
@@ -97,8 +113,15 @@ void keyboard_field_changed(bool purpose); // what is in it; purpose: also what 
 void keyboard_words(void);    // typing_words or typing_waits()
 void keyboard_further(void);  // typing_more
 void keyboard_language(void); // what typing_chinese(), typing_secret() or pinyin_there() says
+void keyboard_own(bool on);   // there is a text field of the shell itself, or not any more
+void keyboard_call(void);     // for that field: the user wants it, although there is a real keyboard
+void keyboard_put_away(void);
 
-void typing_say(bool chinese); // a message with the language
+const char *typing_before(void); // the text in front of the cursor, NULL: nobody tells it
+bool typing_for_own(void);       // it goes into a text field of the shell itself
+bool typing_taken(void);         // the keys of a real keyboard come here first. false: another program has them, or nobody can
+bool typing_words_behind(void);  // the words for a real keyboard stand behind the pinyin, there is no small bar
+void typing_say(bool chinese);   // a message with the language
 
 const char *text_tail(const char *s, double w, struct ui_text style); // the end of a text, as much as has room in w
 
@@ -132,7 +155,9 @@ void real_disconnected(void);
 void real_fit(bool want, bool busy); // the keys come here first; they still have to while busy
 void real_send_key(uint32_t time, uint32_t code, bool pressed); // on to the application
 void real_send_mods(const uint32_t mods[4]);
-void real_taken(uint32_t code, xkb_keysym_t sym, bool shift); // this key was for the pinyin
+// This key was not for the application: for the pinyin, or for the shell itself.
+void real_taken(uint32_t code, xkb_keysym_t sym, bool shift, bool pinyin);
+void real_let_go(void);    // the application never sees the end of the keys that are down
 void real_words(void);     // as keyboard_words()
 void real_left(void);      // the text field has lost the focus
 void real_aside(bool chinese); // the user has changed the language for the moment

@@ -81,7 +81,9 @@ draw_row(struct panel *p, cairo_t *cr, int i, double y)
 	}
 	uint32_t rgb = it->red && !hot ? 0xFF8A7E : UI_TEXT;
 	double x = PAD + ROW_PAD;
-	if (it->icon) {
+	if (it->app) {
+		ui_app_icon(cr, it->app->icon, it->app->name, x + ICON / 2, cy, ICON + 10);
+	} else if (it->icon) {
 		ui_icon(cr, it->icon, x + ICON / 2, cy, ICON, rgb, alpha);
 	}
 	x += icons ? ICON + ICON_GAP : 0;
@@ -193,7 +195,7 @@ menu_open(const char *par, double x, double y, bool above, const struct menu_ite
 	memcpy(items, it, (size_t)nitems * sizeof(items[0]));
 	icons = false;
 	for (int i = 0; i < nitems; i++) {
-		icons = icons || items[i].icon;
+		icons = icons || items[i].icon || items[i].app;
 	}
 	copy_str(parent, sizeof(parent), par);
 	on_chosen = chosen;

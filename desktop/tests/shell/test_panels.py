@@ -344,8 +344,9 @@ class Control(Machine):
         self.assertEqual({n for n, k in kinds.items() if k == "slider"}, {"volume", "light", "immersion"})
         self.assertEqual({n for n, k in kinds.items() if k == "button"},
                          {"notes", "settings", "power", "wifi", "recenter", "room", "dnd", "bluetooth", "screenshot", "pointing",
-                          "window_size", "environment", "keyboard", "pinch", "language", "home", "close"})
-        for name, x, y in ("home", 370, 412), ("close", 370, 476):
+                          "window_size", "environment", "keyboard", "pinch", "language", "spaces", "lock", "eyes", "lessons", "home",
+                          "close"})
+        for name, x, y in ("home", 370, 484), ("close", 370, 548):
             r = self.s.panels["control"].regions[name]
             self.assertEqual((r.mid, r.w, r.h), ((x, y), 64, 56))
         self.keep("control", "control")

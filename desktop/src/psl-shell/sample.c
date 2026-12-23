@@ -34,14 +34,33 @@ win(int i, const char *id, const char *app_id, const char *title, bool min, bool
 	w->visible = !min;
 	w->min = min;
 	w->focus = focus;
+	w->space = space_now;
 	w->order = (unsigned long)i + 1;
+}
+
+static void
+space(const char *kind, const char *name, const char *environment, double immersion)
+{
+	struct space *s = &spaces[nspaces++];
+	*s = (struct space){.id = nspaces, .immersion = immersion};
+	copy_str(s->kind, sizeof(s->kind), kind);
+	copy_str(s->name, sizeof(s->name), name);
+	copy_str(s->environment, sizeof(s->environment), environment);
+	copy_str(s->last, sizeof(s->last), !strcmp(environment, "none") ? "lake" : environment);
+	copy_str(s->dock, sizeof(s->dock), settings.dock);
 }
 
 void
 sample_fill(void)
 {
 	settings = (struct settings){.pointing = "eyes", .pinch = "standard", .window_size = "large", .immersion = 0.5,
-	                             .language = "auto", .dock = "browser,files,terminal,text"};
+	                             .language = "auto", .dock = "browser,files,terminal,text", .environment = "none", .lock_after = 5};
+	nspaces = 0;
+	space_now = 1;
+	space("default", "", "none", 0.5);
+	space("viewing", "", "studio", 1);
+	space("meditation", "", "lake", 1);
+	space("productivity", "", "clouds", 0.5);
 	napps = 0;
 	app("browser", "Browser", "浏览器");
 	app("files", "Files", "文件");
@@ -65,6 +84,8 @@ sample_fill(void)
 	win(0, "browser", "browser", "What’s New in PICO Space Linux", false, true);
 	win(1, "terminal", "terminal", "psl@pico: ~", false, false);
 	win(2, "calc", "calc", "Calculator", true, false);
+	win(3, "music", "music", "Kind of Blue", false, false);
+	wins[3].space = 2;
 	status = (struct status){.has_battery = true, .battery = 76, .has_wifi = true, .wifi_on = true, .wifi_bars = 3,
 	                         .has_network = true, .has_volume = true, .volume = 0.4};
 	copy_str(status.wifi_name, sizeof(status.wifi_name), "Home");

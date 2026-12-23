@@ -193,7 +193,7 @@ static bool job_busy(const char *win);
 // The names of the panels (9): psl-spaced has one set of names for windows and panels, and some panels are only there while
 // they are needed.
 static const char panel_ids[] = "library,dock,control,tasks,notes,popup,menu,dialog,power,toast,volume,immersion,"
-                                "corner,cursor,palm,keyboard,tip";
+                                "corner,cursor,palm,keyboard,tip,spaces,pin,setup,eyes,lesson";
 
 void
 wins_new_id(const char *app, char out[32])
@@ -272,25 +272,32 @@ win_focused(void)
 	return NULL;
 }
 
+bool
+win_here(const struct win *w)
+{
+	return !w->space || w->space == space_now;
+}
+
 int
 win_count(void)
 {
 	int n = 0;
 	for (int i = 0; i < MAX_WINS; i++) {
-		n += wins[i].used;
+		n += wins[i].used && win_here(&wins[i]);
 	}
 	return n;
 }
 
-int
-win_of_app(const struct app *a, struct win **out, int max)
+static int
+of_app(const struct app *a, struct win **out, int max, bool any)
 {
 	unsigned long below = ~0ul;
 	int n = 0;
 	while (n < max) {
 		struct win *best = NULL;
 		for (int i = 0; i < MAX_WINS; i++) {
-			if (wins[i].used && !strcmp(wins[i].app, a->id) && wins[i].order < below && (!best || wins[i].order > best->order)) {
+			if (wins[i].used && !strcmp(wins[i].app, a->id) && wins[i].order < below && (any || win_here(&wins[i])) &&
+			    (!best || wins[i].order > best->order)) {
 				best = &wins[i];
 			}
 		}
@@ -299,6 +306,36 @@ win_of_app(const struct app *a, struct win **out, int max)
 		}
 		below = best->order;
 		out[n++] = best;
+	}
+	return n;
+}
+
+int
+win_of_app(const struct app *a, struct win **out, int max)
+{
+	return of_app(a, out, max, false);
+}
+
+int
+win_of_app_any(const struct app *a, struct win **out, int max)
+{
+	return of_app(a, out, max, true);
+}
+
+int
+win_group(const struct win *w, struct win *out[GROUP])
+{
+	int n = 0;
+	for (int seat = -1; w->host[0] && seat <= 1; seat++) {
+		for (int i = 0; i < MAX_WINS; i++) {
+			if (n < GROUP && wins[i].used && wins[i].seat == seat && !strcmp(wins[i].host, w->host)) {
+				out[n++] = &wins[i];
+			}
+		}
+	}
+	if (n < 2) { // the others have not been told yet, or have gone just now
+		out[0] = &wins[w - wins];
+		n = 1;
 	}
 	return n;
 }
@@ -336,12 +373,19 @@ wins_room(void)
  * What is done with a window.
  */
 
-static void
-send_win(const struct win *w, const char *what, const char *from)
+static struct sm_out *
+win_msg(const struct win *w, const char *what)
 {
 	struct sm_out *m = ui_msg("win");
 	sm_str(m, "id", w->id);
 	sm_str(m, "do", what);
+	return m;
+}
+
+static void
+send_win(const struct win *w, const char *what, const char *from)
+{
+	struct sm_out *m = win_msg(w, what);
 	if (from) {
 		sm_str(m, "from", from);
 	}
@@ -370,6 +414,47 @@ void
 win_only(struct win *w, bool on)
 {
 	send_win(w, on ? "only" : "unonly", NULL);
+}
+
+void
+win_to_space(struct win *w, int space)
+{
+	struct sm_out *m = win_msg(w, "space");
+	sm_int(m, "space", space);
+	ui_send(m);
+}
+
+void
+win_fetch(struct win *w, const char *from)
+{
+	const struct space *s = space_find(w->space);
+	if (s && s->id != space_now) {
+		char text[200];
+		snprintf(text, sizeof(text), T("It was in %s, now it is here", "从“%s”移到了这里"), space_name(s));
+		toast_icon("spaces", text);
+		win_to_space(w, space_now);
+	}
+	win_raise(w, from);
+}
+
+void
+win_join(struct win *w, const struct win *with)
+{
+	struct sm_out *m = win_msg(w, "join");
+	sm_str(m, "with", with->id);
+	ui_send(m);
+}
+
+void
+win_split(struct win *w)
+{
+	send_win(w, "split", NULL);
+}
+
+void
+win_stack(struct win *w, bool on)
+{
+	send_win(w, on ? "stack" : "row", NULL);
 }
 
 /*
@@ -559,6 +644,44 @@ win_close(struct win *w)
 	m->close_timer = ui_timer(CLOSE_WAIT, still_open, m);
 }
 
+#define ASK_FROM 3 // closing so many windows at once is asked for (9.7)
+
+struct several
+{
+	int n;
+	char id[MAX_WINS][32]; // by the time of the answer another space may be in view, and other windows may have come
+};
+
+static void
+close_several(int button, void *data)
+{
+	struct several *s = data;
+	for (int i = 0; button == 1 && i < s->n; i++) {
+		struct win *w = win_find(s->id[i]);
+		if (w) {
+			win_close(w);
+		}
+	}
+	free(s);
+}
+
+void
+wins_close(struct win *const list[], int n)
+{
+	struct several *s = calloc(1, sizeof(*s));
+	for (int i = 0; s && i < n; i++) {
+		copy_str(s->id[s->n++], sizeof(s->id[0]), list[i]->id);
+	}
+	if (!s || n < ASK_FROM) {
+		close_several(s ? 1 : 0, s);
+		return;
+	}
+	char title[96];
+	snprintf(title, sizeof(title), T("Close all %d windows?", "关闭全部 %d 个窗口？"), n);
+	const char *const buttons[] = {T("Cancel", "取消"), T("Close all", "全部关闭")};
+	dialog_ask(title, T("What has not been saved can be lost.", "没有保存的内容可能会丢失。"), buttons, 2, 1, close_several, s);
+}
+
 /*
  * What sway has, put together with what psl-spaced has.
  */
@@ -670,6 +793,9 @@ give_focus(void)
 		w = more[i].known && wins[i].focus ? &wins[i] : w;
 	}
 	ui_timer_stop(&rest_timer);
+	if (keys_held()) {
+		return; // it is where no window is, and stays there
+	}
 	if (!w) {
 		rest_timer = ui_timer(REST_WAIT, rest_focus, NULL);
 	}
@@ -678,6 +804,23 @@ give_focus(void)
 		copy_str(focus_at, sizeof(focus_at), w->id);
 		sway_command("[con_id=%ld] focus", d->focus);
 	}
+}
+
+// At once, also while an application is opening: psl-desktopctl open goes back to where the keyboard was.
+void
+wins_rest(void)
+{
+	ui_timer_stop(&rest_timer);
+	focus_at[0] = 0;
+	if (sway_on() && sway_rest[0]) {
+		sway_command("workspace \"%s\"", sway_rest);
+	}
+}
+
+void
+wins_wake(void)
+{
+	give_focus();
 }
 
 // The window that belongs to the same process as this one; when there are several, the one used last.
@@ -708,6 +851,9 @@ adopt(const struct sway_con *c, const struct app *a, const struct win *from)
 	sm_str(m, "id", id);
 	if (from) {
 		sm_str(m, "from", from->id);
+	}
+	if (from && from->space) {
+		sm_int(m, "space", from->space);
 	}
 	ui_send(m);
 	if (c->dialog) {
@@ -1026,6 +1172,14 @@ on_window(const struct sm_msg *m)
 	w->min = sm_int_or(m, "min", 0) != 0;
 	w->locked = sm_int_or(m, "locked", 0) != 0;
 	w->only = sm_int_or(m, "only", 0) != 0;
+	w->space = sm_int_or(m, "space", 0);
+	const char *host = sm_get_or(m, "host", "");
+	copy_str(w->host, sizeof(w->host), word_ok(host, sizeof(w->host)) ? host : "");
+	w->seat = sm_int_or(m, "seat", 0);
+	w->stacked = sm_int_or(m, "stacked", 0) != 0;
+	if (w->space && !space_find(w->space)) {
+		win_to_space(w, space_default()->id); // nobody could get there
+	}
 	update(i);
 	if (fresh) {
 		sway_refresh(); // its program may have opened a dialog somewhere else in the meantime, or be gone already

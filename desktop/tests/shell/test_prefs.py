@@ -278,8 +278,13 @@ class Settings(Session):
             time.sleep(3)
             self.assertEqual(words(), thin)
             self.tap(*CARD["lake"])
-            until(lambda: self.scenery()[0] == ["lake"] and words() not in (thin, name), "other words")
-            waiting = words()
+            seen_words = [thin, name]  # the ring and the words may come one after the other
+
+            def other():
+                seen_words.append(words())
+                return seen_words[-1] == seen_words[-2] and seen_words[-1] not in (thin, name)
+            until(lambda: self.scenery()[0] == ["lake"] and other(), "other words")
+            waiting = seen_words[-1]
             time.sleep(1.5)
             self.assertEqual(words(), waiting)
             told("can=yes scenery=lake ready=1")

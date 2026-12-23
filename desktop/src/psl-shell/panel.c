@@ -552,6 +552,16 @@ on_hover(const struct sm_msg *m)
 	tip_update();
 }
 
+// Whether a panel that goes out of sight comes back by itself, or is closed (8.3).
+static bool
+for_a_while(const struct panel *p, const char *why)
+{
+	if (!strcmp(why, "mode")) {
+		return !list_has("menu,tip,library,control,tasks,notes,spaces,power,toast,volume,immersion", p->kind);
+	}
+	return list_has("parent,only,room,hand,group", why);
+}
+
 bool
 panels_message(const struct sm_msg *m)
 {
@@ -577,8 +587,7 @@ panels_message(const struct sm_msg *m)
 	if (!strcmp(v, "shown")) {
 		p->on = sm_int_or(m, "on", 0) != 0;
 		const char *why = sm_get_or(m, "why", "asked");
-		// Out of sight for a while only: it comes back by itself.
-		bool for_now = !strcmp(why, "parent") || !strcmp(why, "only") || !strcmp(why, "room") || !strcmp(why, "hand");
+		bool for_now = for_a_while(p, why);
 		if (p->on) {
 			// After panel_hide() this is from before, and "on=0" follows. What psl-spaced opens by itself is wanted.
 			if (!p->priv->hide_sent || (!for_now && strcmp(why, "asked") != 0)) {

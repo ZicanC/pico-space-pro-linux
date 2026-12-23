@@ -52,6 +52,8 @@ static struct
 	bool over;         // one of them went away
 	int retry;         // timer
 
+	struct wl_callback *check; // comes when the compositor has said that there is another input method, if there is one
+	bool usable;               // there is none
 	uint32_t serial;          // how many "done" have come
 	struct wl_callback *echo; // comes when the compositor reads the text that was sent last
 	uint32_t echo_serial;     // the serial it was sent with
@@ -148,6 +150,14 @@ static struct preedit
 	int cursor;
 } shown, sent; // what the application shows of what is being composed, and what is on its way to it
 
+static const struct own *own; // it all goes there, NULL: to the windows, or nowhere while keys_held()
+
+bool
+typing_words_behind(void)
+{
+	return own || sway_not_alone();
+}
+
 // The pinyin; also the words for a real keyboard where there is no small bar (candidates.c), in a dialog for instance.
 static struct preedit
 composed(void)
@@ -155,11 +165,27 @@ composed(void)
 	struct preedit p = {.cursor = typing_words.cursor};
 	const struct pinyin *w = typing_more.n ? &typing_more : &typing_words;
 	copy_str(p.text, sizeof(p.text), typing_words.preedit);
-	for (int i = 0; p.text[0] && typing_by_real() && sway_not_alone() && i < MIN(w->n, BAR_WORDS); i++) {
+	for (int i = 0; p.text[0] && typing_by_real() && typing_words_behind() && i < MIN(w->n, BAR_WORDS); i++) {
 		size_t len = strlen(p.text);
 		snprintf(p.text + len, sizeof(p.text) - len, "  %d%s", i + 1, w->word[i]);
 	}
 	return p;
+}
+
+// As much of it as concerns the application.
+static struct preedit
+composed_there(void)
+{
+	return keys_held() ? (struct preedit){0} : composed();
+}
+
+const char *
+typing_composed(int *cursor)
+{
+	static struct preedit p;
+	p = composed();
+	*cursor = p.cursor;
+	return p.text;
 }
 
 // Where sym is on the US keyboard: evdev number of the key, and whether it needs shift.
@@ -318,7 +344,7 @@ send_text(void)
 	wl_callback_add_listener(wl.echo, &echo_events, NULL);
 	wl.echo_serial = wl.serial;
 	wl.echo_count = n;
-	sent = n == nstrokes ? composed() : (struct preedit){0};
+	sent = n == nstrokes ? composed_there() : (struct preedit){0};
 	if (len) {
 		zwp_input_method_v2_commit_string(typing_wl.text, text);
 	}
@@ -328,10 +354,28 @@ send_text(void)
 	zwp_input_method_v2_commit(typing_wl.text, wl.serial);
 }
 
+// The shell keeps them for itself.
+static void
+take_strokes(void)
+{
+	while (own && nstrokes) {
+		const struct stroke s = strokes[0];
+		take_off(strokes, &nstrokes, 1);
+		if ((s.what != KEY && s.what != REAL_KEY) || s.released) {
+			continue;
+		}
+		if (s.what == REAL_KEY) {
+			real_taken(s.n[1], s.sym, s.shift, false);
+		}
+		own->key(s.sym, s.shift, s.ctrl); // this may have been the last one
+	}
+}
+
 static void
 send_strokes(void)
 {
 	int done = 0, lost = 0;
+	take_strokes();
 	while (done < nstrokes && !wl.echo) {
 		const struct stroke *s = &strokes[done];
 		int made;
@@ -362,7 +406,7 @@ send_strokes(void)
 	if (lost) {
 		fprintf(stderr, "psl-shell: %d characters or keys could not be typed\n", lost);
 	}
-	const struct preedit now = composed();
+	const struct preedit now = composed_there();
 	bool differs = strcmp(shown.text, now.text) != 0 || (shown.text[0] && shown.cursor != now.cursor);
 	if (differs && !nstrokes && !wl.echo && typing_wl.text && typing_field.active) {
 		send_text();
@@ -412,9 +456,15 @@ secret(const struct field *f)
 }
 
 bool
+typing_for_own(void)
+{
+	return own && own->composing;
+}
+
+bool
 typing_secret(void)
 {
-	return secret(&typing_field);
+	return keys_held() ? !typing_for_own() : secret(&typing_field);
 }
 
 // A field for something that is not Chinese: an address, a number, a command. Its language is its own.
@@ -422,7 +472,7 @@ static bool
 special(void)
 {
 	const struct field *f = &typing_field;
-	return f->active && ((f->purpose != PURPOSE_NORMAL && f->purpose != PURPOSE_NAME) || (f->hint & HINT_LATIN));
+	return !own && f->active && ((f->purpose != PURPOSE_NORMAL && f->purpose != PURPOSE_NAME) || (f->hint & HINT_LATIN));
 }
 
 // The language of this field, whatever it is for the moment.
@@ -468,10 +518,19 @@ set_words(const struct pinyin *p)
 }
 
 static void
+tell_own(void)
+{
+	if (typing_for_own()) {
+		own->composing();
+	}
+}
+
+static void
 words_changed(void)
 {
 	keyboard_words();
 	real_words();
+	tell_own();
 }
 
 static void
@@ -569,6 +628,7 @@ turn(int by)
 	if (from <= 0) {
 		typing_more.n = 0;
 		real_words();
+		tell_own();
 		return DONE;
 	}
 	ask_further(from, BAR_WORDS);
@@ -760,15 +820,20 @@ static void
 pump(void)
 {
 	static bool behind; // the words stand behind the pinyin
-	if (behind != sway_not_alone()) {
+	if (behind != typing_words_behind()) {
 		behind = !behind;
 		real_words();
 	}
 	interpret();
 	send_strokes();
 	// The real keyboard is not given back before all it has typed is on its way, or the next key would overtake that.
-	bool wanted = status.has_keyboard && typing_window[0] && chinese();
-	real_fit(wanted, ntyped || (typing_words.input[0] && !typing_chinese()) || nstrokes || wl.echo);
+	static bool words;
+	bool were = words;
+	words = status.has_keyboard && (typing_window[0] || own) && chinese();
+	if (words && !were) {
+		pinyin_start();
+	}
+	real_fit((words || keys_held()) && wl.usable, ntyped || (typing_words.input[0] && !typing_chinese()) || nstrokes || wl.echo);
 	watch_waiting();
 	tell_language();
 	typing_flush();
@@ -810,6 +875,7 @@ typing_answer(const struct pinyin *p)
 		next_stroke();
 		keyboard_further();
 		real_words();
+		tell_own();
 	} else if (asked != VOID) {
 		add_text(strokes, &nstrokes, p->commit);
 		set_words(p);
@@ -817,7 +883,7 @@ typing_answer(const struct pinyin *p)
 			typed[0].plain = true;
 		} else if (asked != SETTLE) {
 			if (typed[0].what == REAL_KEY) {
-				real_taken(typed[0].n[1], typed[0].sym, typed[0].shift);
+				real_taken(typed[0].n[1], typed[0].sym, typed[0].shift, true);
 			}
 			next_stroke();
 		}
@@ -862,7 +928,7 @@ look_at_window(void)
 {
 	const struct win *w = win_focused();
 	const char *id = w ? w->id : "";
-	if (strcmp(composed_in, id) != 0) {
+	if (strcmp(composed_in, id) != 0 && !keys_held()) {
 		copy_str(composed_in, sizeof(composed_in), id);
 		typing_drop();
 	}
@@ -871,6 +937,9 @@ look_at_window(void)
 static void
 type(struct stroke s)
 {
+	if (keys_held() && !own) {
+		return; // it is for nobody
+	}
 	look_at_window();
 	add(typed, &ntyped, s);
 	pump();
@@ -880,17 +949,21 @@ bool
 typing_key(xkb_keysym_t sym, bool shift, bool ctrl, bool again)
 {
 	struct stroke s = {.what = KEY, .sym = sym, .shift = shift, .ctrl = ctrl, .again = again};
-	if (!win_focused()) {
+	if (keys_held() && !own) {
+		return false;
+	}
+	if (!own && !win_focused()) {
 		toast(T("There is no window to type into", "没有可以打字的窗口"));
 		return false;
 	}
-	if (!wl.keys && !goes_as_text(&s)) {
+	if (!own && !wl.keys && !goes_as_text(&s)) {
 		toast(T("Typing does not work: no connection to the applications", "现在不能打字：没有连上应用"));
 		return false;
 	}
 	if (by_real) {
 		by_real = false;
 		real_words(); // the small bar goes, and before the key does: that may close the window
+		tell_own();
 	}
 	type(s);
 	return true;
@@ -899,8 +972,10 @@ typing_key(xkb_keysym_t sym, bool shift, bool ctrl, bool again)
 void
 typing_text(const char *text)
 {
-	add_text(typed, &ntyped, text);
-	pump();
+	if (own || !keys_held()) {
+		add_text(typed, &ntyped, text);
+		pump();
+	}
 }
 
 // It changes behind what has been typed so far, but nobody who does not want Chinese waits for a psl-pinyin that is not ready.
@@ -1016,6 +1091,11 @@ field_update(void)
 		shown = (struct preedit){0}; // the application has forgotten it
 	}
 	typing_field = next;
+	if (keys_held()) {
+		entered = false;
+		pump();
+		return; // it matters when the keyboard is given back
+	}
 	// Some applications enter the field they are in once more, for instance when it is clicked. The pinyin stays then.
 	bool same = old.active && next.active && next.hint == old.hint && next.purpose == old.purpose;
 	if (next.active != old.active || (entered && !same)) {
@@ -1041,7 +1121,7 @@ field_update(void)
 void
 typing_changed(unsigned what)
 {
-	if (what & CH_WINS) {
+	if ((what & CH_WINS) && !keys_held()) {
 		const struct win *w = win_focused();
 		// sway leaves the focus with a window that the user has minimised.
 		if (typing_window[0] && !w) {
@@ -1052,6 +1132,69 @@ typing_changed(unsigned what)
 		look_at_window();
 	}
 	pump();
+}
+
+/*
+ * What is typed for the shell itself.
+ */
+
+static const struct own *owns[HOLDS];
+static bool was_held;
+
+// Whatever has been typed until now was not meant for what comes now.
+void
+typing_held(void)
+{
+	const struct own *now = owns[HOLD_PAD] ? owns[HOLD_PAD] : keys_held_by(HOLD_MODE) ? NULL : owns[HOLD_FIELD];
+	bool had = typing_for_own();
+	if (now == own && keys_held() == was_held) {
+		return;
+	}
+	was_held = keys_held();
+	own = now;
+	if (was_held && typing_window[0]) {
+		leave_field();
+	}
+	forget();
+	ntyped = nstrokes = wl.echo_count = 0;
+	here = AS_SET;
+	aside = by_real = false;
+	real_let_go();
+	real_left(); // before the window loses the keyboard
+	words_changed();
+	if (was_held && !typing_for_own()) {
+		keyboard_put_away();
+	} else if (had != typing_for_own()) {
+		keyboard_own(typing_for_own());
+	}
+	typing_changed(CH_WINS);
+}
+
+void
+typing_own(enum hold who, const struct own *to)
+{
+	owns[who] = to;
+	hold_keys(who, to);
+	typing_held(); // one may have taken the place of another
+}
+
+const char *
+typing_before(void)
+{
+	if (!typing_for_own()) {
+		return typing_field.active && typing_field.tells ? typing_field.before : NULL;
+	}
+	const char *s = own->before();
+	size_t len = strlen(s), room = sizeof(typing_field.before) - 1;
+	for (s += len > room ? len - room : 0; ((unsigned char)*s & 0xc0) == 0x80; s++) {
+	}
+	return s;
+}
+
+bool
+typing_taken(void)
+{
+	return wl.usable;
 }
 
 /*
@@ -1134,10 +1277,24 @@ on_done(void *data, struct zwp_input_method_v2 *im)
 static void set_up(void *data);
 
 static void
+on_check(void *data, struct wl_callback *cb, uint32_t unused)
+{
+	(void)data;
+	(void)unused;
+	wl_callback_destroy(cb);
+	wl.check = NULL;
+	wl.usable = typing_wl.text;
+	pump();
+}
+
+static const struct wl_callback_listener check_events = {.done = on_check};
+
+static void
 on_unavailable(void *data, struct zwp_input_method_v2 *im)
 {
 	(void)data;
 	static bool said;
+	wl.usable = false;
 	if (!said) {
 		fprintf(stderr, "psl-shell: another input method is running: the keyboard does not come up by itself\n");
 		said = true;
@@ -1175,6 +1332,10 @@ set_up(void *data)
 		wl.serial = 0;
 		typing_wl.text = zwp_input_method_manager_v2_get_input_method(wl.text_manager, typing_wl.seat);
 		zwp_input_method_v2_add_listener(typing_wl.text, &text_events, NULL);
+		if (!wl.check) {
+			wl.check = wl_display_sync(typing_wl.display);
+			wl_callback_add_listener(wl.check, &check_events, NULL);
+		}
 	}
 	typing_flush();
 }
@@ -1244,6 +1405,9 @@ disconnected(void)
 	real_disconnected();
 	if (wl.echo) {
 		wl_callback_destroy(wl.echo);
+	}
+	if (wl.check) {
+		wl_callback_destroy(wl.check);
 	}
 	if (typing_wl.text) {
 		zwp_input_method_v2_destroy(typing_wl.text);

@@ -32,8 +32,10 @@ enum // message types
 	IPC_COMMAND = 0,
 	IPC_SUBSCRIBE = 2,
 	IPC_TREE = 4,
+	IPC_BINDING_STATE = 12,
 };
 #define IPC_WORKSPACE 0x80000000u
+#define IPC_MODE 0x80000002u
 #define IPC_WINDOW 0x80000003u
 #define IPC_BINDING 0x80000005u
 
@@ -41,7 +43,7 @@ struct sway_con sway_cons[MAX_CONS];
 int sway_ncons;
 struct sway_desk sway_desks[MAX_DESKS];
 int sway_ndesks;
-char sway_focus[32], sway_rest[64];
+char sway_focus[32], sway_rest[64], sway_mode[32];
 
 static char outputs[MAX_DESKS][64];
 static int noutputs;
@@ -130,7 +132,7 @@ lost(const char *why)
 	link_close(&events);
 	tree_known = tree_asked = tree_old = false;
 	sway_ncons = sway_ndesks = noutputs = 0;
-	sway_focus[0] = sway_rest[0] = 0;
+	sway_focus[0] = sway_rest[0] = sway_mode[0] = 0;
 	ui_timer_stop(&title_timer);
 	ui_timer_stop(&retry_timer);
 	retry_timer = ui_timer(RETRY, try_connect, NULL);
@@ -357,6 +359,7 @@ on_tree(json_object *o)
 	sway_focus[0] = sway_rest[0] = 0;
 	walk(o, NULL, false, 0);
 	tree_known = true;
+	hold_focus();
 	if (tree_old) {
 		tree_old = false;
 		sway_refresh(); // nothing is decided on what is out of date
@@ -400,6 +403,31 @@ on_window(json_object *o)
 }
 
 static void
+on_workspace(json_object *o)
+{
+	const char *change = text_of(o, "change");
+	json_object *now;
+	if (!strcmp(change, "focus") && json_object_object_get_ex(o, "current", &now)) {
+		const char *name = text_of(now, "name");
+		copy_str(sway_focus, sizeof(sway_focus), strncmp(name, "desk-", 5) ? "" : name + 5);
+		tree_old = tree_asked; // the one that is on its way may be from before
+		hold_focus();
+		return;
+	}
+	if (!strcmp(change, "reload")) {
+		hold_again();
+	}
+	sway_refresh();
+}
+
+static void
+on_mode(const char *name)
+{
+	copy_str(sway_mode, sizeof(sway_mode), name);
+	hold_binding();
+}
+
+static void
 on_result(json_object *o)
 {
 	size_t n = json_object_is_type(o, json_type_array) ? json_object_array_length(o) : 0;
@@ -425,13 +453,19 @@ on_ipc(uint32_t type, const char *text, size_t len)
 	if (type == IPC_TREE) {
 		ok = on_tree(o);
 	} else if (type == IPC_SUBSCRIBE) {
+		hold_again();
+		ask(&asks, IPC_BINDING_STATE, "");
 		sway_refresh(); // from now on every change is told: nothing is missed in between
+	} else if (type == IPC_BINDING_STATE && o) {
+		on_mode(text_of(o, "name"));
 	} else if (type == IPC_COMMAND) {
 		on_result(o);
 	} else if (type == IPC_WINDOW && o) {
 		on_window(o);
-	} else if (type == IPC_WORKSPACE && o && strcmp(text_of(o, "change"), "focus") != 0) {
-		sway_refresh();
+	} else if (type == IPC_WORKSPACE && o) {
+		on_workspace(o);
+	} else if (type == IPC_MODE && o) {
+		on_mode(text_of(o, "change"));
 	} else if (type == IPC_BINDING) {
 		real_bound();
 	}
@@ -513,7 +547,7 @@ try_connect(void *data)
 		retry_timer = ui_timer(RETRY, try_connect, NULL);
 		return;
 	}
-	ask(&events, IPC_SUBSCRIBE, "[\"window\",\"workspace\",\"binding\"]");
+	ask(&events, IPC_SUBSCRIBE, "[\"window\",\"workspace\",\"mode\",\"binding\"]");
 }
 
 bool

@@ -42,6 +42,8 @@ enum key_kind
 	K_TEXT,
 	K_NUMBER, // 0 ... 1
 	K_BOOL,
+	K_SECONDS, // 0 ... 3600
+	K_EYES,    // the result of a calibration (4.6), or nothing
 };
 static const struct key
 {
@@ -66,12 +68,32 @@ static const struct key
     {"dock", K_TEXT, F(dock), NULL, true},
     {"hidden", K_TEXT, F(hidden), NULL, true},
     {"sizes", K_TEXT, F(sizes), NULL, true},
+    {"eyes", K_EYES, F(eyes), NULL, true},
+    {"lock_after", K_SECONDS, F(lock_after), NULL, true},
+    {"setup", K_BOOL, F(setup), NULL, true},
     {"first", K_TEXT, F(first), NULL, false},
     {"hide", K_TEXT, F(hide), NULL, false},
     {"names_zh", K_TEXT, F(names_zh), NULL, false},
 #undef F
 };
 #define NKEYS (sizeof(keys) / sizeof(keys[0]))
+
+// For the horizontal and for the vertical direction: degrees, and two factors. psl-spaced takes no others either.
+static bool
+eyes_ok(const char *text)
+{
+	double v[6] = {0};
+	int end = 0;
+	if (text[0] && (sscanf(text, "%lf,%lf,%lf,%lf,%lf,%lf%n", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &end) != 6 || text[end])) {
+		return false;
+	}
+	for (int i = 0; i < 6; i++) {
+		if (!(fabs(v[i]) <= (i % 3 ? 0.35 : 15))) {
+			return false;
+		}
+	}
+	return true;
+}
 
 static bool
 key_set(struct settings *s, const struct key *k, const char *value)
@@ -102,6 +124,21 @@ key_set(struct settings *s, const struct key *k, const char *value)
 		}
 		*(bool *)at = value[0] == '1';
 		return true;
+	case K_SECONDS: {
+		char *end;
+		long v = strtol(value, &end, 10);
+		if (end == value || *end || v < 0 || v > 3600) {
+			return false;
+		}
+		*(int *)(void *)at = (int)v;
+		return true;
+	}
+	case K_EYES:
+		if (strlen(value) >= k->size || !eyes_ok(value)) {
+			return false;
+		}
+		copy_str(at, k->size, value);
+		return true;
 	}
 	return false;
 }
@@ -112,7 +149,9 @@ key_get(const struct settings *s, const struct key *k, char *out, size_t size)
 	const char *at = (const char *)s + k->offset;
 	switch (k->kind) {
 	case K_CHOICE:
+	case K_EYES:
 	case K_TEXT: copy_str(out, size, at); break;
+	case K_SECONDS: snprintf(out, size, "%d", *(const int *)(const void *)at); break;
 	case K_NUMBER: snprintf(out, size, "%.4g", *(const double *)(const void *)at); break;
 	case K_BOOL: snprintf(out, size, "%d", *(const bool *)at); break;
 	}
@@ -192,16 +231,35 @@ settings_flush(void)
 	}
 }
 
+const struct settings *
+settings_defaults(void)
+{
+	return &base;
+}
+
+static bool with_head;
+
+void
+settings_with_head(bool on)
+{
+	if (with_head != on) {
+		with_head = on;
+		settings_send();
+	}
+}
+
 void
 settings_send(void)
 {
 	struct sm_out *m = ui_msg("set");
-	sm_str(m, "pointing", settings.pointing);
+	sm_str(m, "pointing", with_head ? "head" : settings.pointing);
 	sm_str(m, "pinch", settings.pinch);
 	sm_str(m, "window_size", settings.window_size);
 	sm_int(m, "motion", settings.motion);
 	sm_str(m, "environment", settings.environment);
 	sm_int(m, "physical_keyboard", status.has_keyboard);
+	sm_str(m, "eyes", settings.eyes);
+	sm_int(m, "lock_after", lock_has_pin() ? settings.lock_after : -1);
 	ui_send(m);
 	m = ui_msg("immersion");
 	sm_num(m, "value", settings.immersion);
@@ -360,6 +418,7 @@ settings_changed(void)
 		return;
 	}
 	ui_language(settings.language);
+	spaces_take(); // before psl-spaced knows it
 	settings_send();
 	shell_changed(CH_SETTINGS);
 	save_later();
@@ -370,14 +429,15 @@ settings_changed(void)
 void
 settings_environment(const char *name)
 {
-	static double before;
+	static double before_it;
+	double *before = space_here() ? &space_here()->before : &before_it;
 	bool was = strcmp(settings.environment, "none") != 0, on = strcmp(name, "none") != 0;
 	copy_str(settings.environment, sizeof(settings.environment), name);
 	if (!status_no_scenery()) {
 		if (!was && on) {
-			before = settings.immersion;
+			*before = settings.immersion;
 		}
-		settings.immersion = was && !on ? before : on && settings.immersion < 0.1 ? 0.5 : settings.immersion;
+		settings.immersion = was && !on ? *before : on && settings.immersion < 0.1 ? 0.5 : settings.immersion;
 	}
 	settings_changed();
 }
@@ -387,6 +447,7 @@ settings_immersion(double value, bool last)
 {
 	if (fabs(value - settings.immersion) > 1e-9) {
 		settings.immersion = value;
+		spaces_take();
 		shell_changed(CH_SETTINGS);
 		struct panel *control = panel_find("control");
 		if (!control || !control->on) {
@@ -403,7 +464,7 @@ static void
 start(void)
 {
 	base = (struct settings){.pointing = "eyes", .pinch = "standard", .window_size = "large", .motion = true, .environment = "none",
-	                         .picture = "window", .language = "auto", .keyboard = "auto", .typing = "auto"};
+	                         .picture = "window", .language = "auto", .keyboard = "auto", .typing = "auto", .lock_after = 5};
 	const char *etc = getenv("PSL_SHELL_CONF"), *dir = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
 	load(&base, etc && etc[0] ? etc : "/etc/psl/desktop/shell.conf", false);
 	settings = base;

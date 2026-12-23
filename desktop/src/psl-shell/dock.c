@@ -21,7 +21,6 @@
 #define ICONS_Y 48.0   // middle of the row of icons
 #define STATUS_Y 120.0 // middle of the row below
 #define MAX_ITEMS 24   // more than that would be too small to point at
-#define ASK_FROM 3     // closing so many windows at once is asked for
 
 static struct item
 {
@@ -66,7 +65,7 @@ update_others(struct app **out)
 	}
 	memset(others[n], 0, (size_t)(MAX_WINS - n) * sizeof(others[0]));
 	for (int i = 0; i < MAX_WINS && n < MAX_WINS; i++) {
-		const struct app *a = wins[i].used ? app_find(wins[i].app) : NULL;
+		const struct app *a = wins[i].used && win_here(&wins[i]) ? app_find(wins[i].app) : NULL;
 		bool there = !a || app_pinned(a);
 		for (int k = 0; k < n; k++) {
 			there = there || !strcmp(others[k], a->id);
@@ -165,15 +164,18 @@ draw_plate(struct panel *p, cairo_t *cr)
 static void
 draw_status(struct panel *p, cairo_t *cr)
 {
-	double cx = p->w / 2;
-	ui_round_button(p, cr, "tasks", "windows", cx - 108, STATUS_Y, 36, 56, 48, 0);
+	double x = p->w / 2 - (2 * 56 + 160 + 56) / 2 + 28; // four of them, the third is wider
+	ui_round_button(p, cr, "spaces", "spaces", x, STATUS_Y, 36, 56, 48, 0);
+	ui_tip(p, "spaces", T("Parallel spaces", "平行空间"));
+	ui_round_button(p, cr, "tasks", "windows", x + 56, STATUS_Y, 36, 56, 48, 0);
 	ui_tip(p, "tasks", T("Tasks", "任务"));
-	status_capsule(p, cr, cx, STATUS_Y, 160, 48);
-	ui_round_button(p, cr, "notes", "bell", cx + 108, STATUS_Y, 36, 56, 48, 0);
+	status_capsule(p, cr, x + 56 + 108, STATUS_Y, 160, 48);
+	x += 56 + 2 * 108;
+	ui_round_button(p, cr, "notes", "bell", x, STATUS_Y, 36, 56, 48, 0);
 	ui_tip(p, "notes", T("Notifications", "通知"));
 	if (notes_unread() > 0) {
-		dot(cr, cx + 108 + 13, STATUS_Y - 13, 6.5, UI_PLATE);
-		dot(cr, cx + 108 + 13, STATUS_Y - 13, 4.5, UI_DANGER);
+		dot(cr, x + 13, STATUS_Y - 13, 6.5, UI_PLATE);
+		dot(cr, x + 13, STATUS_Y - 13, 4.5, UI_DANGER);
 	}
 }
 
@@ -215,7 +217,7 @@ click(struct panel *p, const char *region, double x, double y)
 	const struct panel *notes = panel_find("notes");
 	if (a) {
 		app_open(a, p->id);
-	} else if (!strcmp(region, "library") || !strcmp(region, "tasks")) {
+	} else if (!strcmp(region, "library") || !strcmp(region, "tasks") || !strcmp(region, "spaces")) {
 		shell_toggle(region, p->id);
 	} else if (!strcmp(region, "status")) {
 		shell_toggle("control", p->id);
@@ -224,36 +226,6 @@ click(struct panel *p, const char *region, double x, double y)
 	} else if (!strcmp(region, "notes")) {
 		notes_open(p->id);
 	}
-}
-
-static void
-close_windows(const char *app)
-{
-	struct win *list[MAX_WINS];
-	const struct app *a = app_find(app);
-	int n = a ? win_of_app(a, list, MAX_WINS) : 0;
-	for (int i = 0; i < n; i++) {
-		win_close(list[i]);
-	}
-}
-
-static void
-on_answer(int button, void *data)
-{
-	if (button == 1) {
-		close_windows(data);
-	}
-}
-
-static void
-ask_close(const struct app *a, int n)
-{
-	static char app[sizeof(a->id)]; // the dialog is modal: there is no second one of these
-	char title[64];
-	copy_str(app, sizeof(app), a->id);
-	snprintf(title, sizeof(title), T("Close all %d windows?", "关闭全部 %d 个窗口？"), n);
-	const char *const buttons[] = {T("Cancel", "取消"), T("Close all", "全部关闭")};
-	dialog_ask(title, T("What has not been saved can be lost.", "没有保存的内容可能会丢失。"), buttons, 2, 1, on_answer, app);
 }
 
 static void
@@ -273,12 +245,7 @@ chosen(const char *id, void *data)
 	} else if (a && (!strcmp(id, "pin") || !strcmp(id, "unpin"))) {
 		app_pin(a, id[0] == 'p');
 	} else if (a && !strcmp(id, "close")) {
-		int n = win_of_app(a, list, MAX_WINS);
-		if (n >= ASK_FROM) {
-			ask_close(a, n);
-		} else {
-			close_windows(a->id);
-		}
+		wins_close(list, win_of_app(a, list, MAX_WINS));
 	}
 }
 

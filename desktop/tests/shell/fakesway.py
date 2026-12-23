@@ -10,6 +10,7 @@ class FakeSway(threading.Thread):
     def __init__(self, path):
         super().__init__(daemon=True)
         self.cons, self.dialogs, self.commands, self.listeners, self.next = {}, {}, [], [], 10
+        self.mode, self.at = "psl-shell", ""  # the binding mode; the workspace with the keyboard, "": the one without windows
         self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.server.bind(path)
         self.server.listen(8)
@@ -37,15 +38,50 @@ class FakeSway(threading.Thread):
         if kind == 0:
             self.commands.append(text)
             self.say(conn, 0, [{"success": True}])
-            kill = re.match(r"\[con_id=(\d+)\] kill", text)
-            if kill:
-                self.cons = {k: c for k, c in self.cons.items() if c["id"] != int(kill.group(1))}
-                self.event("close")
+            for part in text.split("; "):
+                self.command(part)
         elif kind == 2:
             self.say(conn, 2, {"success": True})
             self.listeners.append(conn)
         elif kind == 4:
             self.say(conn, 4, self.tree())
+        elif kind == 12:
+            self.say(conn, 12, {"name": self.mode})
+
+    def command(self, text):
+        kill = re.match(r"\[con_id=(\d+)\] kill", text)
+        focus = re.match(r"\[con_id=(\d+)\] focus", text)
+        mode = re.match(r"mode (\S+)$", text)
+        rest = re.match(r'workspace "rest"$', text)
+        if kill:
+            self.cons = {k: c for k, c in self.cons.items() if c["id"] != int(kill.group(1))}
+            self.event("close")
+        elif focus:
+            self.focus("".join(k for k, c in self.cons.items() if c["id"] == int(focus.group(1))))
+        elif mode and mode.group(1) != self.mode:
+            self.binding(mode.group(1))
+        elif rest:
+            self.focus("")
+
+    def binding(self, mode):
+        """The binding mode is another one now, whoever wanted that."""
+        self.mode = mode
+        for conn in list(self.listeners):
+            self.say(conn, 0x80000002, {"change": mode, "pango_markup": False})
+
+    def focus(self, id):
+        """The keyboard goes to the workspace of this window, "": to the one without windows."""
+        if id != self.at:
+            self.at = id
+            for conn in list(self.listeners):
+                self.say(conn, 0x80000000, {"change": "focus", "current": {"type": "workspace", "name": "desk-" + id if id else "rest"}})
+
+    def reload(self):
+        """sway reads its configuration again: the binding mode is the usual one, then exec_always runs."""
+        for conn in list(self.listeners):
+            self.say(conn, 0x80000000, {"change": "reload", "current": None})
+        self.binding("default")
+        self.binding("psl-shell")
 
     @staticmethod
     def say(conn, kind, what):
@@ -54,7 +90,7 @@ class FakeSway(threading.Thread):
 
     def event(self, change, con={}, kind=3):
         """kind: 3 a window, 5 a key that sway uses itself"""
-        for conn in self.listeners:
+        for conn in list(self.listeners):
             self.say(conn, 0x80000000 + kind, {"change": change, "container": con})
 
     def con(self, app_id, title):
@@ -79,9 +115,11 @@ class FakeSway(threading.Thread):
         self.event("title", self.cons[id])
 
     def tree(self):
-        return {"type": "root", "name": "root", "id": 1, "nodes": [
+        rest = {"type": "output", "name": "DP-1", "id": 2, "current_workspace": "rest", "nodes": [
+            {"type": "workspace", "name": "rest", "id": 3, "nodes": [], "floating_nodes": [], "focus": []}]}
+        return {"type": "root", "name": "root", "id": 1, "nodes": [rest] + [
             {"type": "output", "name": "HEADLESS-%d" % c["id"], "id": 1000 + c["id"], "nodes": [
-                {"type": "workspace", "name": "desk-" + id, "id": 2000 + c["id"], "nodes": [c],
+                {"type": "workspace", "name": "desk-" + id, "id": 2000 + c["id"], "nodes": [dict(c, focused=id == self.at)],
                  "floating_nodes": [d for i, d in self.dialogs.items() if i == id],
                  "focus": [self.dialogs.get(id, c)["id"], c["id"]]}]}
             for id, c in self.cons.items()]}

@@ -40,9 +40,9 @@ static struct
 	{
 		uint32_t code; // 0: none
 		xkb_keysym_t sym;
-		bool shift;
+		bool shift, pinyin;
 		int timer;
-	} held;         // it was for the pinyin, so the application does not repeat it
+	} held;         // it was not for the application, which therefore does not repeat it
 	uint32_t alone; // shift, and nothing else has been pressed since
 	double alone_at;
 } real;
@@ -100,7 +100,7 @@ again(void *data)
 {
 	(void)data;
 	real.held.timer = 0;
-	typing_real_key(now_ms(), real.held.code, false, real.held.sym, real.held.shift, false, true);
+	typing_real_key(now_ms(), real.held.code, false, real.held.sym, real.held.shift, false, real.held.pinyin);
 }
 
 static void
@@ -111,7 +111,7 @@ let_go(void)
 }
 
 void
-real_taken(uint32_t code, xkb_keysym_t sym, bool shift)
+real_taken(uint32_t code, xkb_keysym_t sym, bool shift, bool pinyin)
 {
 	if (!real.down[code] || real.rate <= 0 || typing_is_char(sym)) {
 		return;
@@ -121,7 +121,26 @@ real_taken(uint32_t code, xkb_keysym_t sym, bool shift)
 	real.held.code = code;
 	real.held.sym = sym;
 	real.held.shift = shift;
+	real.held.pinyin = pinyin;
 	real.held.timer = ui_timer(wait, again, NULL);
+}
+
+void
+real_let_go(void)
+{
+	let_go();
+	real.alone = 0;
+	for (uint32_t code = 0; code < KEY_CNT; code++) {
+		real_send_key(now_ms(), code, false);
+	}
+	if (real.grab && real.state) {
+		// What is locked stays. The others count again when the keys do.
+		int none = keys_held() ? 0 : ~0;
+		real_send_mods((uint32_t[4]){xkb_state_serialize_mods(real.state, XKB_STATE_MODS_DEPRESSED & none),
+		                             xkb_state_serialize_mods(real.state, XKB_STATE_MODS_LATCHED & none),
+		                             xkb_state_serialize_mods(real.state, XKB_STATE_MODS_LOCKED),
+		                             xkb_state_serialize_layout(real.state, XKB_STATE_LAYOUT_EFFECTIVE)});
+	}
 }
 
 static void
@@ -257,7 +276,6 @@ real_fit(bool want, bool busy)
 		}
 		real.grab = zwp_input_method_v2_grab_keyboard(typing_wl.text);
 		zwp_input_method_keyboard_grab_v2_add_listener(real.grab, &grab_events, NULL);
-		pinyin_start();
 	} else if (!want && real.grab && !busy) {
 		// The releases of these keys will not come, neither here nor to the application.
 		for (uint32_t code = 0; code < KEY_CNT; code++) {
@@ -450,7 +468,7 @@ spot_at(double x, double y)
 void
 real_words(void)
 {
-	bool never = sway_not_alone();
+	bool never = typing_words_behind();
 	if (real.grab && can_show() && typing_by_real() && !never && (typing_words.input[0] || typing_waits())) {
 		ui_timer_stop(&bar.mark_timer);
 		bar.mark[0] = 0;
@@ -488,7 +506,7 @@ real_aside(bool chinese)
 	if (!real.grab || !can_show() || keyboard_on()) {
 		return;
 	}
-	if (sway_not_alone()) {
+	if (typing_words_behind()) {
 		typing_say(chinese);
 		return;
 	}

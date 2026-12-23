@@ -385,6 +385,7 @@ keyboard_language(void)
  */
 
 static bool by_itself; // it came up because a field was entered
+static bool called;    // the user wanted it for a field of the shell itself, and it goes with that field
 static bool put_away;  // the user has closed it in the field that is or was the last one
 static struct          // the last field that was left
 {
@@ -397,7 +398,7 @@ static int leave_timer;
 static void
 fit_layer(void)
 {
-	switch (typing_field.purpose) {
+	switch (typing_for_own() ? PURPOSE_NORMAL : typing_field.purpose) {
 	case PURPOSE_DIGITS:
 	case PURPOSE_NUMBER:
 	case PURPOSE_PHONE:
@@ -435,7 +436,7 @@ come_up(void)
 static void
 go_away(void)
 {
-	by_itself = false;
+	by_itself = called = false;
 	ui_timer_stop(&leave_timer);
 	panel_hide(&kbd);
 	tell_control();
@@ -476,6 +477,41 @@ leave(void *data)
 {
 	(void)data;
 	go_away();
+}
+
+void
+keyboard_own(bool on)
+{
+	ui_timer_stop(&leave_timer);
+	put_away = false;
+	if (on && keyboard_on()) {
+		fit_layer();
+	} else if (on && !(status.has_keyboard && typing_taken())) {
+		by_itself = true;
+		come_up();
+	} else if (!on && (by_itself || called)) {
+		// The field of an application may follow at once.
+		by_itself = true;
+		leave_timer = ui_timer(0.3, leave, NULL);
+	}
+	panel_redraw_region(&kbd, "text");
+}
+
+void
+keyboard_call(void)
+{
+	if (!keyboard_on()) {
+		called = true;
+		come_up();
+	}
+}
+
+void
+keyboard_put_away(void)
+{
+	if (keyboard_on()) {
+		go_away();
+	}
 }
 
 void
@@ -767,10 +803,11 @@ draw_text(cairo_t *cr)
 {
 	const double cy = (BAR + HEIGHT) / 2;
 	const struct ui_text style = {.size = 17, .weight = 400, .rgb = UI_TEXT2, .align = UI_RIGHT};
+	const char *before = typing_before() ? typing_before() : "";
 	char text[sizeof(typing_field.before) + sizeof(typing_words.preedit)];
-	snprintf(text, sizeof(text), "%s%.*s", typing_field.before, typing_words.cursor, typing_words.preedit);
+	snprintf(text, sizeof(text), "%s%.*s", before, typing_words.cursor, typing_words.preedit);
 	const char *s = text_tail(text, TEXT_W, style);
-	double have = ui_text_width(s, style), pinyin = ui_text_width(text + strlen(typing_field.before), style);
+	double have = ui_text_width(s, style), pinyin = ui_text_width(text + strlen(before), style);
 	cairo_pattern_t *fade = cairo_pattern_create_linear(TEXT_X, 0, TEXT_X + 32, 0);
 	cairo_pattern_add_color_stop_rgba(fade, 0, 0, 0, 0, s > text ? 0 : 1);
 	cairo_pattern_add_color_stop_rgba(fade, 1, 0, 0, 0, 1);
@@ -824,7 +861,7 @@ draw(struct panel *p, cairo_t *cr)
 		draw_words(p, cr);
 	}
 	draw_bar(p, cr);
-	bool text = (typing_field.active && typing_field.tells) || typing_words.preedit[0];
+	bool text = typing_before() || typing_words.preedit[0];
 	if (text && y1 > BAR && x0 < TEXT_X + TEXT_W + 8) {
 		draw_text(cr);
 	}

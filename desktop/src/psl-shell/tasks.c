@@ -24,7 +24,6 @@
 #define ROWS 6           // that are seen at once
 #define FOOT_H 136.0     // from the plate to the lower edge of the close button
 #define EMPTY_H 120.0    // where the cards would be, when there are none
-#define ASK_FROM 3       // closing so many windows at once is asked for
 
 static struct panel tasks;
 static double top;            // of the plate
@@ -42,7 +41,7 @@ in_order(struct win *out[MAX_WINS])
 {
 	int n = 0;
 	for (int i = 0; i < MAX_WINS; i++) {
-		if (wins[i].used) {
+		if (wins[i].used && win_here(&wins[i])) {
 			out[n++] = &wins[i];
 		}
 	}
@@ -217,33 +216,8 @@ draw(struct panel *p, cairo_t *cr)
 static void
 close_all(void)
 {
-	for (int i = 0; i < MAX_WINS; i++) {
-		if (wins[i].used) {
-			win_close(&wins[i]);
-		}
-	}
-}
-
-static void
-on_answer(int button, void *data)
-{
-	(void)data;
-	if (button == 1) {
-		close_all();
-	}
-}
-
-static void
-ask_close_all(void)
-{
-	if (win_count() < ASK_FROM) {
-		close_all();
-		return;
-	}
-	char title[96];
-	snprintf(title, sizeof(title), T("Close all %d windows?", "关闭全部 %d 个窗口？"), win_count());
-	const char *const buttons[] = {T("Cancel", "取消"), T("Close all", "全部关闭")};
-	dialog_ask(title, T("What has not been saved can be lost.", "没有保存的内容可能会丢失。"), buttons, 2, 1, on_answer, NULL);
+	struct win *list[MAX_WINS];
+	wins_close(list, in_order(list));
 }
 
 static void
@@ -257,7 +231,7 @@ click(struct panel *p, const char *region, double x, double y)
 	} else if (shut) {
 		win_close(shut);
 	} else if (!strcmp(region, "close_all")) {
-		ask_close_all();
+		close_all();
 	} else if (!strcmp(region, "home")) {
 		shell_open("library", p->id); // the action "home" would only close this panel (05-shell.md 6.1)
 	} else if (!strcmp(region, "close")) {
@@ -345,7 +319,7 @@ shots(const char *dir)
 	// As many as there can be, with long names.
 	for (int i = 3; i < MAX_WINS; i++) {
 		struct win *w = &wins[i];
-		*w = (struct win){.used = true, .visible = true, .w = 1280, .h = 800, .order = (unsigned long)i + 1};
+		*w = (struct win){.used = true, .visible = true, .w = 1280, .h = 800, .space = space_now, .order = (unsigned long)i + 1};
 		snprintf(w->id, sizeof(w->id), "window-%d", i);
 		copy_str(w->app, sizeof(w->app), i < napps ? apps[i].id : "");
 		copy_str(w->title, sizeof(w->title), i % 2 ? "A document with a very long title.pdf - Viewer" : "");

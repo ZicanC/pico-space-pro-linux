@@ -24,10 +24,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Order matters: what a part uses is started before it.
+// Order matters: what a part uses is started before it. And an action is for the first one that wants it: while it is locked
+// and during the first use some are something else (6.8).
 static const struct part *const parts[] = {
-    &part_settings, &part_apps, &part_wins,   &part_status, &part_feedback, &part_menu,     &part_dialog, &part_library,
-    &part_dock,     &part_tasks, &part_notes, &part_control, &part_picture, &part_bars,     &part_keyboard, &part_palm,
+    &part_lock,    &part_setup,  &part_settings, &part_spaces,       &part_apps,    &part_wins,     &part_status,   &part_mode,
+    &part_feedback, &part_menu,  &part_dialog,   &part_library,      &part_dock,    &part_tasks,    &part_notes,    &part_control,
+    &part_picture, &part_bars,   &part_keyboard, &part_palm,         &part_spaces_panel, &part_lesson,
 };
 #define NPARTS ((int)(sizeof(parts) / sizeof(parts[0])))
 static const struct part *const prefs_parts[] = {&part_settings, &part_apps, &part_status, &part_prefs}; // --settings
@@ -90,7 +92,7 @@ static void
 on_action(const struct sm_msg *m)
 {
 	const char *name = sm_get_or(m, "name", ""), *by = sm_get_or(m, "by", "program");
-	for (int i = 0; i < NPARTS; i++) {
+	for (int i = 0; mode_lets_action(name) && i < NPARTS; i++) {
 		if (parts[i]->action && parts[i]->action(name, by)) {
 			return;
 		}
@@ -114,7 +116,9 @@ on_command(const struct sm_msg *m)
 		w = strtok_r(NULL, argc == last ? "" : " ", &save);
 	}
 	argv[argc] = NULL;
-	if (argc == 2 && !strcmp(argv[0], "open")) {
+	if (!mode_lets_command(argc, argv)) {
+		fprintf(stderr, "psl-shell: not while it is locked, or during the first use: %s\n", argc ? argv[0] : "");
+	} else if (argc == 2 && !strcmp(argv[0], "open")) {
 		shell_open(argv[1], NULL);
 	} else if (argc == 2 && !strcmp(argv[0], "close")) {
 		shell_close(argv[1]);
@@ -133,6 +137,13 @@ on_command(const struct sm_msg *m)
 static void
 on_message(const struct sm_msg *m)
 {
+	if (!strcmp(m->verb, "hello")) {
+		// In this order, and before the first panel (10.1): the panels are made when all messages have been read.
+		mode_hello(m);
+		spaces_hello(sm_int_or(m, "space", 0));
+		settings_send();
+		apps_expect();
+	}
 	if (wins_message(m)) {
 		return;
 	}
@@ -141,9 +152,7 @@ on_message(const struct sm_msg *m)
 			parts[i]->message(m);
 		}
 	}
-	if (!strcmp(m->verb, "hello")) {
-		settings_send();
-	} else if (!strcmp(m->verb, "action")) {
+	if (!strcmp(m->verb, "action")) {
 		on_action(m);
 	} else if (!strcmp(m->verb, "cmd")) {
 		on_command(m);
@@ -244,6 +253,7 @@ main(int argc, char **argv)
 	ui_connect(path);
 	int rc = ui_run();
 	settings_flush();
+	spaces_flush();
 	picture_end();
 	return rc;
 }

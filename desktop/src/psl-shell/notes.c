@@ -56,7 +56,7 @@ struct note
 	bool resident;   // an action does not remove it
 	bool unread;
 	bool fresh;      // was unread when the panel opened
-	bool waits;      // to pop up: another critical one is there, which stays until somebody has seen to it
+	bool waits;      // to pop up: another critical one is there, which stays until somebody has seen to it, or it is quiet
 	double expires;  // ui_now() when its program wants it closed; 0: never, or it has happened
 	cairo_surface_t *picture; // PICTURE x PICTURE, or NULL
 	double height;   // of its card, 0: not known
@@ -297,6 +297,36 @@ note_action(struct note *n, int k)
 static double popup_left;  // seconds it stays from now on
 static double popup_since; // ui_now() since when this runs down; 0: it does not
 static int popup_timer;
+static bool quiet[QUIETS]; // who does not want anything to pop up
+static uint32_t later;     // the last ordinary one that would have popped up meanwhile, or 0
+
+static bool
+is_quiet(void)
+{
+	bool any = false;
+	for (int i = 0; i < QUIETS; i++) {
+		any = any || quiet[i];
+	}
+	return any;
+}
+
+// What has waited pops up: critical ones first, and of them the one that has waited longest.
+static void
+popup_next(void)
+{
+	for (int i = nnotes - 1; i >= 0 && !popup_id && !is_quiet(); i--) {
+		if (notes[i].waits) {
+			popup_begin(notes[i].id);
+		}
+	}
+	const struct note *n = note_find(later);
+	if (!popup_id && !is_quiet()) {
+		later = 0;
+		if (n && n->unread) {
+			popup_begin(n->id);
+		}
+	}
+}
 
 static void
 popup_end(void)
@@ -310,11 +340,7 @@ popup_end(void)
 		note_close(n, EXPIRED);
 	}
 	expire(NULL);
-	for (int i = nnotes - 1; i >= 0 && !popup_id; i--) { // the one that has waited longest
-		if (notes[i].waits) {
-			popup_begin(notes[i].id);
-		}
-	}
+	popup_next();
 }
 
 static void
@@ -345,11 +371,13 @@ static void
 popup_begin(uint32_t id)
 {
 	struct note *n = note_find(id), *old = note_find(popup_id);
-	bool seen = panel.on && !n->transient, busy = old && old != n && old->critical;
-	n->waits = busy && n->critical && !seen;
-	if ((settings.dnd && !n->critical) || seen || busy) {
+	bool seen = panel.on && !n->transient, busy = old && old != n && old->critical, hush = is_quiet();
+	n->waits = n->critical && !seen && (busy || (hush && !n->transient));
+	if ((settings.dnd && !n->critical) || seen || busy || hush) {
 		if (n->transient && !n->waits) {
 			note_close(n, EXPIRED);
+		} else if (hush && !quiet[QUIET_LESSONS] && !seen && !settings.dnd && !n->critical) {
+			later = id;
 		}
 		return;
 	}
@@ -367,6 +395,26 @@ popup_begin(uint32_t id)
 	panel_redraw(&popup);
 	panel_show(&popup, NULL);
 	popup_count();
+}
+
+void
+notes_quiet(enum quiet who, bool on)
+{
+	if (quiet[who] == on) {
+		return;
+	}
+	quiet[who] = on;
+	if (on && popup_id) { // it comes back, or what has come in by then
+		uint32_t id = popup_id;
+		struct note *n = note_find(id);
+		if (n && !n->transient) {
+			n->waits = n->critical;
+			later = n->critical || quiet[QUIET_LESSONS] ? later : id;
+		}
+		popup_end();
+	} else if (!on && !popup_id) {
+		popup_next();
+	}
 }
 
 // The body on one line.
