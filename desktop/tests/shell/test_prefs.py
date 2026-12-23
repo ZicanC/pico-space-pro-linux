@@ -226,7 +226,7 @@ class Settings(Session):
         usual = words()
         os.mkdir(self.rig.path("bin"))
         self.rig.write("bin/psl-spacectl", """#!/bin/sh
-/usr/bin/psl-spacectl "$@" | { [ "$1" = status ] && sed '/^surroundings /d; $a surroundings name=none can=cpu' || cat; }
+/usr/bin/psl-spacectl "$@" | { [ "$1" = status ] && sed 's/^surroundings .*/surroundings can=cpu scenery=none/' || cat; }
 """)
         os.chmod(self.rig.path("bin/psl-spacectl"), 0o755)
         self.test_90_closing()
