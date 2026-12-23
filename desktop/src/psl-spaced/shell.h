@@ -44,8 +44,9 @@
 // How long a window keeps the size the user has pulled it to while no picture of that size has come.
 #define SH_RESIZE_WAIT_MS 3000
 // An application that has closed its window leaves a black output, until that is taken away as well. For so long the last
-// picture stays.
+// picture stays. It stays longer when psl-shell says that there is no window any more, but perhaps another one soon (8.2).
 #define SH_BLACK_MS 1000
+#define SH_VACANT_MS 3000
 #define SH_RESTORE_MS 5000   // how long windows of the last run are waited for
 #define SH_CHAIN_RETRY_MS 5000
 #define SH_SAVE_AGAIN_MS 5000 // so long after the state file could not be written it is tried again
@@ -110,6 +111,7 @@ struct sh_window
 	unsigned long new_n;   // its number
 	int64_t new_ns;
 	int64_t black_ns; // since when the output has been black, 0: it is not
+	bool vacant;      // psl-shell has said that there is no window on it
 	bool dark;        // the picture in the layer is the darker one
 	struct sh_told told;
 };
@@ -169,6 +171,9 @@ static struct
 
 	struct sh_spot spot; // the last one that was sent
 
+	char *photo;      // the file of the picture psl-shell waits for (8.8), before it has been begun; NULL: none
+	int64_t photo_ns; // then it is begun in any case
+
 	// pictures
 	struct sh_chain chains[SH_MAX_CHAINS];
 	int nchains;
@@ -197,10 +202,17 @@ static struct
 	struct su su;    // which picture, how far it is open
 	int scenery;     // the setting, as env_find() says; -1: none
 	const char *can; // "yes"; "no": the runtime has no layer for it; "cpu": there is no GPU
-	struct sh_chain inside, next, ring; // the picture, the one that is still being written, the ring where it ends
-	unsigned number, next_number, ring_number; // of the pictures in them, 0: none
-	int next_rows;                             // so many of its rows are there
-	int ring_open;                             // it belongs to this opening
+	struct sh_scene
+	{
+		struct sh_chain c;
+		unsigned number;  // of the picture in it, 0: none
+		int rows;         // so many of its rows are there
+	} inside, next;       // the one that is shown, and the other one of surround.h
+	struct sh_chain ring; // where it ends
+	unsigned ring_number; // of the picture in it
+	int ring_open;        // it belongs to this opening
+	double ready_t;       // the last time that nobody had to wait for a picture
+	bool late;            // psl-shell has been told that somebody does
 	XrCompositionLayerEquirect2KHR layers[2];
 	XrCompositionLayerColorScaleBiasKHR scale;
 } sh_around = {.scenery = -1, .can = "no"};
@@ -578,35 +590,39 @@ sh_pointer_stop(int n)
 	}
 }
 
-// The wheel with Ctrl held down: most applications then show their content larger (up) or smaller.
+// With Ctrl held down: most applications then show their content larger (up) or smaller.
 static void
 sh_pointer_notch(int n, bool up)
 {
 	struct zwlr_virtual_pointer_v1 *p = sh.nodes[n].win.pointer;
-	zwp_virtual_keyboard_v1_modifiers(sp.vkbd, SH_CTRL, 0, 0, 0);
 	zwlr_virtual_pointer_v1_axis_discrete(p, sh_ms(), WL_POINTER_AXIS_VERTICAL_SCROLL, wl_fixed_from_int(up ? -15 : 15), up ? -1 : 1);
 	zwlr_virtual_pointer_v1_axis_source(p, WL_POINTER_AXIS_SOURCE_WHEEL);
 	zwlr_virtual_pointer_v1_frame(p);
-	zwp_virtual_keyboard_v1_modifiers(sp.vkbd, 0, 0, 0, 0);
 	if (sp.events) {
 		sh_log_pointer(n, up ? "larger" : "smaller");
 		sh_log_end();
 	}
 }
 
-// Two hands. A notch is only taken back when the hands are as far apart as before it: they tremble.
+// Two hands: the wheel with Ctrl. A notch is only taken back when the hands are as far apart as before it: they tremble.
+// Ctrl is down from the beginning to the end, because it may come later than the wheel: while Chinese is typed with a real
+// keyboard, the keys go through psl-shell.
 static void
 sh_zoom(const struct sc_event *e)
 {
 	struct sh_window *win = &sh.nodes[e->node].win;
+	if (!sp_vkbd_open()) {
+		return;
+	}
 	if (e->phase == SC_BEGIN) {
 		win->notches = 0;
 		sh_pointer_move(e->node, e->x, e->y);
-	}
-	double at = log(e->value) / log(SH_NOTCH);
-	if (fabs(at - win->notches) < 1 || !sp_vkbd_open()) {
+		zwp_virtual_keyboard_v1_modifiers(sp.vkbd, SH_CTRL, 0, 0, 0);
+	} else if (e->phase != SC_MOVE) {
+		zwp_virtual_keyboard_v1_modifiers(sp.vkbd, 0, 0, 0, 0);
 		return;
 	}
+	double at = log(e->value) / log(SH_NOTCH);
 	for (; at >= win->notches + 1; win->notches++) {
 		sh_pointer_notch(e->node, true);
 	}
@@ -1136,10 +1152,22 @@ sh_upload(int n, int w, int h)
 #define SH_AROUND_ROWS 256 // are uploaded in one frame: 4 MB
 _Static_assert(SH_RIM == 1, "su_row() makes a rim of one pixel");
 
+#define SH_AROUND_KEEP 60 // seconds: who switches it off and on again, or goes back to the last one, does not wait
+#define SH_AROUND_LATE 0.3 // seconds: until then nobody notices that he waits
+
 static bool
 sh_moves(void) // 3.11
 {
 	return sh.moves && (g.view || sp.have_fade);
+}
+
+static void
+sh_tell_late(void) // 8.3
+{
+	if (sh.greeted) {
+		sm_int(sh_msg("surroundings"), "ready", !sh_around.late);
+		sh_send();
+	}
 }
 
 // After the step of the rules.
@@ -1147,20 +1175,29 @@ static void
 sh_around_step(bool still)
 {
 	const struct sc *c = &sh.core;
+	const bool can = !strcmp(sh_around.can, "yes");
 	const struct su_want want = {
 	    .t = c->t,
 	    .still = still,
 	    .moves = sh_moves(),
-	    .scenery = strcmp(sh_around.can, "yes") ? -1 : sh_around.scenery,
+	    .scenery = can ? sh_around.scenery : -1,
 	    .v = sc_immersion_drawn(c),
 	    .yaw = c->front * SU_PI / 180,
 	    .room = c->room,
+	    .keep = can ? SH_AROUND_KEEP : 0,
 	};
 	unsigned number;
 	if (g.view && su_fresh(&sh_around.su, &number)) {
 		su_loaded(&sh_around.su);
 	}
 	su_step(&sh_around.su, &want);
+	if (su_ready(&sh_around.su, want.scenery)) {
+		sh_around.ready_t = c->t;
+	}
+	if ((c->t - sh_around.ready_t > SH_AROUND_LATE) != sh_around.late) {
+		sh_around.late = !sh_around.late;
+		sh_tell_late();
+	}
 }
 
 // What is seen of it in this frame, for others who draw it. surround.h says how long its pixels are there.
@@ -1185,60 +1222,61 @@ sh_around_write(const struct sh_chain *c, uint32_t image, const uint32_t *px, in
 }
 
 static void
-sh_around_free(struct sh_chain *c)
+sh_scene_free(struct sh_scene *e)
 {
-	if (c->handle != XR_NULL_HANDLE) {
-		swapchain_destroy(c->handle);
+	if (e->c.handle != XR_NULL_HANDLE) {
+		swapchain_destroy(e->c.handle);
 	}
-	*c = (struct sh_chain){0};
+	*e = (struct sh_scene){0};
 }
 
 static bool
-sh_around_make(void) // for the next picture
+sh_scene_make(struct sh_scene *e, unsigned number)
 {
 	const struct su *s = &sh_around.su;
-	struct sh_chain *next = &sh_around.next, *ring = &sh_around.ring;
-	if ((ring->handle == XR_NULL_HANDLE && !sh_chain_make(ring, s->w, s->edge, false)) || !sh_chain_make(next, s->w, s->h, true)) {
+	struct sh_chain *ring = &sh_around.ring;
+	if ((ring->handle == XR_NULL_HANDLE && !sh_chain_make(ring, s->w, s->edge, false)) || !sh_chain_make(&e->c, s->w, s->h, true)) {
 		return false;
 	}
-	swapchain_acquire(next->handle);
+	swapchain_acquire(e->c.handle);
+	e->number = number;
+	e->rows = -SH_RIM;
 	return true;
 }
 
-// Every picture gets a swapchain. It is written in the course of several frames, and replaces the last one in the frame in
-// which the picture is shown.
+// Every picture gets a swapchain. It is written in the course of several frames, before the picture is shown.
 static void
 sh_around_load(void)
 {
 	struct su *s = &sh_around.su;
-	struct sh_chain *next = &sh_around.next;
-	const unsigned shown = su_number(s);
+	struct sh_scene *inside = &sh_around.inside, *next = &sh_around.next;
+	const unsigned shown = su_number(s), other = su_next(s);
+	if (inside->number != shown && (inside->number == other || next->number == shown)) { // one in place of the other
+		const struct sh_scene was = *inside;
+		*inside = *next;
+		*next = was;
+	}
+	if (inside->number != shown) {
+		sh_scene_free(inside);
+	}
+	if (next->number != other) {
+		sh_scene_free(next);
+	}
 	unsigned number;
 	const uint32_t *px = su_fresh(s, &number);
-	if (px && next->handle == XR_NULL_HANDLE && !sh_around_make()) {
+	if (!px) {
+		return;
+	}
+	if (next->number != number && !sh_scene_make(next, number)) {
 		sh_around.can = "no"; // no memory: from now on as without it
 		return;
 	}
-	if (px) {
-		int from = sh_around.next_number == number ? sh_around.next_rows : -SH_RIM, to = from + SH_AROUND_ROWS;
-		to = to < s->h + SH_RIM ? to : s->h + SH_RIM;
-		sh_around_write(next, 0, px, 0, 0, from, to);
-		sh_around.next_number = number;
-		sh_around.next_rows = to;
-		if (to == s->h + SH_RIM) {
-			su_loaded(s);
-		}
-	} else if (shown == sh_around.number && !s->loaded) {
-		sh_around_free(next); // something else has been chosen meanwhile
-	}
-	if (shown != sh_around.number) {
-		sh_around_free(&sh_around.inside);
-		if (shown) {
-			swapchain_release(next->handle);
-			sh_around.inside = *next;
-			*next = (struct sh_chain){0};
-		}
-		sh_around.number = shown;
+	const int from = next->rows, to = from + SH_AROUND_ROWS < s->h + SH_RIM ? from + SH_AROUND_ROWS : s->h + SH_RIM;
+	sh_around_write(&next->c, 0, px, 0, 0, from, to);
+	next->rows = to;
+	if (to == s->h + SH_RIM) {
+		swapchain_release(next->c.handle);
+		su_loaded(s);
 	}
 }
 
@@ -1252,11 +1290,11 @@ sh_around_ring(void)
 		return;
 	}
 	su_parts(&v, &inside, &ring);
-	if (ring.y0 < ring.y1 && (sh_around.ring_number != sh_around.number || sh_around.ring_open != ring.y1)) {
+	if (ring.y0 < ring.y1 && (sh_around.ring_number != sh_around.inside.number || sh_around.ring_open != ring.y1)) {
 		uint32_t i = swapchain_acquire(c->handle);
 		sh_around_write(c, i, v.px, ring.y0, ring.y1, -SH_RIM, ring.y1 - ring.y0 + SH_RIM);
 		swapchain_release(c->handle);
-		sh_around.ring_number = sh_around.number;
+		sh_around.ring_number = sh_around.inside.number;
 		sh_around.ring_open = ring.y1;
 	}
 }
@@ -1287,7 +1325,7 @@ sh_around_layers(const XrCompositionLayerBaseHeader **out)
 		    .layerFlags = i > 0 || v.a < 1 ? XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT : 0,
 		    .space = g.stage_space,
 		    .eyeVisibility = XR_EYE_VISIBILITY_BOTH,
-		    .subImage = {.swapchain = i ? sh_around.ring.handle : sh_around.inside.handle,
+		    .subImage = {.swapchain = i ? sh_around.ring.handle : sh_around.inside.c.handle,
 		                 .imageRect = {{SH_RIM, SH_RIM}, {v.w, part[i].y1 - part[i].y0}}},
 		    .pose = {.orientation = {(float)q[0], (float)q[1], (float)q[2], (float)q[3]}},
 		    .radius = 0, // infinitely far away
@@ -1716,8 +1754,10 @@ sh_on_win(const struct sm_msg *m)
 		sc_window_only(c, n);
 	} else if (!strcmp(what, "unonly")) {
 		sc_window_only(c, -1);
+	} else if (!strcmp(what, "vacant")) {
+		sh.nodes[n].win.vacant = true;
 	} else {
-		sh_error("win: %.40s is not one of raise, min, restore, lock, unlock, only, unonly", what);
+		sh_error("win: %.40s is not one of raise, min, restore, lock, unlock, only, unonly, vacant", what);
 	}
 }
 
@@ -1817,10 +1857,14 @@ sh_on_hello(const struct sm_msg *m)
 		sm_int(o, "on", 1);
 		sh_send();
 	}
+	if (sh_around.late) {
+		sh_tell_late();
+	}
 	logmsg("shell: psl-shell is connected");
 }
 
-static void sh_on_picture(const struct sm_msg *m); // these two are in "The picture of the view"
+static void sh_on_picture(const struct sm_msg *m); // these are in "The picture of the view"
+static void sh_picture_try(void);
 static void sh_picture_end(bool wait);
 
 static void
@@ -1865,6 +1909,8 @@ sh_disconnect(const char *why)
 	close(sh.fd);
 	sh.fd = -1;
 	sh.greeted = sh.broken = false;
+	free(sh.photo);
+	sh.photo = NULL;
 	for (int n = 0; n < SC_MAX_NODES; n++) {
 		if (sh_is_panel(n)) {
 			sh_panel_remove(n);
@@ -1943,6 +1989,7 @@ static void
 sh_pump(void)
 {
 	sh_picture_end(false);
+	sh_picture_try();
 	if (g.shell && sh_open_for_shell()) {
 		sh_accept();
 		sh_receive();
@@ -2062,13 +2109,28 @@ sh_gone_black(int n) // a moment ago
 	struct sh_node *s = &sh.nodes[n];
 	const uint8_t *px = s->win.w->pixels;
 	if (px[0] || px[1] || px[2] || !sh_one_colour(s->win.w)) {
+		s->win.vacant = s->win.vacant && s->win.black_ns == 0; // or there is another one now
 		s->win.black_ns = 0;
 		return false;
 	}
 	if (s->win.black_ns == 0) {
 		s->win.black_ns = sh_mono();
 	}
-	return s->chain >= 0 && !s->dirty && sh_mono() - s->win.black_ns < SH_BLACK_MS * SH_MS;
+	return s->chain >= 0 && !s->dirty && sh_mono() - s->win.black_ns < (s->win.vacant ? SH_VACANT_MS : SH_BLACK_MS) * SH_MS;
+}
+
+static bool
+sh_newer(int n) // there is another picture than the one that is shown
+{
+	const struct sh_node *s = &sh.nodes[n];
+	const struct window *w = s->win.w;
+	return w->dirty || s->dirty || (int)w->pix_w != s->pw || (int)w->pix_h != s->ph;
+}
+
+static bool
+sh_held(int n) // and it is not fit to be seen: it is cut, or black
+{
+	return sh_newer(n) && (!sh_picture_ready(n) || sh_gone_black(n));
 }
 
 // The window has the size of its output, except while the output has not followed the hand of the user yet.
@@ -2138,8 +2200,7 @@ sh_window_update(int n)
 		sh_window_come_up(n);
 	} else if (node->visible) {
 		sh_window_shade(n);
-		if ((w->dirty || s->dirty || (int)w->pix_w != s->pw || (int)w->pix_h != s->ph) && sh_picture_ready(n) && !sh_gone_black(n) &&
-		    sh_upload(n, (int)w->pix_w, (int)w->pix_h)) {
+		if (sh_newer(n) && !sh_held(n) && sh_upload(n, (int)w->pix_w, (int)w->pix_h)) {
 			w->dirty = false;
 		}
 		sh_window_size(n);
@@ -2666,13 +2727,43 @@ sh_picture_end(bool wait)
 	}
 }
 
+// Begins with the picture that psl-shell has asked for. Not while a window still shows its last picture, because the new one is
+// black or cut: that is over soon.
 static void
-sh_on_picture(const struct sm_msg *m)
+sh_picture_try(void)
 {
-	const char *file = sm_get_or(m, "file", ""), *why = sh_picture_begin(file);
+	if (!sh.photo) {
+		return;
+	}
+	bool held = false;
+	for (int n = 0; n < SC_MAX_NODES; n++) {
+		const struct window *w = sh_is_window(n) ? sh.nodes[n].win.w : NULL;
+		held = held || (w && w->pixels && w->captures && sh.core.nodes[n].visible && sh_held(n));
+	}
+	if (held && sh_mono() < sh.photo_ns) {
+		return;
+	}
+	char *file = sh.photo;
+	sh.photo = NULL;
+	const char *why = sh_picture_begin(file);
 	if (why) {
 		sh_picture_tell(file, why);
 	}
+	free(file);
+}
+
+static void
+sh_on_picture(const struct sm_msg *m)
+{
+	const char *file = sm_get_or(m, "file", "");
+	if (sh.photo) {
+		errno = EBUSY;
+		sh_picture_tell(file, "busy");
+		return;
+	}
+	sh.photo = strdup(file);
+	sh.photo_ns = sh_mono() + (SH_VACANT_MS + 500) * SH_MS;
+	sh_picture_try();
 }
 
 static void
@@ -2845,7 +2936,7 @@ sh_word_in(const char *word, const char *list) // list: words with a blank in fr
 static bool
 sh_command(const char *line, struct reply *r)
 {
-	char copy[2048], *argv[4] = {NULL}, *rest = NULL;
+	char copy[4096], *argv[4] = {NULL}, *rest = NULL; // as long as a line can be
 	int argc = 0;
 	snprintf(copy, sizeof(copy), "%s", line);
 	for (char *tok = strtok_r(copy, " \t\r\n", &rest); tok; tok = strtok_r(NULL, " \t\r\n", &rest)) {
@@ -2982,9 +3073,11 @@ sh_stop(void)
 		swapchain_destroy(sh.chains[i].handle);
 	}
 	swapchain_destroy(sh.veil.handle);
-	sh_around_free(&sh_around.inside);
-	sh_around_free(&sh_around.next);
-	sh_around_free(&sh_around.ring);
+	sh_scene_free(&sh_around.inside);
+	sh_scene_free(&sh_around.next);
+	if (sh_around.ring.handle != XR_NULL_HANDLE) {
+		swapchain_destroy(sh_around.ring.handle);
+	}
 	su_free(&sh_around.su);
 	staging_destroy(&sh.staging);
 }

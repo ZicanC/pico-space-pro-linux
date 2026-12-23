@@ -94,8 +94,15 @@ static void *
 work(void *arg)
 {
 	struct photo *o = &job.of;
-	const struct fl_eye eye = eye_of(o->p, o->q);
+	struct fl_eye eye = eye_of(o->p, o->q);
 	struct fl f = {.dark = o->dark};
+	const double way[3] = {-o->p[0], FL_EYES - o->p[1], -o->p[2]};
+	for (int k = 0; k < 3; k++) { // the head may be anywhere, but the plain room is only right around this place
+		eye.p[k] += way[k];
+		for (int i = 0; i < o->n; i++) {
+			o->quads[i].p[k] += way[k];
+		}
+	}
 	bool room = fl_size(&f, PHOTO_W, PHOTO_H);
 	if (room) {
 		fl_look(&f, &eye);

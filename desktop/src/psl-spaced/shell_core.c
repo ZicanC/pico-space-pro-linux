@@ -25,7 +25,7 @@
 #define DOCK_TURN 30    // what is opened from the dock comes up so much above it
 #define PANEL_DIST 1.5  // 3.4
 
-#define DARK_FROM 0.52   // 6.7: with more of it the user does not see where he walks
+#define DARK_FROM 0.52   // 6.7: with more of it the user does not see where he goes
 #define CIRCLE 0.5       // metres from its middle: from here on the room comes back
 #define CIRCLE_BACK 0.45 // the user is back
 #define CIRCLE_END 1.5   // nothing hides the room any more
@@ -2754,7 +2754,7 @@ static void
 immersion_to(struct sc *c, double value, double t)
 {
 	double before = sc_immersion_drawn(c);
-	value = clamp(value, 0, 1);
+	value = value < 1e-6 ? 0 : value > 1 - 1e-6 ? 1 : value; // as many steps back as forwards leave 1e-17
 	if (value == c->immersion) {
 		return;
 	}
@@ -3627,17 +3627,22 @@ shift_step(struct sc *c)
 	c->shift = on ? way : 1 - way;
 }
 
-// 6.7: whoever walks away sees the room again, and is told so once; not while he looks at the room anyway (6.3).
+// 6.7: whoever walks away sees the room again, and is told so once. The middle of the circle is where he was when the room
+// was covered, or when he had looked at it last (6.3): until then he has seen where he goes.
 static void
 circle_step(struct sc *c, double dt)
 {
+	bool covered = c->cfg.mr && c->immersion > DARK_FROM, counts = covered && !c->room;
+	if (counts && !c->counts) {
+		memcpy(c->circle, c->head.p, sizeof(c->circle));
+	}
+	c->counts = counts;
 	double before = sc_immersion_drawn(c), d = hypot(c->head.p[0] - c->circle[0], c->head.p[2] - c->circle[2]);
-	bool counts = c->cfg.mr && c->immersion > DARK_FROM;
-	double to = counts ? clamp((CIRCLE_END - d) / (CIRCLE_END - CIRCLE), 0, 1) : 1;
+	double to = counts ? clamp((CIRCLE_END - d) / (CIRCLE_END - CIRCLE), 0, 1) : covered ? c->safety : 1;
 	c->safety += clamp(to - c->safety, -dt / CIRCLE_TIME, dt / CIRCLE_TIME);
 	into_sight(c, before);
 	bool far = counts && d > (c->far ? CIRCLE_BACK : CIRCLE);
-	if (far != c->far && !(far && c->room)) {
+	if (far != c->far) {
 		c->far = far;
 		emit(c, (struct sc_event){.type = SC_EV_SAFETY, .node = -1, .region = -1, .flag = far});
 	}

@@ -7,7 +7,7 @@ test_view.py, and with a headset, where there is a safety circle too, in around.
 
 It needs what test_view.py needs, and takes the same variables.
 """
-import os, re, sys, time, unittest
+import contextlib, os, re, sys, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_view
@@ -114,6 +114,20 @@ class Around(Session):
         self.there("none", 0, 1)
         self.assertIn(" immersion=0.000 ", ctl("status"))
 
+    def test_17_off_and_on_again(self):
+        """Nothing is computed again for the one that was there a moment ago, nor for the one before it"""
+        self.shell("set", "environment", "lake")
+        self.there("lake", 49.5)
+        for name in "none", "lake", "studio":
+            self.shell("set", "environment", name)
+            if name != "studio":
+                got = self.watch(1.5, "ready")
+                self.assertEqual(got, [(1,)], name)
+            self.there(name, 0 if name == "none" else 49.5)
+        self.shell("set", "environment", "lake")  # back to the last one
+        self.assertEqual(self.watch(1.5, "ready"), [(1,)])
+        self.there("lake", 49.5, 1)
+
     def test_20_many_choices_quickly(self):
         for k in range(4):
             for name in ("clouds", "night", "studio", "none", "lake", "studio", "clouds", "none", "night"):
@@ -165,6 +179,25 @@ class Around(Session):
         for name in ("nowhere", "", "Studio", "studio ", "a" * 5000):
             client.say("set", ("environment", name))
         self.there("studio", 180)
+        # What takes longer than a moment is told, and its end as well
+        client.s.setblocking(False)
+        with contextlib.suppress(BlockingIOError):
+            while client.s.recv(16384):  # about the studio
+                pass
+        client.s.settimeout(15)
+        client.say("set", ("environment", "clouds"))
+        self.assertEqual(client.hear("surroundings"), {"ready": "0"})
+        self.assertEqual(state()["ready"], "0")
+        self.assertEqual(client.hear("surroundings"), {"ready": "1"})
+        self.there("clouds", 180, 1)
+        client.say("set", ("environment", "night"))
+        self.assertEqual(client.hear("surroundings"), {"ready": "0"})
+        client.s.close()  # whoever comes now is told as well
+        client = Client()
+        self.addCleanup(client.s.close)
+        self.assertEqual(client.hear("surroundings"), {"ready": "0"})
+        client.say("set", ("environment", "clouds"))  # that one is still there
+        self.assertEqual(client.hear("surroundings"), {"ready": "1"})
         # Without animations it goes at once
         client.say("set", ("motion", 0))
         client.say("set", ("environment", "none"))

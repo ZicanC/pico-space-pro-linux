@@ -44,7 +44,7 @@
 #include "flat.h"
 
 #define VW_HZ 60
-#define VW_EYES 1.6         // m above the floor
+#define VW_EYES FL_EYES     // m above the floor
 #define VW_UP 28.5          // degrees from the horizon to the upper edge: the notifications are there
 #define VW_DOWN 48.0        // and to the lower one: the keyboard
 #define VW_OPEN 0.06        // m between the finger tips
@@ -635,7 +635,8 @@ vw_open(void)
 	xdg_toplevel_set_title(vw.top, "PSL view");
 	wl_surface_commit(vw.surface);
 	g.xr_ready = g.session_running = true;
-	sh.core.cfg.gaze_s = 0; // a mouse does not tremble as eyes do
+	sh.core.cfg.gaze_s = 0;    // a mouse does not tremble as eyes do
+	sh.core.cfg.touch = false; // and its hand, which is somewhere, reaches for nothing
 	sh_xr_ready();
 	logmsg("view: the desktop is shown on the screen, without a runtime");
 }

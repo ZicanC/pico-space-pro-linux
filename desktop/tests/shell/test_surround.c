@@ -856,6 +856,101 @@ test_quick_choices(void)
 	su_free(&s);
 }
 
+// Whoever changes his mind does not wait: the last one stays for a while, and one that is being computed is not given up.
+static void
+test_last_one(void)
+{
+	begin(64);
+	w.keep = 60;
+	shown(lake, 0.5, 0);
+	const unsigned first = su_number(&s);
+	const uint32_t *px = s.view.px;
+	for (int i = 0; i < 3; i++) {
+		w.scenery = -1;
+		after(i * 20 + 1);
+		OK(!s.view.px && su_number(&s) == 0 && su_next(&s) == first && s.loaded);
+		w.scenery = lake;
+		step(FRAME);
+		OK(su_ready(&s, lake));
+		after(1);
+		OK(s.view.px == px && s.view.a == 1 && su_number(&s) == first && su_next(&s) == 0);
+	}
+	w.scenery = night;
+	step(FRAME);
+	loaded();
+	after(1);
+	const unsigned second = su_number(&s);
+	unsigned number;
+	OK(which(&s.view) == night && su_next(&s) == first);
+	w.scenery = lake; // and back, all the time
+	step(FRAME);
+	after(100);
+	OK(s.view.px == px && which(&s.view) == lake && su_number(&s) == first && su_next(&s) == 0); // the night was over a minute later
+	w.scenery = night;
+	step(FRAME);
+	OK(!su_ready(&s, night) && su_next(&s) > second);
+	loaded();
+	after(1);
+	w.scenery = clouds; // there is only room for one of them
+	step(FRAME);
+	OK(FREED(px) && which(&s.view) == night && su_next(&s) > first);
+	loaded();
+	after(1);
+	px = s.view.px;
+	number = su_number(&s);
+	w.scenery = -1; // the night was wanted before the clouds
+	after(59.5);
+	OK(su_next(&s) == number);
+	after(1);
+	OK(su_next(&s) == 0 && FREED(px));
+	su_free(&s);
+	// Before it is complete
+	begin(512);
+	w.keep = 60;
+	w.v = 0.5;
+	w.scenery = lake;
+	step(FRAME);
+	number = su_next(&s);
+	for (int i = 0; i < 6; i++) {
+		w.scenery = i % 2 ? lake : -1;
+		step(FRAME);
+		OK(su_next(&s) == number && !s.view.px);
+	}
+	loaded();
+	after(1);
+	OK(which(&s.view) == lake && su_number(&s) == number);
+	const unsigned old = number;
+	w.scenery = night;
+	step(FRAME);
+	OK(su_next(&s) == ++number);
+	w.scenery = lake; // it was all right after all, and then it was not
+	step(FRAME);
+	OK(su_next(&s) == number && s.view.a == 1);
+	w.scenery = -1;
+	after(1);
+	OK(su_number(&s) == 0 && su_next(&s) == old && su_ready(&s, lake));
+	w.scenery = lake;
+	after(1);
+	w.scenery = night;
+	step(FRAME);
+	number = su_next(&s);
+	w.scenery = -1; // the night was chosen last, and nobody has seen it yet
+	after(1);
+	OK(su_number(&s) == 0 && su_next(&s) == number);
+	w.scenery = night;
+	step(FRAME);
+	loaded();
+	after(1);
+	OK(which(&s.view) == night && su_number(&s) == number && su_next(&s) == 0);
+	// Without a wish to keep anything
+	w.scenery = -1;
+	w.moves = false;
+	w.keep = 0;
+	step(FRAME);
+	OK(su_number(&s) == 0 && su_next(&s) == 0);
+	su_free(&s);
+}
+
 static void *
 reader(void *arg)
 {
@@ -923,6 +1018,7 @@ test_walk(void)
 		w.room = calm ? n % 7000 > 6000 : dice(0, 1) < 0.01 ? !w.room : w.room;
 		w.moves = calm ? n % 3000 < 2000 : dice(0, 1) < 0.005 ? !w.moves : w.moves;
 		w.still = !calm && (dice(0, 1) < 0.01 ? !w.still : w.still);
+		w.keep = n / 1000 % 3 * 0.8;
 		unsigned number;
 		if (s.next && !s.loaded && dice(0, 1) < (calm ? 0.3 : 0.05)) {
 			computed();
@@ -986,6 +1082,7 @@ main(int argc, char *argv[])
 	    {"3.11 while a recording stands", test_still},
 	    {"3.11 without motion", test_without_motion},
 	    {"6.6 quick choices, and the end", test_quick_choices},
+	    {"6.6 the last one stays for a while", test_last_one},
 	    {"8.8 pictures that are kept", test_kept},
 	    {"6.6 a random walk", test_walk},
 	};

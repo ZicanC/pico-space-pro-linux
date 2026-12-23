@@ -19,6 +19,7 @@
 #include <stdint.h>
 
 #define FL_MAX_QUADS 80
+#define FL_EYES 1.6 // m: so high above the origin an eye stands well in the plain room behind everything
 
 struct fl_rect
 {

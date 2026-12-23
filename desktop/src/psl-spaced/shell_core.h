@@ -442,7 +442,8 @@ struct sc
 	// other surroundings (6.6) and the safety circle (6.7)
 	bool scenery;     // a picture of them is chosen
 	double front;     // its front: yaw, degrees
-	double circle[3]; // where the head was at first, or when the view was recentered last
+	double circle[3]; // its middle: where the head was when it began to count, or when the view was recentered last
+	bool counts;      // the user would not see where he goes
 	double safety;    // 0 ... 1: this much of the immersion is drawn
 	bool far;         // SC_EV_SAFETY has said that the user has walked out of the circle
 };

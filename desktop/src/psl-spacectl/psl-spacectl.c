@@ -37,7 +37,7 @@ main(int argc, char **argv)
 		fprintf(stderr, "usage: psl-spacectl [--socket PATH] COMMAND [ARGUMENT...]\n");
 		return 2;
 	}
-	char line[2048] = "";
+	char line[4096] = "";
 	size_t len = 0;
 	// What follows "shell" is one text; everywhere else an argument with a blank would become two.
 	const char *never = !strcmp(argv[first], "shell") ? "\r\n" : " \t\r\n";

@@ -6807,6 +6807,16 @@ test_immersion(void)
 	OK(c.immersion == 0.3 && nev == 3);
 	DO(sc_set_immersion(&c, 1.5));
 	OK(c.immersion == 1);
+	DO(sc_set_immersion(&c, 0));
+	for (int i = 0; i < 6; i++) { // as many steps back as forwards: that is nothing, and not 3e-17
+		DO(sc_crown_turn(&c, i < 3 ? 0.05 : -0.05, now));
+		OK(c.immersion == 0 ? i == 5 : i < 5);
+	}
+	for (int i = 0; i < 20; i++) {
+		OK(c.immersion < 1);
+		DO(sc_crown_turn(&c, 0.05, now));
+	}
+	OK(c.immersion == 1);
 	rest(2);
 	clear();
 	DO(sc_crown_turn(&c, -0.5, NAN)); // then it was now
@@ -6983,6 +6993,7 @@ test_circle_events(void)
 	scene(true);
 	c.cfg.mr = true;
 	DO(sc_set_immersion(&c, 0.8));
+	frames(1);
 	head(0.5, 1.6, 0, 0, 0);
 	rest(0.2);
 	OK(count(SC_EV_SAFETY) == 0);
@@ -7008,16 +7019,40 @@ test_circle_events(void)
 	OK(event(SC_EV_IMMERSION, 0)->value == 0.52);
 	frames(1);
 	OK(warned(false));
+	rest(0.4);
+	NEAR(sc_immersion_drawn(&c), 0.52, 0);
+	// He has seen where he went, and from here on he does not: this is the middle now.
+	head(-3, 1.6, 2, 0, 0);
+	rest(1);
+	head(0, 1.6, -0.6, 0, 0);
+	rest(1);
+	clear();
 	DO(sc_set_immersion(&c, 0.6));
 	OK(event(SC_EV_IMMERSION, 0)->value == 0.6 && event(SC_EV_IMMERSION, 0)->phase == SC_MOVE);
+	frames(1);
+	OK(count(SC_EV_SAFETY) == 0);
+	clear();
+	rest(1);
+	OK(event(SC_EV_IMMERSION, 0)->value == 0.6 && event(SC_EV_IMMERSION, 0)->phase == SC_END);
+	OK(count(SC_EV_SAFETY) == 0);
+	NEAR(sc_immersion_drawn(&c), 0.6, 0);
+	head(0, 1.6, 0, 0, 0);
 	frames(1);
 	OK(warned(true));
 	rest(1);
 	NEAR(sc_immersion_drawn(&c), 0.6 * 0.9, 1e-9);
-	OK(event(SC_EV_IMMERSION, 0)->value == 0.6 && event(SC_EV_IMMERSION, 0)->phase == SC_END);
+	DO(sc_set_immersion(&c, 0.7)); // more of it is not a new beginning
+	rest(1);
+	NEAR(sc_immersion_drawn(&c), 0.7 * 0.9, 1e-9);
+	OK(count(SC_EV_SAFETY) == 0);
+	DO(sc_set_immersion(&c, 0.6));
+	DO(sc_recenter(&c, SC_BY_PROGRAM));
+	frames(1);
+	OK(warned(false));
 	// A window that is opened out here belongs here (6.4); the circle stays where it was.
 	head(0, 1.6, -1, 0, 0);
 	rest(0.5);
+	OK(warned(true));
 	int a = add_window("a");
 	DO(sc_window_place(&c, a, -1));
 	NEAR3(c.origin.p, in.head.p, 1e-12);
@@ -7035,27 +7070,36 @@ test_circle_events(void)
 	head(0, 1.6, 0, 0, 0);
 	frames(1);
 	OK(warned(true)); // that is away now
-	DO(sc_recenter(&c, SC_BY_PROGRAM));
+	rest(1);
+	NEAR(sc_immersion_drawn(&c), 0.3, 1e-9);
+	// Whoever looks at the room has understood. What is left of the picture stays as it is while it goes out of sight.
+	DO(sc_room(&c, true, SC_BY_KEY));
 	frames(1);
 	OK(warned(false));
-	// Whoever looks at the room sees where he walks: he is told when that is over.
-	DO(sc_room(&c, true, SC_BY_KEY));
+	NEAR(sc_immersion_drawn(&c), 0.3, 1e-9);
 	head(0.8, 1.6, 0, 0, 0);
 	rest(2);
 	OK(count(SC_EV_SAFETY) == 0);
-	NEAR(sc_immersion_drawn(&c), 0.6 * 0.7, 1e-9);
+	NEAR(sc_immersion_drawn(&c), 0.3, 1e-9);
+	// He sees where he goes until that is over, and that is the middle then.
 	DO(sc_room(&c, false, SC_BY_KEY));
+	double t0 = now;
+	frame_at(t0 + 0.06);
+	NEAR(sc_immersion_drawn(&c), 0.6 * 0.7, 1e-9);
+	rest(1);
+	NEAR(sc_immersion_drawn(&c), 0.6, 0);
+	OK(count(SC_EV_SAFETY) == 0);
+	head(0.8, 1.6, 0.6, 0, 0);
 	frames(1);
 	OK(warned(true));
 	DO(sc_room(&c, true, SC_BY_KEY));
-	head(0, 1.6, 0, 0, 0);
-	frames(1);
+	DO(sc_set_immersion(&c, 0.5)); // with little enough of it there is no circle, whatever he looks at
+	rest(1);
 	OK(warned(false));
-	head(0.8, 1.6, 0, 0, 0);
-	rest(1);
-	head(0, 1.6, 0, 0, 0);
-	rest(1);
+	NEAR(sc_immersion_drawn(&c), 0.5, 0);
 	DO(sc_room(&c, false, SC_BY_KEY));
+	head(0, 1.6, 0, 0, 0);
+	DO(sc_set_immersion(&c, 0.6));
 	rest(1);
 	OK(count(SC_EV_SAFETY) == 0);
 	// He comes back from where nothing was left: the front is where he looks then (6.6).
@@ -7457,6 +7501,7 @@ static struct
 	bool palm;
 	bool far;
 	double circle[2]; // 6.7: x and z of its middle
+	bool counts;      // it did so after the last step
 	double safety, drawn, front; // after the last step or call
 	int nmoves, nresizes, nclicks, ndrags, nlongs, npalms, nhomes, npanels, ntouches, ngrabs, nzooms, nfar;
 } told;
@@ -7833,14 +7878,19 @@ check_state(void)
 static void
 check_circle(double dt)
 {
+	bool dark = c.cfg.mr && c.immersion > 0.52, on = dark && !c.room;
+	if (on && !told.counts) {
+		told.circle[0] = c.head.p[0];
+		told.circle[1] = c.head.p[2];
+	}
+	told.counts = on;
 	double d = hypot(c.head.p[0] - told.circle[0], c.head.p[2] - told.circle[1]), way = dt / 0.3;
-	bool on = c.cfg.mr && c.immersion > 0.52;
-	double to = !on || d <= 0.5 ? 1 : d >= 1.5 ? 0 : 1.5 - d;
+	double to = dark && c.room ? told.safety : !on || d <= 0.5 ? 1 : d >= 1.5 ? 0 : 1.5 - d;
 	double want = to > told.safety ? fmin(to, told.safety + way) : fmax(to, told.safety - way);
 	HOLDS(fabs(c.safety - want) < 1e-9);
 	HOLDS(fabs(told.drawn - c.immersion * want) < 1e-9);
 	HOLDS(c.cfg.mr || c.safety == 1);
-	HOLDS(c.far ? on && d > 0.45 : !on || d <= 0.5 || c.room);
+	HOLDS(c.far ? on && d > 0.45 : !on || d <= 0.5);
 	told.safety = c.safety;
 }
 
@@ -8479,7 +8529,7 @@ test_walk(void)
 	if (walk_steps >= 300000) { // then everything has happened, and often
 		OK(told.nmoves > 60 && told.nresizes > 100 && told.nclicks > 500 && told.ndrags > 500 && told.nlongs > 50);
 		OK(told.npalms > 40 && told.nhomes > 200 && told.npanels > 500 && told.ntouches > 500 && told.ngrabs > 100);
-		OK(told.nzooms > 40 && told.nfar > 100);
+		OK(told.nzooms > 40 && told.nfar > 60);
 	}
 	snprintf(note, sizeof(note),
 	         "%ld steps with %d clicks, %d long presses, %d drags, %d moves, %d resizes, %d palm presses, %d panels, %d touches, %d grabs, "

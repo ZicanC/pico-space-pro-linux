@@ -174,18 +174,24 @@ scenery(int w, int h) // every pixel another colour than the one beside it
 	return px;
 }
 
-// What a photo of it has to be like: the same drawn here by way of flat.c; e: from where
+// What a photo of it has to be like: the same drawn here by way of flat.c; e: from where. The eye stands where the plain room
+// behind it all is right.
 static bool
 same(const struct photo *o, const struct fl_eye *e, const uint8_t *px)
 {
 	struct photo mine = *o;
 	struct fl f = {.dark = o->dark};
+	struct fl_eye there = {.p = {0, 1.6, 0}, .up = e->up, .down = e->down};
 	int wrong = 0;
+	memcpy(there.q, e->q, sizeof(there.q));
 	for (int i = 0; i < mine.n; i++) {
 		mine.quads[i].img = &mine.images[i];
+		for (int k = 0; k < 3; k++) {
+			mine.quads[i].p[k] += there.p[k] - e->p[k];
+		}
 	}
 	fl_size(&f, PHOTO_W, PHOTO_H);
-	fl_look(&f, e);
+	fl_look(&f, &there);
 	fl_surround(&f, &o->around);
 	fl_frame(&f, mine.quads, mine.n);
 	for (int k = 0; k < PHOTO_W * PHOTO_H; k++) {
@@ -287,6 +293,35 @@ main(int argc, char **argv)
 		CHECK(empty && same(&none, &ahead, empty) && !is(empty, 100, 100, 0), "the empty room is something else");
 		CHECK(black && is(black, 100, 100, 0) && is(black, 1024, 768, 0) && !memcmp(black, black + 3, BYTES - 3), "it is not dark");
 		free(px), free(empty), free(black);
+	}
+
+	begin("photo: the room behind it goes along with the head");
+	{
+		static const double at[][3] = {{0, 1.6, 0}, {3, 1.6, 2}, {0, 3, 0}, {0, -0.05, 0}, {-40, 1.2, 7}};
+		uint8_t *first = NULL;
+		for (int k = 0; k < COUNT(at); k++) {
+			struct photo o = {.p = {at[k][0], at[k][1], at[k][2]}}, moved = {.p = {at[k][0], at[k][1], at[k][2]}};
+			const double ahead[3] = {0, 0, -1};
+			turn(0.4, -0.3, 0, o.q);
+			memcpy(moved.q, o.q, sizeof(moved.q));
+			uint8_t *px = take(&o, file);
+			CHECK(px && (!first || !memcmp(first, px, BYTES)), "from %g %g %g it is another one", at[k][0], at[k][1], at[k][2]);
+			first = first ? first : px;
+			add(&moved, red, 8, 8, ahead, 1.5, 0.5);
+			uint8_t *with = take(&moved, file);
+			int reds = 0, others = 0;
+			for (int i = 0; px && with && i < PHOTO_W * PHOTO_H; i++) {
+				bool one = is(with, i % PHOTO_W, i / PHOTO_W, red);
+				reds += one;
+				others += !one && memcmp(px + 3 * i, with + 3 * i, 3) != 0;
+			}
+			CHECK(reds > 40000 && others < 4000, "from %g %g %g: %d are red, %d are something else", at[k][0], at[k][1], at[k][2], reds, others);
+			free(with);
+			if (px != first) {
+				free(px);
+			}
+		}
+		free(first);
 	}
 
 	begin("photo: one at a time");

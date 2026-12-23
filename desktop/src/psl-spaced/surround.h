@@ -51,6 +51,7 @@ struct su_want // what the rules and the settings say in this frame
 	double v;    // the immersion that is drawn (6.5, 6.7)
 	double yaw;  // of the front, radians
 	bool room;   // the user looks at the room (6.3)
+	double keep; // so many seconds a picture stays when nobody wants it any more
 };
 
 struct su_fade // how much of something is seen
@@ -69,7 +70,7 @@ struct su
 	double veil; // how black the room is, 0 ... 1: that is what immersion does without a picture (6.5)
 
 	double t, v, front;          // in the last frame: time, immersion, front
-	struct su_pic *shown, *next; // next: it is computed, or it waits for its turn. NULL: none
+	struct su_pic *shown, *next; // next: it is computed, it waits for its turn, or it has had it. NULL: none
 	bool loaded;                 // next can be drawn
 	unsigned count;              // of all pictures until now
 	double yaw;                  // the front of the one that is shown
@@ -97,6 +98,7 @@ bool su_ready(const struct su *s, int scenery); // its picture is there, or it n
 const uint32_t *su_fresh(const struct su *s, unsigned *number);
 void su_loaded(struct su *s);
 unsigned su_number(const struct su *s); // of the one that is shown; 0: none
+unsigned su_next(const struct su *s);   // of the other one, that comes next or was shown last; 0: none
 
 /*
  * The same as two layers (8.4): an opaque inside and a soft ring around it. The pole of a layer is the front of the picture,

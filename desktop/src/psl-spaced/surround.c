@@ -28,6 +28,7 @@ struct su_pic
 	atomic_int hands;
 	unsigned number;
 	int scenery, w, h;
+	double wanted;   // the last time that it was
 	int next;        // under the lock: the first row that nobody has begun with
 	atomic_int done; // so many rows are there
 	uint32_t px[];
@@ -96,22 +97,27 @@ give(struct su *s, struct su_pic *p)
 	pthread_mutex_unlock(&s->lock);
 }
 
-// Sees to it that the picture that is to take the place of the one that is shown is computed.
+// The one that is not shown.
 static void
-fetch(struct su *s, int scenery)
+forget(struct su *s)
 {
-	int is = s->shown ? s->shown->scenery : -1, comes = s->next ? s->next->scenery : -1;
-	scenery = scenery == is ? -1 : scenery;
-	if (scenery == comes) {
-		return;
-	}
 	if (s->next) {
 		give(s, NULL);
 		su_drop(s->next->px);
 		s->next = NULL;
 	}
 	s->loaded = false;
-	struct su_pic *p = scenery >= 0 ? malloc(sizeof(*p) + (size_t)s->w * (size_t)s->h * 4) : NULL;
+}
+
+// Sees to it that the picture that is to take the place of the one that is shown is computed.
+static void
+fetch(struct su *s, int scenery)
+{
+	if (scenery < 0 || (s->shown && s->shown->scenery == scenery) || (s->next && s->next->scenery == scenery)) {
+		return;
+	}
+	forget(s);
+	struct su_pic *p = malloc(sizeof(*p) + (size_t)s->w * (size_t)s->h * 4);
 	if (p) {
 		*p = (struct su_pic){.hands = 1, .number = ++s->count, .scenery = scenery, .w = s->w, .h = s->h};
 		s->next = p;
@@ -140,6 +146,12 @@ unsigned
 su_number(const struct su *s)
 {
 	return s->shown ? s->shown->number : 0;
+}
+
+unsigned
+su_next(const struct su *s)
+{
+	return s->next ? s->next->number : 0;
 }
 
 static double
@@ -222,6 +234,27 @@ rows_open(double v, int h)
 	return (int)lround(half / 180 * h);
 }
 
+// The next picture takes the place of the one that is shown, or nothing does. The one that was wanted last stays, also when it
+// is still being computed: whoever changes his mind does not wait for it.
+static void
+replace(struct su *s, bool nothing)
+{
+	struct su_pic *old = s->shown;
+	s->shown = NULL;
+	if (!nothing) {
+		s->shown = s->next;
+		s->next = NULL;
+		s->loaded = false;
+	}
+	if (old && s->next && s->next->wanted >= old->wanted) {
+		su_drop(old->px);
+	} else if (old) {
+		forget(s);
+		s->next = old;
+		s->loaded = true;
+	}
+}
+
 bool
 su_ready(const struct su *s, int scenery)
 {
@@ -264,12 +297,7 @@ su_step(struct su *s, const struct su_want *w)
 	double v = w->v;
 	if (go && (at_once || !seen || s->pic.v <= 0)) {
 		if (other) {
-			if (s->shown) {
-				su_drop(s->shown->px);
-			}
-			s->shown = s->next;
-			s->next = NULL;
-			s->loaded = false;
+			replace(s, w->scenery < 0);
 		}
 		s->yaw = w->yaw;
 	} else if (go && s->shown) {
@@ -277,6 +305,15 @@ su_step(struct su *s, const struct su_want *w)
 	}
 	if ((at_once || hidden) && !awaited) {
 		s->pic = full; // there is nothing to fade in
+	}
+	struct su_pic *both[] = {s->shown, s->next};
+	for (int i = 0; i < 2; i++) {
+		if (both[i] && both[i]->scenery == w->scenery) {
+			both[i]->wanted = w->t;
+		}
+	}
+	if (s->next && s->next->scenery != w->scenery && w->t - s->next->wanted >= w->keep) {
+		forget(s);
 	}
 
 	double a = s->pic.v * s->room.v;

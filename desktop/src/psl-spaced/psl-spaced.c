@@ -2143,7 +2143,7 @@ control_accept(void)
 		struct timeval tv = {2, 0};
 		setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 		setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-		char line[2048];
+		char line[4096];
 		size_t len = 0;
 		while (len < sizeof(line) - 1) {
 			ssize_t n = read(fd, line + len, sizeof(line) - 1 - len);
