@@ -54,7 +54,7 @@ tools/workspace.py psl simulator debug
   - `stageA/out/initramfs/psl-initramfs.cpio.lz4`
   - 快速模式和调试模式：合成器测试内核 `compositor/out/kernel/Image`
   - 完整模式：阶段 B 的内核和模块树 `stageb-qemu/out/export/emu[-hmd]/`、开屏工具 `stageb-qemu/out/b12/bin/psl-vst-ap`；MR 还要模拟器渲染的相机目录 `simulator/out/camera`
-- 客体程序（copro-sim、垫片、输入桥）源码改了之后在 Builder VM 里编译（[`build-guest.sh`](build-guest.sh)，经 `psl builder job`，约 9 秒含虚拟机启动和关机；源码没变就用缓存）。要先 `psl builder init` 过一次。设 `PSL_GUEST_BUILD=docker` 时用原来的 `monado-pico-build` 容器。调试模式不用这些程序，但桌面在 Builder VM 里构建，同样要先 `psl builder init` 过一次。构建还要 librime 和 LevelDB 的头文件，从桌面镜像的包缓存 `desktop/cache/pkg` 里取，跑过一遍 `desktop/run-all.sh` 就有。
+- 客体程序（copro-sim、垫片、输入桥）源码改了之后在 Builder VM 里编译（[`build-guest.sh`](build-guest.sh)，经 `psl builder job`，约 9 秒含虚拟机启动和关机；源码没变就用缓存）。要先 `psl builder init` 过一次。设 `PSL_GUEST_BUILD=docker` 时用原来的 `monado-pico-build` 容器。调试模式不用这些程序，但桌面在 Builder VM 里构建，同样要先 `psl builder init` 过一次。构建还要 librime 和 LevelDB 的头文件，从桌面镜像的包缓存 `desktop/cache/pkg` 里取，没有时先运行 `tools/workspace.py run desktop/rootfs/relock.sh`（要联网）。
 
 ### 调试模式
 
@@ -76,7 +76,7 @@ QEMU 的窗口和画面一样大，不能拉小。没写 `--size` 时先看屏�
 | 移动 | 看。指着哪里就是看着哪里，能捏的东西会亮 |
 | 左键 | 捏。按住移动就是捏着拖 |
 | 右键 | 长按 |
-| 滚轮 | 滚动鼠标指着的内容（鼠标代表手柄时不滚，按住左键拖）；捏着窗口时把它推远、拉近；指着空的地方时转头 |
+| 滚轮 | 滚动鼠标指着的内容（鼠标代表手柄时不滚，按住左键拖）；捏着窗口条时把窗口推远、拉近；按住左键捏住窗口里的内容、半秒以内就开始转时放大、缩小（代表两只手）；指着空的地方时转头 |
 | 按住中键移动 | 转头 |
 | 键盘 | 直接打进有焦点的应用。屏幕键盘不会自己出来，要用 ⌃⌥K 叫 |
 | ⌃⌥H、⌃⌥C、⌃⌥N、⌃⌥T | 主页、控制中心、通知、任务 |
@@ -86,7 +86,7 @@ QEMU 的窗口和画面一样大，不能拉小。没写 `--size` 时先看屏�
 | ⌃⌥R | 窗口归位 |
 | ⌃⌥L | 看房间，再按一次回来（⌃⌥H 也行） |
 | ⌃⌥[、⌃⌥] | 转旋钮：环境收起一点、张开一点，按住就一直转。环境在控制中心里选 |
-| ⌃⌥S | 截图，整个视野。图片在客体的“图片”文件夹里 |
+| ⌃⌥S | 截图，整个视野。图片在客体的 `~/Pictures` 里 |
 | ⌃⌥M | 鼠标代表手，或者手柄 |
 | ⌃⌥P | 抬起左手、手心朝自己，出现手心按钮；再按一次放下。鼠标代表手的时候才有 |
 | ⌃⌥O | 能捏的地方都画上框 |
@@ -120,7 +120,7 @@ QEMU 的窗口和画面一样大，不能拉小。没写 `--size` 时先看屏�
 | 换掉卡住的 `psl-spaced`、卡住的 `psl-shell` | 5.7 秒、4.9 秒 |
 | 一启动就崩溃的 `psl-spaced`，换成改好的 | 约 4 秒 |
 
-鼠标和键盘的每一种用法另有 46 项测试（[`test_view.py`](../../desktop/tests/shell/test_view.py)），也都通过。这些都是脚本在操作，还没有人在这个窗口里用过真的鼠标和键盘。
+鼠标和键盘的每一种用法另有 47 项测试（[`test_view.py`](../../desktop/tests/shell/test_view.py)），也都通过。这些都是脚本在操作，还没有人在这个窗口里用过真的鼠标和键盘。
 
 **这里看不出来的：**
 

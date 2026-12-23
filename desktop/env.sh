@@ -17,7 +17,7 @@ if [ -z "${DOCKER_CONFIG:-}" ]; then
 fi
 : "${DOCKER_PLATFORM:=linux/arm64}"
 : "${JOBS:=3}"                          # 并行度上限（机器上还有别的任务）
-TOOLS_IMAGE=psl-desktop-tools:1         # docker/Dockerfile：QEMU + 检查脚本用的 python
+TOOLS_IMAGE=psl-desktop-tools:2         # docker/Dockerfile：QEMU + 检查脚本用的 python + 录制用的 C 编译器
 NAME_PREFIX=psl-desktop                 # 本目录起的容器都用这个前缀
 
 # 构建和测试的后端（M5.8）：builder（默认）= 构建和“容器回归”在 Builder VM 里（SDK 根上的一次性 chroot，psl builder sdk-run），

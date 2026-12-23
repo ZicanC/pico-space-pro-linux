@@ -14,7 +14,7 @@ headers=/tmp/psl-headers
 mkdir -p "$headers"
 for name in librime leveldb; do
   package=$(find /pkg -name "$name-[0-9]*.pkg.tar.*" ! -name '*.sig' | sort -V | tail -n1)
-  [ -n "$package" ] || { echo "包缓存 desktop/cache/pkg 里没有 ${name}：先跑一遍 desktop/run-all.sh" >&2; exit 1; }
+  [ -n "$package" ] || { echo "包缓存 desktop/cache/pkg 里没有 ${name}：先运行 tools/workspace.py run desktop/rootfs/relock.sh（要联网）" >&2; exit 1; }
   tar -C "$headers" -xf "$package" usr/include
 done
 export CPATH=$headers/usr/include

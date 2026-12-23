@@ -10,7 +10,8 @@
 # 资源：同一时间只起一个重的容器 / 一个 QEMU；每个重步骤前负载高于 MAX_LOAD（默认 14）就等。
 # 后端（M5.8，PSL_BUILD_BACKEND）：builder（默认）= 包、rootfs 和容器回归在 Builder VM 的 SDK 根里（psl builder sdk-run），
 # QEMU 场景、检查器、录制生成直接在 Mac 上运行（Homebrew qemu-system-aarch64，TCG）；docker = 原来的容器路径。判据相同。
-# 步骤：shell-unit、container-parts、container-around、container-shell 是外壳的（docs/05-shell.md）；其余到 qemu-replay 是第一、二阶段的，
+# 步骤：shell-unit、container-parts、container-around、container-shell、qemu-shell 是外壳的（docs/05-shell.md），container-layers 只测运行时怎样画图层，
+# 不启动桌面；其余到 qemu-replay 是第一、二阶段的，
 # container-mr、qemu-replay-lease、qemu-mr、qemu-mr-lease 是第三阶段加的。
 # 两个 MR 的 QEMU 场景和租约上的回放很慢（软件渲染下一帧几十秒到一分多钟），整轮要两个小时左右。
 source "$(dirname "$0")/env.sh"

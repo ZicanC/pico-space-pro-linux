@@ -24,7 +24,7 @@ files=()
 while read -r set _ name ver file sum; do
   [ "$set" = apps ] || continue
   p=; for d in /cache/pkg /cache-ro/*; do [ -f "$d/$file" ] && { p="$d/$file"; break; }; done
-  [ -n "$p" ] || { log "缓存里没有 $file"; exit 1; }
+  [ -n "$p" ] || { log "缓存里没有 ${file}：先运行 rootfs/relock.sh（要联网）"; exit 1; }
   echo "$sum  $p" | sha256sum -c --quiet -
   files+=("$p")
 done < $LOCK

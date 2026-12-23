@@ -36,7 +36,7 @@ for p in ${PKGS:-$PKGLIST}; do
 done
 if [ ${#todo[@]} -gt 0 ]; then
   wait_load
-  mkdir -p "$OUT_DIR/repo-new"; rm -f "$OUT_DIR/repo-new"/*
+  mkdir -p "$CACHE_DIR/pkg" "$OUT_DIR/repo-new"; rm -f "$OUT_DIR/repo-new"/*
   # monado-pico/sim 和 simulator/backend：回放版 copro-sim 的源码；/pkg、/pkg-ro/*：包缓存，构建依赖从这里装。都是只读
   vols=(-v "$DESK_DIR:/work/desktop:ro" -v "$PSL_WORK/monado-pico/sim:/work/monado-pico/sim:ro" -v "$PSL_WORK/simulator/backend:/work/simulator/backend:ro"
         -v "$CACHE_DIR/pkg:/pkg:ro" -v "$STAGEA_DIR/cache/pkg:/pkg-ro/stagea:ro" -v "$COMP_DIR/cache/pkg:/pkg-ro/compositor:ro" -v "$PSL_WORK/devtools/cache/pkg:/pkg-ro/devtools:ro")

@@ -14,7 +14,7 @@ R=/work/desktop/rootfs files=()
 for n in $(sed 's/#.*//' $R/packages.build.txt); do
   read -r file sum < <(awk -v n="$n" '!/^#/ && $3 == n { print $5, $6 }' $R/packages.lock) || { log "packages.lock 里没有 $n"; exit 1; }
   p=; for d in /pkg /pkg-ro/*; do [ -f "$d/$file" ] && { p="$d/$file"; break; }; done
-  [ -n "$p" ] || { log "缓存里没有 $file"; exit 1; }
+  [ -n "$p" ] || { log "缓存里没有 ${file}：先运行 rootfs/relock.sh（要联网）"; exit 1; }
   echo "$sum  $p" | sha256sum -c --quiet - >&2
   files+=("$p")
 done
