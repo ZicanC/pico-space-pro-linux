@@ -1,45 +1,32 @@
 // SPDX-License-Identifier: BSL-1.0
 /*
- * keyboard.c - the on-screen keyboard (desktop/docs/05-shell.md 3.8, 9.7, 9.8): its keys, the way from a key to the
- * application, and when it comes and goes by itself.
- *
- * To type, psl-shell is a client of the Wayland compositor. Text goes into the focused text field through
- * zwp_input_method_v2, which also tells when such a field is entered and left. What is not text, and everything for a
- * terminal or a window without such a field, is pressed on the keys of a zwp_virtual_keyboard_v1 with a US keymap.
- *
- * What is typed is never written to a log.
+ * keyboard.c - the keyboard on the screen (desktop/docs/05-shell.md 3.8, 9.7, 9.8): its keys, the words above them, and when
+ * it comes and goes by itself. Where the strokes go is in typing.c.
  */
 #define _GNU_SOURCE
-#include "shell.h"
+#include "typing.h"
 
-#include "input-method-unstable-v2-client-protocol.h"
-#include "virtual-keyboard-unstable-v1-client-protocol.h"
-
-#include <errno.h>
 #include <glib.h>
-#include <poll.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <unistd.h>
-#include <wayland-client.h>
-#include <xkbcommon/xkbcommon.h>
 
 static struct panel kbd;
 
 /*
- * The keys. A row is 720 dp wide. What can be hit reaches from key to key and to the edges of the panel, so that no
+ * The keys. A row is 720 dp wide. What can be hit reaches from key to key and to the edges of the plate, so that no
  * glance is lost between two keys; the keys that are drawn are GAP smaller.
  */
 
 #define WIDTH 744.0
-#define HEIGHT 400.0
+#define HEIGHT 464.0
+#define STRIP 64.0 // above the keys: the words. Nothing is there when letters are not pinyin
 #define PAD 12.0
 #define ROW 64.0
 #define ROWS 5
 #define GAP 8.0
-#define BAR 344.0 // the bar with the handle begins here; the last row of keys can be hit down to it
+#define BAR 408.0 // the bar with the handle begins here; the last row of keys can be hit down to it
 #define TEXT_X (PAD + GAP / 2) // in the bar: what has been typed
 #define TEXT_W 216.0
 
@@ -48,6 +35,7 @@ enum layer
 	LETTERS,
 	SIGNS,
 	DIGITS,
+	WORDS, // more of them than in the strip
 	LAYERS,
 };
 
@@ -58,6 +46,8 @@ enum deed
 	SHIFT,
 	CTRL,
 	SWITCH, // to another layer
+	LANGUAGE,
+	TURN, // to other words
 };
 
 struct key
@@ -69,6 +59,7 @@ struct key
 	xkb_keysym_t sym, upper; // upper: with shift, or 0
 	bool repeats;            // while it is held
 	enum layer to;
+	int by;                  // -1, 1: back or forth
 };
 
 #define CHAR(c, up) {.deed = TYPE, .w = 66, .sym = c, .upper = up}
@@ -85,12 +76,13 @@ struct key
 #define RIGHT ARROW("right", XKB_KEY_Right)
 #define UP ARROW("up", XKB_KEY_Up)
 #define DOWN ARROW("down", XKB_KEY_Down)
-#define SPACE {.deed = TYPE, .w = 231, .name = "space", .icon = "space", .sym = ' '}
+#define ZH_EN {.deed = LANGUAGE, .w = 66, .name = "language"}
+#define SPACE {.deed = TYPE, .w = 165, .name = "space", .icon = "space", .sym = ' '}
 #define ENTER {.deed = TYPE, .w = 132, .name = "enter", .icon = "enter", .sym = XKB_KEY_Return}
 #define BACKSPACE \
 	{.deed = TYPE, .w = 132, .name = "backspace", .icon = "backspace", .sym = XKB_KEY_BackSpace, .repeats = true}
 // The last row, the same everywhere but for its first key
-#define LAST_ROW(first) first, LEFT, RIGHT, SIGN(','), SPACE, SIGN('.'), ENTER
+#define LAST_ROW(first) first, ZH_EN, LEFT, RIGHT, SIGN(','), SPACE, SIGN('.'), ENTER
 
 static const struct key letters[] = {
 	ESC, CHAR('1', '!'), CHAR('2', '@'), CHAR('3', '#'), CHAR('4', '$'), CHAR('5', '%'), CHAR('6', '^'), CHAR('7', '&'),
@@ -125,11 +117,20 @@ static const struct key digits[] = {
 	LAST_ROW(TO("letters", "abc", LETTERS, 93)),
 };
 
+#define LIST_W 588.0 // the words are left of these keys
+static const struct key words[] = {
+	{.deed = SPACER, .w = LIST_W}, {.deed = TURN, .w = 132, .name = "words-back", .icon = "chevron-left", .by = -1},
+	{.deed = SPACER, .w = LIST_W}, {.deed = TURN, .w = 132, .name = "words-on", .icon = "chevron-right", .by = 1},
+	{.deed = SPACER, .w = 720},
+	{.deed = SPACER, .w = LIST_W}, BACKSPACE,
+	LAST_ROW(TO("letters", "abc", LETTERS, 93)),
+};
+
 static struct place // of a key in its layer
 {
 	const struct key *key;
 	char region[32];
-	double x, y;           // of the key that is drawn
+	double x, y, w;        // of the key that is drawn
 	double hx, hy, hw, hh; // what can be hit
 } places[LAYERS][56];
 static int nplaces[LAYERS];
@@ -137,11 +138,17 @@ static int nplaces[LAYERS];
 static void
 lay_out(enum layer layer, const struct key *keys, int n)
 {
-	double x = PAD;
+	double x = PAD, spare = 0;
 	int row = 0;
-	struct place *pl = places[layer];
+	struct place *pl = NULL; // the last key of this row
+	nplaces[layer] = 0;
 	for (int i = 0; i < n; i++) {
 		const struct key *k = &keys[i];
+		if (k->deed == LANGUAGE && !pinyin_there()) {
+			spare = k->w; // the space bar gets it
+			continue;
+		}
+		double w = k->w + (k->sym == ' ' ? spare : 0);
 		if (k->deed != SPACER) {
 			char name[24];
 			if (!k->name) {
@@ -151,16 +158,20 @@ lay_out(enum layer layer, const struct key *keys, int n)
 			pl->key = k;
 			snprintf(pl->region, sizeof(pl->region), "key:%s", k->name ? k->name : name);
 			pl->x = x + GAP / 2;
-			pl->y = PAD + row * ROW + GAP / 2;
+			pl->y = STRIP + PAD + row * ROW + GAP / 2;
+			pl->w = w - GAP;
 			pl->hx = x > PAD ? x : 0;
-			pl->hy = row > 0 ? PAD + row * ROW : 0;
-			pl->hh = (row < ROWS - 1 ? PAD + (row + 1) * ROW : BAR) - pl->hy;
+			pl->hy = STRIP + (row > 0 ? PAD + row * ROW : 0);
+			pl->hh = (row < ROWS - 1 ? STRIP + PAD + (row + 1) * ROW : BAR) - pl->hy;
 		}
-		x += k->w;
+		x += w;
 		bool last = x > WIDTH - PAD - 1;
-		pl->hw = (last ? WIDTH : x) - pl->hx;
+		if (pl) {
+			pl->hw = (last ? WIDTH : x) - pl->hx;
+		}
 		if (last) {
 			x = PAD;
+			pl = NULL;
 			row++;
 		}
 	}
@@ -169,9 +180,10 @@ lay_out(enum layer layer, const struct key *keys, int n)
 static void
 lay_out_all(void)
 {
-	lay_out(LETTERS, letters, sizeof(letters) / sizeof(letters[0]));
-	lay_out(SIGNS, signs, sizeof(signs) / sizeof(signs[0]));
-	lay_out(DIGITS, digits, sizeof(digits) / sizeof(digits[0]));
+	lay_out(LETTERS, letters, G_N_ELEMENTS(letters));
+	lay_out(SIGNS, signs, G_N_ELEMENTS(signs));
+	lay_out(DIGITS, digits, G_N_ELEMENTS(digits));
+	lay_out(WORDS, words, G_N_ELEMENTS(words));
 }
 
 static enum layer layer;
@@ -179,6 +191,7 @@ static bool sign_typed; // since this layer was shown
 static enum { SHIFT_OFF, SHIFT_ONCE, SHIFT_LOCKED } shift;
 static double shift_at; // when it was pressed
 static bool ctrl;       // for the next key
+static int nspots, nstrip; // words that can be taken: all, and those in the strip, which come first
 
 static const struct place *
 place_find(const char *region)
@@ -195,6 +208,7 @@ static void
 show_layer(enum layer to)
 {
 	layer = to;
+	nspots = nstrip;
 	sign_typed = false;
 	if (shift == SHIFT_ONCE) {
 		shift = SHIFT_OFF;
@@ -211,215 +225,158 @@ key_sym(const struct key *k)
 	return k->upper && (shift == SHIFT_ONCE || (shift == SHIFT_LOCKED && letter && !ctrl)) ? k->upper : k->sym;
 }
 
-/*
- * The text field that has the focus, as the input method sees it.
- */
-
-// From zwp_text_input_v3, the protocol of the applications
-enum
+// What psl-pinyin makes of a key that is no letter (9.10), or NULL. Quotes come in turns: their keys show both.
+static const char *
+chinese_mark(const struct key *k)
 {
-	HINT_HIDDEN = 0x40,
-	HINT_SENSITIVE = 0x80,
-	PURPOSE_DIGITS = 2,
-	PURPOSE_NUMBER = 3,
-	PURPOSE_PHONE = 4,
-	PURPOSE_PASSWORD = 8,
-	PURPOSE_PIN = 9,
-	PURPOSE_DATE = 10,
-	PURPOSE_TIME = 11,
-	PURPOSE_DATETIME = 12,
-	PURPOSE_TERMINAL = 13,
-};
-
-struct field
-{
-	bool active;
-	uint32_t hint, purpose;
-	bool tells;       // the application tells what is in it
-	uint32_t sum;     // of all its text, to know the field again; 0: empty
-	char before[128]; // the end of the line in front of the cursor
-};
-static struct field next; // what the events say; it counts when "done" comes
-static struct field now;
-static bool entered;      // there was an "activate" since the last "done"
-static char inside[32];   // the window it is in, "": none that the user sees
-
-/*
- * Connection to the compositor.
- */
-
-static struct
-{
-	struct wl_display *display; // NULL: there is none
-	struct wl_registry *registry;
-	struct wl_seat *seat;
-	struct zwp_virtual_keyboard_manager_v1 *keys_manager;
-	struct zwp_virtual_keyboard_v1 *keys;
-	struct zwp_input_method_manager_v2 *text_manager;
-	struct zwp_input_method_v2 *text;
-	uint32_t names[3]; // of the seat and the managers in the registry
-	bool over;         // one of them went away
-	int retry;         // timer
-
-	uint32_t serial;          // how many "done" have come
-	struct wl_callback *echo; // comes when the compositor reads the text that was sent last
-	uint32_t echo_serial;     // the serial it was sent with
-	int echo_count;           // and how many strokes it was
-} wl;
-
-static struct xkb_keymap *keymap;
-static int keymap_fd = -1;
-static uint32_t keymap_size, mod_shift, mod_ctrl;
-
-static void on_compositor(int fd, short revents, void *data);
-
-static void
-flush(void)
-{
-	// What does not fit into the socket goes out when there is room again. A broken connection shows when it is read.
-	bool full = wl_display_flush(wl.display) < 0 && errno == EAGAIN;
-	ui_watch(wl_display_get_fd(wl.display), full ? POLLIN | POLLOUT : POLLIN, on_compositor, NULL);
-}
-
-/*
- * What is typed, on its way to the application.
- */
-
-struct stroke
-{
-	xkb_keysym_t sym;
-	bool shift, ctrl; // held with it. Shift that sym needs by itself, as "A" does, is not said here
-};
-static struct stroke strokes[1100]; // more than a command can hold
-static int nstrokes;
-
-static bool
-is_char(xkb_keysym_t sym)
-{
-	uint32_t c = xkb_keysym_to_utf32(sym);
-	return c >= ' ' && c != 0x7f;
-}
-
-// Where sym is on the US keyboard: evdev number of the key, and whether it needs shift.
-static bool
-find_key(xkb_keysym_t sym, uint32_t *code, bool *upper)
-{
-	if (!keymap) {
-		return false;
-	}
-	for (xkb_keycode_t k = xkb_keymap_min_keycode(keymap); k <= xkb_keymap_max_keycode(keymap); k++) {
-		for (xkb_level_index_t level = 0; level < 2; level++) {
-			const xkb_keysym_t *syms;
-			if (xkb_keymap_key_get_syms_by_level(keymap, k, 0, level, &syms) == 1 && syms[0] == sym) {
-				*code = k - 8;
-				*upper = level == 1;
-				return true;
-			}
+	static const struct
+	{
+		xkb_keysym_t sym;
+		const char *text;
+	} marks[] = {{',', "，"}, {'.', "。"}, {'?', "？"}, {'!', "！"},  {':', "："}, {';', "；"},  {'(', "（"},
+	             {')', "）"}, {'<', "《"}, {'>', "》"}, {'[', "【"},  {']', "】"}, {'\\', "、"}, {'"', "“”"},
+	             {'\'', "‘’"}, {'^', "…"}, {'_', "—"}, {'$', "￥"}, {'`', "·"}};
+	for (size_t i = 0; i < G_N_ELEMENTS(marks) && k->deed == TYPE && !ctrl && typing_chinese(); i++) {
+		if (marks[i].sym == key_sym(k)) {
+			return marks[i].text;
 		}
 	}
-	return false;
+	return NULL;
 }
 
-// A terminal gets keys, as from any other keyboard, and only characters that the keymap does not have as text.
-// Backspace is a key everywhere: delete_surrounding_text leaves what is selected alone (GTK 3 deletes the character
-// next to it), and it wants to know how many bytes that character has, which not every application tells.
-static bool
-goes_as_text(const struct stroke *s)
+/*
+ * The words: the first ones in the strip above the keys, more of them in the place of the letters.
+ */
+
+#define CELL 84.0 // of the list, where a long word takes several
+#define COLUMNS 7
+#define CELLS (COLUMNS * (ROWS - 1))
+#define MORE_X (WIDTH - PAD - 64) // the arrow at the end of the strip
+
+static const struct ui_text word_style = {.size = 26, .align = UI_CENTER};
+static struct spot // a word that can be taken
 {
-	uint32_t code;
-	bool upper;
-	return wl.text && now.active && !s->ctrl && is_char(s->sym) &&
-	       (now.purpose != PURPOSE_TERMINAL || !find_key(s->sym, &code, &upper));
-}
-
-static bool
-press_key(const struct stroke *s)
-{
-	uint32_t code;
-	bool upper;
-	if (!wl.keys || !find_key(s->sym, &code, &upper)) {
-		return false;
-	}
-	uint32_t mods = (upper || s->shift ? mod_shift : 0) | (s->ctrl ? mod_ctrl : 0);
-	uint32_t ms = (uint32_t)(uint64_t)(ui_now() * 1000);
-	if (mods) {
-		zwp_virtual_keyboard_v1_modifiers(wl.keys, mods, 0, 0, 0);
-	}
-	zwp_virtual_keyboard_v1_key(wl.keys, ms, code, WL_KEYBOARD_KEY_STATE_PRESSED);
-	zwp_virtual_keyboard_v1_key(wl.keys, ms, code, WL_KEYBOARD_KEY_STATE_RELEASED);
-	if (mods) {
-		zwp_virtual_keyboard_v1_modifiers(wl.keys, 0, 0, 0, 0);
-	}
-	return true;
-}
-
-static void on_echo(void *data, struct wl_callback *cb, uint32_t unused);
-static const struct wl_callback_listener echo_events = {.done = on_echo};
-
-// Sends the first strokes, as many as are text.
-static void
-send_text(void)
-{
-	char text[1024];
-	size_t len = 0;
-	int n = 0;
-	while (n < nstrokes && len + 8 <= sizeof(text) && goes_as_text(&strokes[n])) {
-		len += (size_t)xkb_keysym_to_utf8(strokes[n++].sym, text + len, sizeof(text) - len) - 1;
-	}
-	wl.echo = wl_display_sync(wl.display);
-	wl_callback_add_listener(wl.echo, &echo_events, NULL);
-	wl.echo_serial = wl.serial;
-	wl.echo_count = n;
-	zwp_input_method_v2_commit_string(wl.text, text);
-	zwp_input_method_v2_commit(wl.text, wl.serial);
-}
+	char region[32];
+	int word; // its number
+	const char *text;
+	double x, y, w, h; // what can be hit
+} spots[16 + CELLS];
+static int starts[100], page; // of the list: the first word of every page so far, and the one that is shown
 
 static void
-send_strokes(void)
+add_spot(int word, const char *text, double x, double y, double w, double h)
 {
-	int sent = 0, lost = 0;
-	while (sent < nstrokes && !wl.echo) {
-		if (!goes_as_text(&strokes[sent])) {
-			lost += !press_key(&strokes[sent++]);
-			continue;
+	struct spot *s = &spots[nspots++];
+	*s = (struct spot){.word = word, .text = text, .x = x, .y = y, .w = w, .h = h};
+	snprintf(s->region, sizeof(s->region), "key:word-%d", word);
+}
+
+static const struct spot *
+spot_find(const char *region)
+{
+	for (int i = 0; i < nspots; i++) {
+		if (!strcmp(spots[i].region, region)) {
+			return &spots[i];
 		}
-		nstrokes -= sent;
-		memmove(strokes, strokes + sent, (size_t)nstrokes * sizeof(strokes[0]));
-		sent = 0;
-		send_text();
 	}
-	nstrokes -= sent;
-	memmove(strokes, strokes + sent, (size_t)nstrokes * sizeof(strokes[0]));
-	if (lost) {
-		fprintf(stderr, "psl-shell: %d characters or keys could not be typed\n", lost);
-	}
-	if (wl.display) {
-		flush();
-	}
-}
-
-// sway ignores text whose serial is out of date, which happens when the application says something about its field in
-// the same moment. The echo was asked for right in front of the text: every "done" that came too late for it is here
-// now, so that it is known whether the text counts. If not, it is sent again.
-static void
-on_echo(void *data, struct wl_callback *cb, uint32_t unused)
-{
-	(void)data;
-	(void)unused;
-	wl_callback_destroy(cb);
-	wl.echo = NULL;
-	if (wl.serial == wl.echo_serial) {
-		nstrokes -= wl.echo_count;
-		memmove(strokes, strokes + wl.echo_count, (size_t)nstrokes * sizeof(strokes[0]));
-	}
-	send_strokes();
+	return NULL;
 }
 
 static void
-add_stroke(struct stroke s)
+fill_strip(void)
 {
-	if (nstrokes < (int)(sizeof(strokes) / sizeof(strokes[0]))) {
-		strokes[nstrokes++] = s;
+	double x = PAD;
+	nspots = 0;
+	for (int i = 0; i < typing_words.n; i++) {
+		double w = fmin(fmax(ceil(ui_text_width(typing_words.word[i], word_style)) + 28, 64), MORE_X - PAD);
+		if (x + w > MORE_X) {
+			break;
+		}
+		add_spot(i, typing_words.word[i], x, 0, w, STRIP);
+		x += w;
+	}
+	nstrip = nspots;
+}
+
+static void
+fill_list(void)
+{
+	int cell = 0;
+	nspots = nstrip;
+	for (int i = 0; i < typing_more.n; i++) {
+		int wide = MIN((int)ceil((ui_text_width(typing_more.word[i], word_style) + 20) / CELL), COLUMNS);
+		if (cell % COLUMNS + wide > COLUMNS) {
+			cell += COLUMNS - cell % COLUMNS; // the next row
+		}
+		if (cell + wide > CELLS) {
+			break;
+		}
+		add_spot(typing_more.from + i, typing_more.word[i], PAD + cell % COLUMNS * CELL, STRIP + PAD + cell / COLUMNS * ROW,
+		         wide * CELL, ROW);
+		cell += wide;
+	}
+}
+
+// Number of the first word behind those that are shown, or 0.
+static int
+next_word(void)
+{
+	const struct pinyin *p = nspots > nstrip ? &typing_more : &typing_words;
+	return nspots && (nspots - (p == &typing_more ? nstrip : 0) < p->n || p->more) ? spots[nspots - 1].word + 1 : 0;
+}
+
+static bool
+can_turn(int by)
+{
+	return by < 0 ? page > 0 : next_word() && page + 1 < (int)G_N_ELEMENTS(starts);
+}
+
+// The next page of the list, or the one before; 0: the first one. keyboard_further() follows.
+static void
+turn_list(int by)
+{
+	if (by == 0) {
+		page = 0;
+		starts[0] = nstrip;
+	} else if (!can_turn(by)) {
+		return;
+	} else if (by > 0) {
+		starts[page + 1] = next_word();
+	}
+	page += by;
+	typing_page(starts[page], CELLS);
+}
+
+void
+keyboard_words(void)
+{
+	fill_strip();
+	if (layer == WORDS && next_word() && !typing_by_real()) {
+		turn_list(0); // until they are here the old ones stay in the picture
+	} else if (layer == WORDS) {
+		show_layer(LETTERS);
+	} else {
+		panel_redraw_region(&kbd, "words");
+		panel_redraw_region(&kbd, "text");
+	}
+}
+
+void
+keyboard_further(void)
+{
+	if (layer == WORDS && typing_more.from == starts[page]) {
+		fill_list();
+		panel_redraw(&kbd);
+	}
+}
+
+void
+keyboard_language(void)
+{
+	lay_out_all(); // with the key for it, or without
+	panel_redraw(&kbd);
+	if (keyboard_on() && typing_chinese()) {
+		pinyin_start();
 	}
 }
 
@@ -440,7 +397,7 @@ static int leave_timer;
 static void
 fit_layer(void)
 {
-	switch (now.purpose) {
+	switch (typing_field.purpose) {
 	case PURPOSE_DIGITS:
 	case PURPOSE_NUMBER:
 	case PURPOSE_PHONE:
@@ -470,6 +427,9 @@ come_up(void)
 	fit_layer();
 	panel_show(&kbd, NULL);
 	tell_control();
+	if (typing_chinese()) {
+		pinyin_start();
+	}
 }
 
 static void
@@ -479,6 +439,9 @@ go_away(void)
 	ui_timer_stop(&leave_timer);
 	panel_hide(&kbd);
 	tell_control();
+	if (!typing_by_real()) {
+		typing_drop();
+	}
 }
 
 bool
@@ -490,7 +453,7 @@ keyboard_on(void)
 void
 keyboard_toggle(void)
 {
-	put_away = keyboard_on() && inside[0];
+	put_away = keyboard_on() && typing_window[0];
 	if (keyboard_on()) {
 		go_away();
 	} else {
@@ -503,7 +466,7 @@ shown(struct panel *p, bool on, const char *why)
 {
 	// psl-spaced has closed it by itself.
 	if (!on && !panel_wanted(p) && strcmp(why, "asked") != 0) {
-		put_away = inside[0];
+		put_away = typing_window[0];
 		go_away();
 	}
 }
@@ -515,13 +478,12 @@ leave(void *data)
 	go_away();
 }
 
-static void
-field_left(void)
+void
+keyboard_field_left(void)
 {
-	left.field = now;
+	left.field = typing_field;
 	left.at = ui_now();
-	copy_str(left.win, sizeof(left.win), inside);
-	inside[0] = 0;
+	copy_str(left.win, sizeof(left.win), typing_window);
 	if (by_itself) {
 		// The next field may follow at once.
 		ui_timer_stop(&leave_timer);
@@ -529,16 +491,15 @@ field_left(void)
 	}
 }
 
-static void
-field_entered(const char *win)
+void
+keyboard_field_entered(void)
 {
-	const struct field *f = &left.field;
-	copy_str(inside, sizeof(inside), win);
+	const struct field *f = &left.field, *now = &typing_field;
 	ui_timer_stop(&leave_timer);
 	// Applications leave and enter the same field again, for instance around a menu. Two empty fields of one window
 	// look the same, but between them there is no pause.
-	bool same = !strcmp(inside, left.win) && now.hint == f->hint && now.purpose == f->purpose &&
-	            now.tells == f->tells && now.sum == f->sum && (now.sum || ui_now() - left.at > 0.05);
+	bool same = !strcmp(typing_window, left.win) && now->hint == f->hint && now->purpose == f->purpose &&
+	            now->tells == f->tells && now->sum == f->sum && (now->sum || ui_now() - left.at > 0.05);
 	if (same && (put_away || keyboard_on())) {
 		return;
 	}
@@ -551,295 +512,22 @@ field_entered(const char *win)
 	}
 }
 
-// Takes over what the events have said.
-static void
-field_update(void)
+void
+keyboard_field_changed(bool purpose)
 {
-	struct field old = now;
-	if (next.purpose == PURPOSE_PASSWORD || next.purpose == PURPOSE_PIN ||
-	    (next.hint & (HINT_HIDDEN | HINT_SENSITIVE))) {
-		next.tells = false;
-		next.sum = 0;
-		next.before[0] = 0;
-	}
-	if (inside[0] && (entered || !next.active)) {
-		field_left();
-	}
-	now = next;
-	entered = false;
-	const struct win *w = win_focused();
-	if (now.active && w && !inside[0]) {
-		field_entered(w->id);
-	} else if (inside[0] && now.purpose != old.purpose) {
+	if (purpose) {
 		fit_layer();
 	}
-	if (now.active != old.active || now.tells != old.tells || strcmp(now.before, old.before) != 0) {
-		panel_redraw_region(&kbd, "text");
-	}
+	panel_redraw_region(&kbd, "text");
 }
 
-// sway leaves the focus with a window that the user has minimised.
 static void
 changed(unsigned what)
 {
 	if ((what & CH_STATUS) && by_itself && status.has_keyboard) {
 		go_away(); // a real one has been connected
 	}
-	if (!(what & CH_WINS)) {
-		return;
-	}
-	const struct win *w = win_focused();
-	if (inside[0] && !w) {
-		field_left();
-	} else if (now.active && w && !inside[0]) {
-		field_entered(w->id);
-	}
-}
-
-/*
- * What the compositor says.
- */
-
-static void
-on_activate(void *data, struct zwp_input_method_v2 *im)
-{
-	(void)data;
-	(void)im;
-	next = (struct field){.active = true};
-	entered = true;
-}
-
-static void
-on_deactivate(void *data, struct zwp_input_method_v2 *im)
-{
-	(void)data;
-	(void)im;
-	next = (struct field){0};
-	entered = false;
-}
-
-static void
-on_surrounding_text(void *data, struct zwp_input_method_v2 *im, const char *text, uint32_t cursor, uint32_t anchor)
-{
-	(void)data;
-	(void)im;
-	(void)anchor;
-	size_t end = strlen(text);
-	next.tells = true;
-	next.sum = 0;
-	for (size_t i = 0; i < end; i++) {
-		next.sum = next.sum * 31 + (unsigned char)text[i] + 1;
-	}
-	end = cursor < end ? cursor : end;
-	size_t from = end < sizeof(next.before) ? 0 : end - sizeof(next.before) + 1;
-	while (from < end && ((unsigned char)text[from] & 0xc0) == 0x80) {
-		from++;
-	}
-	for (size_t i = from; i < end; i++) {
-		from = text[i] == '\n' ? i + 1 : from;
-	}
-	memcpy(next.before, text + from, end - from);
-	next.before[end - from] = 0;
-	if (!g_utf8_validate(next.before, -1, NULL)) {
-		next.before[0] = 0;
-	}
-}
-
-static void
-on_text_change_cause(void *data, struct zwp_input_method_v2 *im, uint32_t cause)
-{
-	(void)data;
-	(void)im;
-	(void)cause;
-}
-
-static void
-on_content_type(void *data, struct zwp_input_method_v2 *im, uint32_t hint, uint32_t purpose)
-{
-	(void)data;
-	(void)im;
-	next.hint = hint;
-	next.purpose = purpose;
-}
-
-static void
-on_done(void *data, struct zwp_input_method_v2 *im)
-{
-	(void)data;
-	(void)im;
-	wl.serial++;
-	field_update();
-}
-
-static void set_up(void *data);
-
-static void
-on_unavailable(void *data, struct zwp_input_method_v2 *im)
-{
-	(void)data;
-	static bool said;
-	if (!said) {
-		fprintf(stderr, "psl-shell: another input method is running: the keyboard does not come up by itself\n");
-		said = true;
-	}
-	zwp_input_method_v2_destroy(im);
-	wl.text = NULL;
-	next = (struct field){0};
-	field_update();
-	wl.retry = ui_timer(5, set_up, NULL);
-}
-
-static const struct zwp_input_method_v2_listener text_events = {
-    .activate = on_activate,
-    .deactivate = on_deactivate,
-    .surrounding_text = on_surrounding_text,
-    .text_change_cause = on_text_change_cause,
-    .content_type = on_content_type,
-    .done = on_done,
-    .unavailable = on_unavailable,
-};
-
-// Makes what can be made from the globals that are known. The keyboard is made long before it is needed: applications
-// see that there is one and have the time to listen to it.
-static void
-set_up(void *data)
-{
-	(void)data;
-	ui_timer_stop(&wl.retry);
-	if (wl.seat && wl.keys_manager && !wl.keys && keymap) {
-		wl.keys = zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(wl.keys_manager, wl.seat);
-		zwp_virtual_keyboard_v1_keymap(wl.keys, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, keymap_fd, keymap_size);
-	}
-	if (wl.seat && wl.text_manager && !wl.text) {
-		wl.serial = 0;
-		wl.text = zwp_input_method_manager_v2_get_input_method(wl.text_manager, wl.seat);
-		zwp_input_method_v2_add_listener(wl.text, &text_events, NULL);
-	}
-	flush();
-}
-
-static void
-on_global(void *data, struct wl_registry *reg, uint32_t name, const char *interface, uint32_t version)
-{
-	(void)data;
-	(void)version;
-	if (!wl.seat && !strcmp(interface, wl_seat_interface.name)) {
-		wl.seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
-		wl.names[0] = name;
-	} else if (!wl.keys_manager && !strcmp(interface, zwp_virtual_keyboard_manager_v1_interface.name)) {
-		wl.keys_manager = wl_registry_bind(reg, name, &zwp_virtual_keyboard_manager_v1_interface, 1);
-		wl.names[1] = name;
-	} else if (!wl.text_manager && !strcmp(interface, zwp_input_method_manager_v2_interface.name)) {
-		wl.text_manager = wl_registry_bind(reg, name, &zwp_input_method_manager_v2_interface, 1);
-		wl.names[2] = name;
-	} else {
-		return;
-	}
-	set_up(NULL);
-}
-
-static void
-on_global_remove(void *data, struct wl_registry *reg, uint32_t name)
-{
-	(void)data;
-	(void)reg;
-	wl.over = wl.over || name == wl.names[0] || name == wl.names[1] || name == wl.names[2];
-}
-
-static const struct wl_registry_listener registry_events = {.global = on_global, .global_remove = on_global_remove};
-
-static void
-connect_compositor(void *data)
-{
-	(void)data;
-	static bool said;
-	wl.retry = 0;
-	wl.display = wl_display_connect(NULL);
-	if (!wl.display) {
-		if (!said) {
-			fprintf(stderr, "psl-shell: no connection to the compositor, the keyboard cannot type\n");
-			said = true;
-		}
-		wl.retry = ui_timer(1, connect_compositor, NULL);
-		return;
-	}
-	said = false;
-	wl.registry = wl_display_get_registry(wl.display);
-	wl_registry_add_listener(wl.registry, &registry_events, NULL);
-	flush();
-}
-
-static void
-disconnected(void)
-{
-	fprintf(stderr, "psl-shell: the connection to the compositor has ended\n");
-	ui_unwatch(wl_display_get_fd(wl.display));
-	ui_timer_stop(&wl.retry);
-	if (wl.echo) {
-		wl_callback_destroy(wl.echo);
-	}
-	if (wl.text) {
-		zwp_input_method_v2_destroy(wl.text);
-	}
-	if (wl.text_manager) {
-		zwp_input_method_manager_v2_destroy(wl.text_manager);
-	}
-	if (wl.keys) {
-		zwp_virtual_keyboard_v1_destroy(wl.keys);
-	}
-	if (wl.keys_manager) {
-		zwp_virtual_keyboard_manager_v1_destroy(wl.keys_manager);
-	}
-	if (wl.seat) {
-		wl_seat_destroy(wl.seat);
-	}
-	wl_registry_destroy(wl.registry);
-	wl_display_disconnect(wl.display);
-	memset(&wl, 0, sizeof(wl));
-	nstrokes = 0;
-	next = (struct field){0};
-	field_update();
-	wl.retry = ui_timer(1, connect_compositor, NULL);
-}
-
-static void
-on_compositor(int fd, short revents, void *data)
-{
-	(void)fd;
-	(void)data;
-	bool ok = true;
-	while (ok && wl_display_prepare_read(wl.display) != 0) {
-		ok = wl_display_dispatch_pending(wl.display) >= 0;
-	}
-	ok = ok && wl_display_read_events(wl.display) >= 0 && wl_display_dispatch_pending(wl.display) >= 0;
-	// libwayland reports no error when the compositor has ended in the middle of a message.
-	if (!ok || wl.over || (revents & POLLHUP)) {
-		disconnected();
-	} else {
-		flush();
-	}
-}
-
-static void
-make_keymap(void)
-{
-	struct xkb_context *ctx = xkb_context_new(XKB_CONTEXT_NO_ENVIRONMENT_NAMES);
-	struct xkb_rule_names names = {.rules = "evdev", .model = "pc105", .layout = "us"};
-	keymap = ctx ? xkb_keymap_new_from_names(ctx, &names, XKB_KEYMAP_COMPILE_NO_FLAGS) : NULL;
-	xkb_context_unref(ctx);
-	char *text = keymap ? xkb_keymap_get_as_string(keymap, XKB_KEYMAP_FORMAT_TEXT_V1) : NULL;
-	size_t size = text ? strlen(text) + 1 : 0;
-	keymap_fd = memfd_create("psl-shell-keymap", MFD_CLOEXEC);
-	if (!text || keymap_fd < 0 || write(keymap_fd, text, size) != (ssize_t)size) {
-		fprintf(stderr, "psl-shell: there is no US keymap, the keyboard types only into text fields\n");
-		xkb_keymap_unref(keymap);
-		keymap = NULL;
-	} else {
-		keymap_size = (uint32_t)size;
-		mod_shift = 1u << xkb_keymap_mod_get_index(keymap, XKB_MOD_NAME_SHIFT);
-		mod_ctrl = 1u << xkb_keymap_mod_get_index(keymap, XKB_MOD_NAME_CTRL);
-	}
-	free(text);
+	typing_changed(what);
 }
 
 /*
@@ -847,33 +535,24 @@ make_keymap(void)
  */
 
 static const struct place *held; // the key that is held, when it is one that repeats
-static struct stroke held_stroke;
-static bool held_acts;           // it has begun to repeat
-static int held_timer;
-
-// false: it cannot be typed, and the user has been told why
-static bool
-type_stroke(struct stroke s)
+static struct
 {
-	if (!win_focused()) {
-		toast(T("There is no window to type into", "没有可以打字的窗口"));
-		return false;
-	}
-	if (!wl.keys && !goes_as_text(&s)) {
-		toast(T("Typing does not work: no connection to the applications", "现在不能打字：没有连上应用"));
-		return false;
-	}
-	add_stroke(s);
-	send_strokes();
-	return true;
-}
+	xkb_keysym_t sym;
+	bool shift, ctrl;
+	bool pinyin; // it has begun with changing the pinyin, and does not go on in the application
+	bool acts;   // it has begun to repeat
+	int timer;
+} hold;
 
 static bool
 type_key(const struct key *k)
 {
-	xkb_keysym_t sym = key_sym(k);
-	held_stroke = (struct stroke){.sym = sym, .shift = shift == SHIFT_ONCE && !is_char(sym), .ctrl = ctrl};
-	if (!type_stroke(held_stroke)) {
+	hold.sym = key_sym(k);
+	hold.shift = shift == SHIFT_ONCE && !typing_is_char(hold.sym);
+	hold.ctrl = ctrl;
+	hold.pinyin = typing_words.input[0];
+	bool mark = chinese_mark(k);
+	if (!typing_key(hold.sym, hold.shift, hold.ctrl, false)) {
 		return false;
 	}
 	if (shift == SHIFT_ONCE || ctrl) {
@@ -881,11 +560,11 @@ type_key(const struct key *k)
 		ctrl = false;
 		panel_redraw(&kbd);
 	}
-	// After a sign and a space, letters follow.
-	if (layer == SIGNS && sign_typed && (sym == ' ' || sym == XKB_KEY_Return)) {
+	// After a sign and a space, letters follow. After a Chinese mark there is no space.
+	if (layer == SIGNS && (mark || (sign_typed && (hold.sym == ' ' || hold.sym == XKB_KEY_Return)))) {
 		show_layer(LETTERS);
 	}
-	sign_typed = sign_typed || (sym != ' ' && is_char(sym));
+	sign_typed = sign_typed || (hold.sym != ' ' && typing_is_char(hold.sym));
 	return true;
 }
 
@@ -911,6 +590,8 @@ press(const struct key *k)
 		panel_redraw(&kbd);
 		break;
 	case SWITCH: show_layer(k->to); break;
+	case LANGUAGE: typing_language(-1); break;
+	case TURN: turn_list(k->by); break;
 	}
 }
 
@@ -918,14 +599,14 @@ static void
 repeat(void *data)
 {
 	(void)data;
-	held_timer = 0;
+	hold.timer = 0;
 	if (!held || !kbd.on || !ui_connected() || !ui_down(&kbd, held->region)) {
 		held = NULL;
 		return;
 	}
-	bool ok = held_acts ? type_stroke(held_stroke) : type_key(held->key);
-	held_acts = true;
-	held_timer = ok ? ui_timer(1.0 / 12, repeat, NULL) : 0;
+	bool ok = hold.acts ? typing_key(hold.sym, hold.shift, hold.ctrl, hold.pinyin) : type_key(held->key);
+	hold.acts = true;
+	hold.timer = ok ? ui_timer(1.0 / 12, repeat, NULL) : 0;
 }
 
 // Notices that a key goes down or up: a panel is drawn again then.
@@ -935,10 +616,10 @@ watch_held(void)
 	const struct place *pl = kbd.down[0] ? place_find(kbd.down) : NULL;
 	pl = pl && pl->key->repeats ? pl : NULL;
 	if (pl != held) {
-		ui_timer_stop(&held_timer);
+		ui_timer_stop(&hold.timer);
 		held = pl;
-		held_acts = false;
-		held_timer = pl ? ui_timer(0.5, repeat, NULL) : 0;
+		hold.acts = false;
+		hold.timer = pl ? ui_timer(0.5, repeat, NULL) : 0;
 	}
 }
 
@@ -949,11 +630,19 @@ click(struct panel *p, const char *region, double x, double y)
 	(void)x;
 	(void)y;
 	const struct place *pl = place_find(region);
-	bool done = pl && pl == held && held_acts;
+	const struct spot *spot = spot_find(region);
+	bool done = pl && pl == held && hold.acts;
 	held = NULL;
-	ui_timer_stop(&held_timer);
+	ui_timer_stop(&hold.timer);
 	if (!strcmp(region, "hide")) {
 		keyboard_toggle();
+	} else if (!strcmp(region, "key:more")) {
+		show_layer(layer == WORDS ? LETTERS : WORDS);
+		if (layer == WORDS) {
+			turn_list(0);
+		}
+	} else if (spot) {
+		typing_pick(spot->word);
 	} else if (pl && !done) {
 		press(pl->key);
 	}
@@ -963,14 +652,25 @@ click(struct panel *p, const char *region, double x, double y)
  * Drawing.
  */
 
+// The language in use, and small the other one.
+static void
+draw_language(cairo_t *cr, double cx, double cy)
+{
+	bool zh = typing_chinese();
+	double alpha = typing_secret() ? 0.35 : 1; // nothing can be changed there
+	ui_text_mid(cr, zh ? "中" : "英", cx - 23, cy, 30, (struct ui_text){.size = 26, .weight = 600, .alpha = alpha, .align = UI_CENTER});
+	ui_text_mid(cr, zh ? "英" : "中", cx + 6, cy + 5, 18,
+	            (struct ui_text){.size = 15, .rgb = UI_TEXT2, .alpha = 0.8 * alpha, .align = UI_CENTER});
+}
+
 static void
 draw_key(struct panel *p, cairo_t *cr, const struct place *pl)
 {
 	const struct key *k = pl->key;
 	bool hot = ui_hot(p, pl->region), down = ui_down(p, pl->region);
 	bool on = (k->deed == SHIFT && shift) || (k->deed == CTRL && ctrl);
-	bool types = k->deed == TYPE && is_char(k->sym);
-	double w = k->w - GAP, h = ROW - GAP, cx = pl->x + w / 2, cy = pl->y + h / 2;
+	bool types = k->deed == TYPE && typing_is_char(k->sym);
+	double w = pl->w, h = ROW - GAP, cx = pl->x + w / 2, cy = pl->y + h / 2;
 	uint32_t ground = down ? UI_RING : on ? UI_ACCENT : hot ? UI_TILE_HOT : UI_TILE;
 	cairo_save(cr);
 	if (down) {
@@ -980,14 +680,19 @@ draw_key(struct panel *p, cairo_t *cr, const struct place *pl)
 	}
 	ui_box(cr, pl->x, pl->y, w, h, 12, ground, types || hot || down || on ? 1 : 0.6);
 	if (k->icon || k->deed == SHIFT) {
-		ui_icon(cr, k->icon ? k->icon : shift == SHIFT_LOCKED ? "caps" : "shift", cx, cy, 28, UI_TEXT, 1);
+		ui_icon(cr, k->icon ? k->icon : shift == SHIFT_LOCKED ? "caps" : "shift", cx, cy, 28, UI_TEXT,
+		        k->deed != TURN || can_turn(k->by) ? 1 : 0.3);
+	} else if (k->deed == LANGUAGE) {
+		draw_language(cr, cx, cy);
 	} else if (k->text) {
 		ui_text_mid(cr, k->text, pl->x, cy, w, (struct ui_text){.size = 17, .align = UI_CENTER});
 	} else {
 		// Signs are small in every font.
 		char c[8];
+		const char *mark = chinese_mark(k);
 		xkb_keysym_to_utf8(key_sym(k), c, sizeof(c));
-		ui_text_mid(cr, c, pl->x, cy, w, (struct ui_text){.size = g_ascii_isalnum(c[0]) ? 26 : 31, .align = UI_CENTER});
+		ui_text_mid(cr, mark ? mark : c, pl->x, cy, w,
+		            (struct ui_text){.size = g_ascii_isalnum(c[0]) ? 26 : 31, .align = UI_CENTER});
 	}
 	if (hot || down) {
 		ui_ring(cr, pl->x, pl->y, w, h, 12);
@@ -995,30 +700,86 @@ draw_key(struct panel *p, cairo_t *cr, const struct place *pl)
 	cairo_restore(cr);
 }
 
+static void
+draw_word(struct panel *p, cairo_t *cr, const struct spot *s)
+{
+	bool strip = s < spots + nstrip, hot = ui_hot(p, s->region), down = ui_down(p, s->region);
+	// Above the words in the strip there is the pinyin.
+	double x = s->x + GAP / 2, y = s->y + (strip ? 24 : GAP / 2), w = s->w - GAP, h = strip ? 40 : ROW - GAP;
+	ui_region(p, s->region, UI_BUTTON, s->x, s->y, s->w, s->h);
+	if (hot || down || s->word == 0) {
+		ui_box(cr, x, y, w, h, 12, down ? UI_RING : hot ? UI_TILE_HOT : UI_TILE, 1);
+	}
+	ui_text_mid(cr, s->text, x, y + h / 2, w, word_style);
+	if (hot || down) {
+		ui_ring(cr, x, y, w, h, 12);
+	}
+}
+
+const char *
+text_tail(const char *s, double w, struct ui_text style)
+{
+	double have;
+	while ((have = ui_text_width(s, style)) > w && *s) {
+		// At least so many characters are too many.
+		for (int n = (int)((have - w) / (2 * style.size)) + 1; n > 0 && *s; n--) {
+			s = g_utf8_next_char(s);
+		}
+	}
+	return s;
+}
+
+static void
+draw_words(struct panel *p, cairo_t *cr)
+{
+	const struct ui_text style = {.size = 16, .rgb = UI_TEXT2};
+	const double left = PAD + 14, room = MORE_X - left; // it begins where the first word does
+	ui_region(p, "words", UI_AREA, 0, 0, WIDTH, STRIP);
+	if (typing_waits()) {
+		ui_text_mid(cr, T("Getting the words ready …", "正在准备词库…"), left, STRIP / 2 + 6, room,
+		            (struct ui_text){.size = 20, .rgb = UI_TEXT2});
+	} else if (typing_words.preedit[0]) {
+		char before[sizeof(typing_words.preedit)];
+		snprintf(before, sizeof(before), "%.*s", typing_words.cursor, typing_words.preedit);
+		const char *s = text_tail(before, room - 4, style); // the cursor is always there
+		ui_text_mid(cr, typing_words.preedit + (s - before), left, 13, room, style);
+		ui_box(cr, left + ui_text_width(s, style) + 1, 4, 2, 18, 1, UI_RING, 1);
+	}
+	for (int i = 0; i < nspots; i++) {
+		draw_word(p, cr, &spots[i]);
+	}
+	if (layer == WORDS || next_word()) {
+		bool hot = ui_hot(p, "key:more"), down = ui_down(p, "key:more");
+		const double x = MORE_X + GAP / 2, y = 12, w = WIDTH - PAD - GAP / 2 - x, h = STRIP - y;
+		ui_region(p, "key:more", UI_BUTTON, MORE_X, 0, WIDTH - MORE_X, STRIP);
+		ui_box(cr, x, y, w, h, 12, down ? UI_RING : hot ? UI_TILE_HOT : UI_TILE, hot || down ? 1 : 0.6);
+		ui_icon(cr, layer == WORDS ? "chevron-up" : "chevron-down", x + w / 2, y + h / 2, 26, UI_TEXT, 1);
+		if (hot || down) {
+			ui_ring(cr, x, y, w, h, 12);
+		}
+	}
+}
+
 // The text in front of the cursor, so that nobody has to look up at the window after every word. It ends at the cursor,
-// also when it turns out a little narrower than measured, and fades out where it is cut.
+// also when it turns out a little narrower than measured, and fades out where it is cut. What is still pinyin is underlined.
 static void
 draw_text(cairo_t *cr)
 {
 	const double cy = (BAR + HEIGHT) / 2;
 	const struct ui_text style = {.size = 17, .weight = 400, .rgb = UI_TEXT2, .align = UI_RIGHT};
-	const char *s = now.before;
-	double have = ui_text_width(s, style);
-	while (have > TEXT_W && *s) {
-		// At least so many characters are too many.
-		for (int n = (int)((have - TEXT_W) / 34) + 1; n > 0 && *s; n--) {
-			s = g_utf8_next_char(s);
-		}
-		have = ui_text_width(s, style);
-	}
+	char text[sizeof(typing_field.before) + sizeof(typing_words.preedit)];
+	snprintf(text, sizeof(text), "%s%.*s", typing_field.before, typing_words.cursor, typing_words.preedit);
+	const char *s = text_tail(text, TEXT_W, style);
+	double have = ui_text_width(s, style), pinyin = ui_text_width(text + strlen(typing_field.before), style);
 	cairo_pattern_t *fade = cairo_pattern_create_linear(TEXT_X, 0, TEXT_X + 32, 0);
-	cairo_pattern_add_color_stop_rgba(fade, 0, 0, 0, 0, s > now.before ? 0 : 1);
+	cairo_pattern_add_color_stop_rgba(fade, 0, 0, 0, 0, s > text ? 0 : 1);
 	cairo_pattern_add_color_stop_rgba(fade, 1, 0, 0, 0, 1);
 	cairo_save(cr);
 	cairo_rectangle(cr, TEXT_X - 8, BAR, TEXT_W + 16, HEIGHT - BAR);
 	cairo_clip(cr);
 	cairo_push_group(cr);
 	ui_text_mid(cr, s, TEXT_X - 8, cy, have + 8, style);
+	ui_box(cr, TEXT_X + have - fmin(pinyin, have), cy + 13, fmin(pinyin, have), 1.5, 0, UI_TEXT2, 1);
 	cairo_pop_group_to_source(cr);
 	cairo_mask(cr, fade);
 	cairo_restore(cr);
@@ -1045,22 +806,26 @@ draw_bar(struct panel *p, cairo_t *cr)
 static void
 draw(struct panel *p, cairo_t *cr)
 {
-	double x0, y0, x1, y1;
+	double x0, y0, x1, y1, top = typing_chinese() ? 0 : STRIP;
 	cairo_clip_extents(cr, &x0, &y0, &x1, &y1);
-	ui_region(p, "plate", UI_AREA, 0, 0, WIDTH, HEIGHT);
+	ui_region(p, "plate", UI_AREA, 0, top, WIDTH, HEIGHT - top);
 	// The dock is often right behind it and must not shine through between the keys.
-	ui_box(cr, 0, 0, WIDTH, HEIGHT, 28, UI_PLATE, 1);
-	ui_plate(cr, 0, 0, WIDTH, HEIGHT, 28);
+	ui_box(cr, 0, top, WIDTH, HEIGHT - top, 28, UI_PLATE, 1);
+	ui_plate(cr, 0, top, WIDTH, HEIGHT - top, 28);
 	for (int i = 0; i < nplaces[layer]; i++) {
 		const struct place *pl = &places[layer][i];
 		ui_region(p, pl->region, UI_BUTTON, pl->hx, pl->hy, pl->hw, pl->hh);
 		// Most of them have not changed: another key is looked at.
-		if (pl->x < x1 && pl->x + pl->key->w > x0 && pl->y < y1 && pl->y + ROW > y0) {
+		if (pl->x < x1 && pl->x + pl->w > x0 && pl->y < y1 && pl->y + ROW > y0) {
 			draw_key(p, cr, pl);
 		}
 	}
+	if (typing_chinese()) {
+		draw_words(p, cr);
+	}
 	draw_bar(p, cr);
-	if (now.active && now.tells && y1 > BAR && x0 < TEXT_X + TEXT_W + 8) {
+	bool text = (typing_field.active && typing_field.tells) || typing_words.preedit[0];
+	if (text && y1 > BAR && x0 < TEXT_X + TEXT_W + 8) {
 		draw_text(cr);
 	}
 	if (!ui_offline) {
@@ -1079,16 +844,12 @@ static void
 start(void)
 {
 	lay_out_all();
-	make_keymap();
 	panel_add(&kbd);
-	if (getenv("WAYLAND_DISPLAY")) {
-		connect_compositor(NULL);
-	} else {
-		fprintf(stderr, "psl-shell: WAYLAND_DISPLAY is not set, the keyboard cannot type\n");
-	}
+	typing_start();
 }
 
-// keyboard: brings it up or puts it away. type <text>: types this, for tests; one space between two words.
+// keyboard: brings it up or puts it away. typing [zh|en]: whether letters are pinyin, or the other way than now.
+// type <text>: types this, for tests; one space between two words.
 static bool
 command(int argc, char **argv)
 {
@@ -1096,32 +857,45 @@ command(int argc, char **argv)
 		keyboard_toggle();
 		return true;
 	}
+	if (!strcmp(argv[0], "typing") && (argc == 1 || (argc == 2 && (!strcmp(argv[1], "zh") || !strcmp(argv[1], "en"))))) {
+		typing_language(argc == 1 ? -1 : !strcmp(argv[1], "zh"));
+		return true;
+	}
 	if (strcmp(argv[0], "type") != 0) {
 		return false;
 	}
 	for (int i = 1; i < argc; i++) {
-		if (i > 1) {
-			add_stroke((struct stroke){.sym = ' '});
-		}
-		for (const char *c = argv[i]; *c; c = g_utf8_next_char(c)) {
-			gunichar u = g_utf8_get_char_validated(c, -1);
-			if (u >= 0x110000) {
-				break; // not UTF-8
-			}
-			add_stroke((struct stroke){.sym = u == '\n' ? XKB_KEY_Return : xkb_utf32_to_keysym(u)});
-		}
+		typing_text(i > 1 ? " " : "");
+		typing_text(argv[i]);
 	}
-	send_strokes();
 	return true;
+}
+
+static void
+sample_words(const char *input, const char *preedit, const char *const words[])
+{
+	typing_words = (struct pinyin){.cursor = (int)strlen(preedit), .more = true};
+	copy_str(typing_words.input, sizeof(typing_words.input), input);
+	copy_str(typing_words.preedit, sizeof(typing_words.preedit), preedit);
+	for (; words[typing_words.n]; typing_words.n++) {
+		copy_str(typing_words.word[typing_words.n], sizeof(typing_words.word[0]), words[typing_words.n]);
+	}
+	fill_strip();
 }
 
 static void
 shots(const char *dir)
 {
+	static const char *const none[] = {NULL};
+	static const char *const morning[] = {"早上", "早", "造", "遭", "糟", "枣", "澡", "灶", "藻", NULL};
+	static const char *const sentence[] = {"明天早上七点半的火车", "明天早上", "明天", "名田", "明", "名", "命", "鸣", "铭", NULL};
+	static const char *const more[] = {"皂", "蚤", "躁", "噪", "燥", "凿", "早上好", "早上七点", "早市", "早退", "早恋", "早年",
+	                                   "早期", "早日", "早晚", "早餐", "早饭", "早就", "早先", "早晨", "早已", "枣红", "糟糕"};
 	lay_out_all();
-	now = (struct field){.active = true, .tells = true};
-	copy_str(now.before, sizeof(now.before),
+	typing_field = (struct field){.active = true, .tells = true};
+	copy_str(typing_field.before, sizeof(typing_field.before),
 	         T("The train to the coast leaves at half past seven", "明天早上七点半的火车去海边"));
+	copy_str(settings.typing, sizeof(settings.typing), "en");
 	ui_shot(&kbd, dir, "", "key:g", NULL);
 	ui_shot(&kbd, dir, "-pressed", "key:h", "key:h");
 	ui_shot(&kbd, dir, "-move", "move", NULL);
@@ -1130,7 +904,33 @@ shots(const char *dir)
 	shift = SHIFT_LOCKED;
 	ui_shot(&kbd, dir, "-caps", "hide", NULL);
 	shift = SHIFT_OFF;
-	now = (struct field){0};
+
+	copy_str(settings.typing, sizeof(settings.typing), "zh");
+	copy_str(typing_field.before, sizeof(typing_field.before), T("See you ", "明天"));
+	ui_shot(&kbd, dir, "-zh", "key:language", NULL);
+	sample_words("zaoshang", "zao shang", morning);
+	ui_shot(&kbd, dir, "-words", "key:word-1", NULL);
+	real_shots(dir);
+	sample_words("mingtianzaoshangqidianbandehuoche", "ming tian zao shang qi dian ban de huo che", sentence);
+	ui_shot(&kbd, dir, "-sentence", "key:more", NULL);
+	sample_words("zao", "zao", morning);
+	typing_more = (struct pinyin){.from = nstrip, .more = true};
+	for (; typing_more.n < (int)G_N_ELEMENTS(more); typing_more.n++) {
+		copy_str(typing_more.word[typing_more.n], sizeof(typing_more.word[0]), more[typing_more.n]);
+	}
+	layer = WORDS;
+	starts[0] = nstrip;
+	fill_list();
+	ui_shot(&kbd, dir, "-list", "key:word-15", NULL);
+	sample_words("", "", none);
+	layer = SIGNS;
+	ui_shot(&kbd, dir, "-zh-signs", "key:question", NULL);
+	layer = LETTERS;
+	typing_field = (struct field){.active = true, .purpose = PURPOSE_PASSWORD};
+	ui_shot(&kbd, dir, "-password", "key:language", NULL);
+
+	typing_field = (struct field){0};
+	copy_str(settings.typing, sizeof(settings.typing), "en");
 	layer = SIGNS;
 	ctrl = true;
 	ui_shot(&kbd, dir, "-signs", "key:slash", NULL);

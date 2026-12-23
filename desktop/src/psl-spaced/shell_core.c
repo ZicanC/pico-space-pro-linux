@@ -1068,12 +1068,23 @@ keyboard_place(const struct sc *c, double *yaw, double *elev)
 	*elev = clamp(elevation(c->head.p, edge) - 13.2, -45, level - 30);
 }
 
+// That is the place of the keys. The row of words above them does not move them.
+#define KEYS_H 400.0 // dp
+
+static void
+keys_middle(const struct sc_node *n, double out[3])
+{
+	to_room(&n->pose, 0, (KEYS_H - n->h_dp) / 2 * n->mpdp, 0, out);
+}
+
 static void
 place_keyboard(struct sc *c, struct sc_node *n)
 {
-	double yaw, elev;
+	double yaw, elev, p[3];
 	keyboard_place(c, &yaw, &elev);
 	put(c, n, yaw, elev, n->user_d);
+	to_room(&n->pose, 0, (n->h_dp - KEYS_H) / 2 * n->mpdp, 0, p);
+	memcpy(n->pose.p, p, sizeof(p));
 }
 
 // Called when another window has the focus or the one with the focus has moved.
@@ -1089,9 +1100,10 @@ keyboard_follow(struct sc *c)
 	keyboard_place(c, &yaw, &elev);
 	sc_direction(c->head.p, yaw, elev, 1, to);
 	sub(to, c->head.p, to);
-	sub(n->pose.p, c->head.p, now);
+	keys_middle(n, now);
+	sub(now, c->head.p, now);
 	if (angle(now, to) > 10) {
-		put(c, n, yaw, elev, n->user_d);
+		place_keyboard(c, n);
 	}
 }
 

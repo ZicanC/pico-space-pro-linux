@@ -3,8 +3,9 @@
 has to be compiled. Only what is needed here."""
 import os, socket, struct, time
 
-KEYS = {"esc": 1, "enter": 28, "ctrl": 29, "shift": 42, "space": 57, "super": 125, "tab": 15,
-        "home": 102, "up": 103, "pageup": 104, "end": 107, "down": 108, "pagedown": 109,
+KEYS = {"esc": 1, "minus": 12, "equal": 13, "backspace": 14, "tab": 15, "enter": 28, "ctrl": 29, "shift": 42, "comma": 51,
+        "dot": 52, "space": 57, "super": 125, "home": 102, "up": 103, "pageup": 104, "left": 105, "right": 106, "end": 107,
+        "down": 108, "pagedown": 109, "delete": 111,
         **{c: 16 + i for i, c in enumerate("qwertyuiop")}, **{c: 30 + i for i, c in enumerate("asdfghjkl")},
         **{c: 44 + i for i, c in enumerate("zxcvbnm")}, **{c: 2 + i for i, c in enumerate("1234567890")}}
 MODIFIERS = {"shift": 1, "ctrl": 4, "super": 64}
@@ -44,6 +45,7 @@ class Keyboard:
         body = struct.pack("=II", 1, len(KEYMAP))  # keymap: format xkb_v1, fd, size
         socket.send_fds(self.s, [struct.pack("=II", self.id, (8 + len(body)) << 16) + body], [fd])
         os.close(fd)
+        self.held = 0
         self._sync()
 
     def _display(self, op, a):
@@ -90,24 +92,28 @@ class Keyboard:
     def close(self):
         self.s.close()  # the device goes with it
 
-    def _key(self, name, down):
-        self._send(self.id, 1, struct.pack("=III", self._ms(), KEYS[name], 1 if down else 0))
+    def _change(self, name, down):
+        """As the kernel and the compositor do it for a real one: the key, and then what is held"""
+        self._send(self.id, 1, struct.pack("=III", self._ms(), KEYS[name], int(down)))
+        if name in MODIFIERS:
+            self.held = self.held | MODIFIERS[name] if down else self.held & ~MODIFIERS[name]
+            self._send(self.id, 2, struct.pack("=IIII", self.held, 0, 0, 0))
+        self._sync()
+
+    def down(self, *names):
+        """They stay down."""
+        for n in names:
+            self._change(n, True)
+
+    def up(self, *names):
+        for n in names:
+            self._change(n, False)
 
     def press(self, *names):
         """All but the last one are held down meanwhile: press("super", "h")"""
-        held = 0
-        for n in names[:-1]:
-            self._key(n, True)
-            held |= MODIFIERS[n]
-        self._send(self.id, 2, struct.pack("=IIII", held, 0, 0, 0))
-        self._key(names[-1], True)
-        self._sync()
+        self.down(*names)
         time.sleep(0.02)
-        self._key(names[-1], False)
-        for n in names[:-1]:
-            self._key(n, False)
-        self._send(self.id, 2, struct.pack("=IIII", 0, 0, 0, 0))
-        self._sync()
+        self.up(*reversed(names))
 
 
 class _Args:

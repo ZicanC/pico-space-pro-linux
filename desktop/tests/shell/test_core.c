@@ -2410,6 +2410,31 @@ test_keyboard_follows(void)
 #undef KEYBOARD_AT
 }
 
+// The row of words above the keys (9.8) is no reason for the keys to be somewhere else.
+static void
+test_keyboard_words(void)
+{
+	double at[2][3], corner[2][3], moved[2][3];
+	for (int i = 0; i < 2; i++) {
+		double h = i ? 464 : 400;
+		scene(true);
+		int k = add("keyboard", SC_KEYBOARD, 744, h);
+		set_window(win, 0, 6, 1.75);
+		DO(sc_show(&c, k, -1));
+		point(k, 372, h - 200, at[i]);
+		point(k, 0, h, corner[i]);
+		struct sc_pose was = c.nodes[k].pose;
+		set_window(win, 0, -11, 1.75); // it belongs 9 degrees lower now: that is near enough
+		NEAR3(c.nodes[k].pose.p, was.p, 0);
+		set_window(win, 0, -13, 1.75);
+		point(k, 372, h - 200, moved[i]);
+	}
+	NEAR3(at[1], at[0], 1e-9);
+	NEAR3(corner[1], corner[0], 1e-9);
+	NEAR3(moved[1], moved[0], 1e-9);
+	OK(dist(moved[0], at[0]) > 0.07);
+}
+
 static void
 test_only(void)
 {
@@ -8511,6 +8536,7 @@ static const struct
     {"3.7 dialogs", test_modal},
     {"3.8 the keyboard", test_keyboard},
     {"3.8 the keyboard comes along", test_keyboard_follows},
+    {"3.8 the row above the keys does not move them", test_keyboard_words},
     {"3.8 moving the keyboard", test_move_keyboard},
     {"3.9 focus view", test_only},
     {"3.10 the drawing order", test_order},
