@@ -3,6 +3,7 @@
 #   /usr/bin/psl-spacectl      给 psl-spaced 发一条命令
 #   /usr/bin/psl-desktopctl    面向用户的入口：认识“当前窗口”，改像素尺寸时同时改虚拟输出；启动器；虚拟键盘；外壳靠它开应用
 #   /usr/bin/psl-shell         外壳：主页、程序坞、控制中心、窗口条这些面板（docs/05-shell.md），图标在 /usr/share/psl/shell/icons
+#   /usr/lib/psl-desktop/psl-pinyin   中文输入：把拼音变成词，外壳的键盘用；它自己的数据在 /usr/share/psl/pinyin
 #   /usr/share/applications/psl-settings.desktop   设置应用（psl-shell --settings）
 #   /etc/psl/desktop/desktop.env     用外壳还是旧规则
 #   /etc/psl/desktop/shell.conf      外壳的默认设置
@@ -21,8 +22,10 @@ arch=('aarch64')
 license=('BSL-1.0')
 depends=('psl-compositor' 'sway' 'wayland' 'openxr' 'vulkan-icd-loader' 'bash' 'systemd' 'util-linux' 'procps-ng'
          'cairo' 'pango' 'librsvg' 'json-c' 'libxkbcommon' 'systemd-libs' 'glib2')
-makedepends=('wayland-protocols' 'vulkan-headers')
+makedepends=('wayland-protocols' 'vulkan-headers' 'librime' 'leveldb')
 optdepends=('adobe-source-han-sans-cn-fonts: 外壳和应用的中文，没有中文字体时外壳显示英文'
+            'librime: 用拼音打中文'
+            'rime-luna-pinyin: 用拼音打中文时的词库'
             'adwaita-fonts: 终端用的等宽字体'
             'foot: 默认的终端'
             'netsurf: 默认的浏览器'
@@ -51,6 +54,9 @@ check() {
 package() {
   install -Dm755 -t "$pkgdir/usr/bin" "$srcdir/build/psl-spaced" "$srcdir/build/psl-spacectl" "$srcdir/build/psl-shell"
   install -Dm644 -t "$pkgdir/usr/share/psl/shell/icons" "$(_src)"/psl-shell/icons/*.svg
+  install -Dm755 -t "$pkgdir/usr/lib/psl-desktop" "$srcdir/build/psl-pinyin"
+  install -Dm644 -t "$pkgdir/usr/share/psl/pinyin" "$(_src)"/psl-pinyin/data/*.yaml
+  install -Dm644 -t "$pkgdir/usr/share/psl/pinyin/opencc" "$(_src)"/psl-pinyin/data/opencc/*
   cd "$startdir"
   install -Dm755 psl-desktopctl "$pkgdir/usr/bin/psl-desktopctl"
   install -Dm755 psl-desktop-session "$pkgdir/usr/lib/psl-desktop/psl-desktop-session"

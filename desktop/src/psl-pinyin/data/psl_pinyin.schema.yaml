@@ -1,0 +1,52 @@
+# 拼音怎样变成词（librime 的方案，docs/05-shell.md 9.10）。词和字频来自软件包 rime-luna-pinyin 的朙月拼音，这里只引用它。
+# 键由 psl-pinyin.c 处理，只有字母、隔音符和改拼音的键交给 librime，所以没有标点、选单和切换方案的部分。
+schema:
+  schema_id: psl_pinyin
+  name: psl_pinyin
+  version: "1"
+
+switches:
+  - name: simplification
+    reset: 1
+
+engine:
+  processors:
+    - speller
+    - navigator
+    - express_editor
+  segmentors:
+    - abc_segmentor
+  translators:
+    - script_translator
+  filters:
+    - simplifier
+    - uniquifier
+
+speller:
+  alphabet: abcdefghijklmnopqrstuvwxyz
+  delimiter: " '"
+  algebra:
+    # 词库里“略”是 lve、“局”是 ju：lue 和 jv 也认
+    - "derive/^([nl])ve$/$1ue/"
+    - "derive/^([jqxy])u/$1v/"
+    # 只打声母：nh 你好，zhg 中国
+    - "abbrev/^([a-z]).+$/$1/"
+    - "abbrev/^([zcs]h).+$/$1/"
+
+translator:
+  dictionary: luna_pinyin
+  prism: psl_pinyin
+  # 显示的拼音用 ü
+  preedit_format:
+    - "xform/([nl])ue/$1üe/"
+    - "xform/([nl])v/$1ü/"
+    - "xform/([jqxy])v/$1u/"
+
+simplifier:
+  opencc_config: psl_pinyin.json
+
+# 光标一次走一个字母，到头就停
+navigator:
+  bindings:
+    Left: left_by_char_no_loop
+    Right: right_by_char_no_loop

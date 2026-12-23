@@ -1,6 +1,7 @@
 #!/bin/bash
 # 外壳面板的行为测试。container-run.sh 装好包之后以 psl 用户运行：测的是装好的 psl-shell，psl-spaced、sway、
 # 通知的总线和系统的状态由 tests/shell 里的替身代替；只有 view 和 prefs（设置应用）是整个桌面（真的 sway、psl-spaced 和应用），画面画在平面上。
+# pinyin 只测 psl-pinyin，用的是真的 librime 和词库。
 # 不要头显的运行时，几分钟跑完。协议的单元测试也在这里再编一次、跑一次：
 # 其中几组要 SOCK_SEQPACKET，tests/shell/run.sh 在 Mac 上只能跳过它们。
 #   /ts（tests/shell，只读） /src/shell-proto（协议的源码，只读） /res（结果：每个文件一份 <名字>.log，shots-<语言>.log）
@@ -30,7 +31,7 @@ for lang in en zh; do
   PSL_SHELL_LANGUAGE=$lang psl-shell --shots "/tmp/shots-$lang" > "$RES/shots-$lang.log" 2>&1
   verdict "shots-$lang" $? "$(find "/tmp/shots-$lang" -name '*.png' | wc -l | tr -d ' ') 张图，$(tail -n1 "$RES/shots-$lang.log")"
 done
-for pair in "bars panels" "apps keyboard session" "view prefs"; do   # 两三个同时跑：测试按真实时间等，太多一起跑会互相拖慢
+for pair in "bars panels pinyin" "apps keyboard session" "view prefs"; do   # 两三个同时跑：测试按真实时间等，太多一起跑会互相拖慢
   for name in $pair; do part "$name" & done
   wait
   for name in $pair; do verdict "$name" "$(cat "/tmp/$name.rc")" "$(grep -E '^(Ran|OK|FAILED)' "$RES/$name.log" | paste -sd ' ' -)"; done

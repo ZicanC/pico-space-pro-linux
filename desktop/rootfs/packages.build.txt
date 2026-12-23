@@ -1,2 +1,5 @@
-# 构建本目录的包时要装进 SDK 容器的构建依赖（psl-sdk 镜像里没有的）。现在没有：
-# wayland-protocols、vulkan-headers、openxr 都已经在 SDK 镜像里。
+# 构建本目录的包时要装进 SDK 容器的构建依赖（psl-sdk 镜像里没有的）。pkgs/in-container/build.sh 按 packages.lock 装这几个包，
+# 不带它们的依赖。wayland-protocols、vulkan-headers、openxr 都已经在 SDK 镜像里。
+# psl-pinyin 只要这两个包的头文件，库在运行时才找
+librime
+leveldb
