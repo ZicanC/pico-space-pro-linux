@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSL-1.0
 """The whole desktop on an ordinary screen (src/psl-spaced/view.h): a real compositor, psl-spaced, psl-shell, psl-desktopctl
 and an application, without a headset, a runtime and a recording. A mouse and a keyboard do what somebody does who works on
-the desktop in the debugging mode of the simulator. About a minute.
+the desktop in the debugging mode of the simulator. About two minutes.
 
     python3 -B test_view.py [-v] [name of a test]
 
@@ -9,9 +9,11 @@ The package psl-desktop has to be installed, and sway, foot, dbus. PSL_SPACED an
 installed ones. PSL_VIEW_SHOTS: a folder for pictures of what can be seen after each test. When something goes wrong, the end
 of what the programs have said is printed, and the folder they have worked in stays (PSL_VIEW_KEEP=1: always).
 """
-import json, math, os, re, shutil, struct, subprocess, sys, tempfile, time, unittest
+import json, math, os, re, shutil, socket, struct, subprocess, sys, tempfile, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fakespaced import decode, encode
+from geometry import add, euler, qrot, sub
 from wlkeyboard import Keyboard
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +23,8 @@ SHOTS = os.environ.get("PSL_VIEW_SHOTS")
 W, H = 1920, 1200
 APP = "psl-probe"
 LEFT, RIGHT, MIDDLE = 0x110, 0x111, 0x112
+UP, DOWN = math.tan(math.radians(28.5)), math.tan(math.radians(48))  # what is seen above and below the horizon, 1 m away
+SIZE = H / (UP + DOWN)  # pixels of a metre there
 FIELDS = ((178, 60, 54), (44, 132, 86), (52, 96, 182), (196, 160, 60))  # what probe.py shows
 BAR = "bar:" + APP
 
@@ -140,6 +144,44 @@ class Rig:
             print("\n---- %s.log\n%s" % (name, "".join(text).rstrip()), file=sys.stderr)
 
 
+class Client:
+    """In the place of psl-shell: shows panels of one colour and asks for pictures of the view"""
+
+    def __init__(self):
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        self.s.settimeout(15)
+        self.s.connect(os.environ["XDG_RUNTIME_DIR"] + "/psl-desktop/shell.sock")
+        self.say("hello", ("version", 1))
+        self.hear("hello")
+
+    def say(self, verb, *pairs, fds=()):
+        socket.send_fds(self.s, [encode(verb, *pairs)], fds)
+
+    def hear(self, verb):
+        """The next one of these messages"""
+        while True:
+            data = self.s.recv(16384)
+            if not data:
+                raise AssertionError("psl-spaced has closed the connection")
+            got, pairs = decode(data)
+            if got == verb:
+                return dict(pairs)
+
+    def show(self, name, kind, w, h, colour):
+        """colour: b g r a, multiplied with a"""
+        fd = os.memfd_create(name)
+        os.write(fd, bytes(colour) * (w * h))
+        self.say("panel", ("id", name), ("kind", kind), ("w", w), ("h", h), ("scale", 1), fds=[fd])
+        os.close(fd)
+        self.say("commit", ("id", name), ("n", 1), ("x", 0), ("y", 0), ("w", w), ("h", h))
+        self.hear("done")
+        self.say("show", ("id", name))
+
+    def picture(self, file):
+        self.say("picture", ("file", file))
+        return self.hear("picture")
+
+
 def ctl(*argv):
     return subprocess.run(["psl-spacectl", *map(str, argv)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
 
@@ -170,6 +212,21 @@ def where(node, region=None):
     if answer[0] != "OK":
         raise AssertionError(" ".join(answer))
     return tuple(map(float, answer[1:5]))
+
+
+def mean(colours):
+    return tuple(sum(c) / len(c) for c in zip(*colours))
+
+
+def light(c):
+    """Of a colour, 0 ... 255"""
+    return tuple(v / 255 / 12.92 if v <= 10.3 else ((v / 255 + 0.055) / 1.055) ** 2.4 for v in c)
+
+
+def blend(front, behind, k):
+    """The colour of k of one light and the rest of the other one"""
+    mixed = [k * a + (1 - k) * b for a, b in zip(light(front), light(behind))]
+    return tuple(255 * (v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055) for v in mixed)
 
 
 def told(rig, start=0):
@@ -280,10 +337,20 @@ class Session(unittest.TestCase):
             self.assertEqual(f.readline() + f.readline() + f.readline(), b"P6\n%d %d\n255\n" % (W, H))
             return f.read()
 
-    def colour(self, picture, x, y):
-        """The mean of 5 x 5 pixels"""
-        got = [picture[3 * ((round(y) + j) * W + round(x) + i) + k] for j in range(-2, 3) for i in range(-2, 3) for k in range(3)]
-        return tuple(sum(got[k::3]) / 25 for k in range(3))
+    def pixels(self, picture, x, y, w=W, r=2):
+        """Those around a place: 5 x 5"""
+        at = [3 * ((round(y) + j) * w + round(x) + i) for j in range(-r, r + 1) for i in range(-r, r + 1)]
+        return [tuple(picture[k:k + 3]) for k in at]
+
+    def colour(self, picture, x, y, w=W, r=2):
+        """The mean of them"""
+        return mean(self.pixels(picture, x, y, w, r))
+
+    def still(self):
+        """The picture when nothing moves in it any more"""
+        got = [b""]
+        until(lambda: time.sleep(0.1) or got.append(self.picture()) or got[-1] == got[-2], "the picture to stand still", 60)
+        return got[-1]
 
     def events(self, start=0):
         """What the rules have made of it"""
@@ -334,8 +401,7 @@ class Desktop(Session):
         look(json.loads(tree))
         self.assertEqual(found, [("xr", 1, W, H)])
         self.assertIn("size=%dx%d" % (W, H), ctl("view"))
-        up, down = math.tan(math.radians(28.5)), math.tan(math.radians(48))
-        self.assertIn(" x=%.1f y=%.1f " % (W / 2, H * up / (up + down)), self.first)  # nobody has moved the mouse yet
+        self.assertIn(" x=%.1f y=%.1f " % (W / 2, SIZE * UP), self.first)  # nobody has moved the mouse yet
 
     def test_11_home_at_the_start(self):
         until(lambda: seen("library"), "the library")
@@ -932,6 +998,259 @@ class Desktop(Session):
             self.assertEqual(set(self.watch("library", gone=True)) - {1}, {0})
         finally:
             ctl("shell", "set motion 1")
+
+    # what is around the user, and the picture of the whole view
+
+    def scenery(self, name, v):
+        """Chooses it, and how far it is open"""
+        ctl("shell", "set environment", name)
+        ctl("shell", "set immersion", v)
+        until(lambda: "immersion=%.3f " % v in ctl("status"), "the immersion")
+
+    def test_58_the_surroundings(self):
+        """As far open as the immersion says, soft at the edge, the room beyond it. They stay where they are when the head turns."""
+        x, y, w, h = self.app()
+        self.go(20, 20)
+        self.addCleanup(self.scenery, "none", 0)
+        spots = [(i, j) for i in range(30, W, 60) for j in range(20, H, 45)]
+        room, night, parts = {}, {}, set()
+
+        def look(at):
+            ctl("view", "look", *at)
+            return self.still()
+
+        def check(v, at):
+            """Every place is as much of the night and of the room as 6.6 says"""
+            got = look(at)
+            for i, j in spots:
+                d = qrot(euler(*at), ((i - W / 2) / SIZE, UP - j / SIZE, -1))
+                angle, want = math.degrees(math.acos(-d[2] / math.hypot(*d))), []
+                for row in (-0.1, 0.1):  # the edge may lie on the next row of the picture
+                    s = min(max(((99 * v if v <= 0.9 else 89.1 + 909 * (v - 0.9)) - angle + row) / 12, 0), 1)
+                    k = s * s * (3 - 2 * s)
+                    want.append(mean([blend(a, b, k) for a, b in zip(self.pixels(night[at], i, j), self.pixels(room[at], i, j))]))
+                parts.add(0 if k == 0 else 2 if k == 1 else 1)
+                c = self.colour(got, i, j)
+                self.assertTrue(all(min(a, b) - 1.5 <= m <= max(a, b) + 1.5 for m, a, b in zip(c, *want)),
+                                "%g, looking to %s, at %d %d, %.3f of it: %s, not from %s to %s" % (v, at, i, j, k, c, *want))
+
+        looks = ((40, -10), (-25, 20), (0, 0))
+        for at in looks:
+            room[at] = look(at)
+        self.scenery("night", 1)
+        until(lambda: max(self.colour(self.picture(), 1500, 100)) < 0.6 * max(self.colour(room[0, 0], 1500, 100)), "the night", 60)
+        for at in looks:
+            night[at] = look(at)
+            self.assertGreater(sum(self.colour(night[at], *p) != self.colour(room[at], *p) for p in spots), len(spots) / 2)
+        self.assertNear(self.colour(night[0, 0], x - w / 4, y - h / 4), FIELDS[0], 3, "the window in front of it")
+        for v in (0.95, 0.3, 0.5):
+            self.scenery("night", v)
+            for at in looks:
+                check(v, at)
+        self.assertEqual(parts, {0, 1, 2})  # beyond the edge, in it, inside
+        # The crown closes it a little, and while the user looks at the room there is nothing of it
+        ctl("crown", -0.1)
+        until(lambda: seen("immersion"), "the scale")
+        until(lambda: not seen("immersion"), "its end")
+        v = float(re.search(r"immersion=([\d.]+)", ctl("status")).group(1))
+        self.assertLess(v, 0.45)
+        check(v, (0, 0))
+        inside = self.colour(self.picture(), 1440, 200)
+        self.assertNotEqual(inside, self.colour(room[0, 0], 1440, 200))
+        ctl("room", "on")
+        until(lambda: self.colour(self.picture(), 1440, 200) == self.colour(room[0, 0], 1440, 200), "the room")
+        ctl("room", "off")
+        until(lambda: self.colour(self.picture(), 1440, 200) == inside, "the night again")
+        self.scenery("none", 0)
+        until(lambda: self.colour(self.picture(), 1440, 200) == self.colour(room[0, 0], 1440, 200), "the room")
+
+    def stand_in(self):
+        """Somebody else in the place of psl-shell, until the test is over"""
+        self.rig.kill("shell")
+        self.addCleanup(until, lambda: seen("dock"), "the dock")
+        self.addCleanup(self.rig.start, "shell", SHELL)
+        until(lambda: not seen("dock"), "the panels to go")
+        client = Client()
+        self.addCleanup(client.s.close)
+        return client
+
+    def photo(self, path):
+        with open(path, "rb") as f:
+            self.assertEqual(f.readline() + f.readline() + f.readline(), b"P6\n2048 1536\n255\n")
+            picture = f.read()
+        self.assertEqual(len(picture), 3 * 2048 * 1536)
+        return picture
+
+    def test_59_the_picture_of_the_view(self):
+        """The same as on the screen, but always 90 degrees, and without what only helps to point"""
+        self.app()
+        self.go(20, 20)
+        room = self.still()
+        client, path, eye, pink = self.stand_in(), self.rig.path("photo.ppm"), euler(10, -8), (255, 0, 255)
+
+        def both(d):
+            """Where something in this direction is on the screen and in the picture"""
+            x, y, z = qrot((-eye[0], -eye[1], -eye[2], eye[3]), d)
+            return (W / 2 - SIZE * x / z, SIZE * (UP + y / z)), (1024 - 1024 * x / z, 768 + 1024 * y / z)
+
+        def spot(name, x=0.5, y=0.5):
+            """The direction of a place on a node"""
+            n = seen(name)
+            return sub(add(n["p"], qrot(n["q"], ((x - 0.5) * n["w_m"], (0.5 - y) * n["h_m"], 0))), (0, 1.6, 0))
+
+        def compare(*names):
+            screen = self.still()
+            self.assertEqual(client.picture(path), {"file": path, "ok": "1", "w": "2048", "h": "1536"})
+            picture = self.photo(path)
+            for name in names:
+                for x, y in ((x, y) for x in (0.05, 0.3, 0.7, 0.95) for y in (0.1, 0.35, 0.8)):
+                    a, b = both(spot(name, x, y))
+                    self.assertNear(self.colour(picture, *b, 2048), self.colour(screen, *a), 3, "%s, at %g %g" % (name, x, y))
+            # One of them shows more of what is around the user than the other one: compare what is wide
+            for x, y in ((-0.75, 0.3), (0.3, 0.51), (-0.8, -0.3), (0.65, -0.5), (0.92, 0.1)):
+                a, b = both(qrot(eye, (x, y, -1)))
+                self.assertNear(self.colour(picture, *b, 2048, 20), self.colour(screen, *a, W, 14), 3, "behind it all, at %g %g" % (x, y))
+            return screen, picture
+
+        def left_out(*names):
+            """They are on the screen, but not in the picture"""
+            until(lambda: all(map(seen, names)), "all of " + " ".join(names))
+            screen, picture = compare(APP, "glass")
+            for name in names:
+                a, b = both(spot(name))
+                self.assertNear(self.colour(screen, *a), pink, 3, name)
+                self.assertGreater(max(abs(i - j) for i, j in zip(self.colour(picture, *b, 2048), pink)), 100, name)
+            return screen
+
+        def edge(picture):
+            """Where the window begins on the left, from its brightness: what is beside it is black. And where it should."""
+            (x0, y0), (x1, y1), (x, y) = (both(spot(APP, *at))[1] for at in ((0, 0.1), (0, 0.2), (0.2, 0.15)))
+            row = picture[3 * 2048 * int(y):][:3 * int(x)]
+            return int(x) - sum(light(row[::3])) / light(row[-3:])[0], x0 + (int(y) + 0.5 - y0) * (x1 - x0) / (y1 - y0)
+
+        ctl("view", "look", 10, -8)
+        client.say("immersion", ("value", 0.5))
+        until(lambda: max(self.colour(self.picture(), 60, 60)) < 0.9 * max(self.colour(room, 60, 60)), "a darker room")
+        compare(APP)
+        client.say("immersion", ("value", 1))
+        until(lambda: self.colour(self.picture(), 60, 60) == (0, 0, 0), "the dark")
+        _, picture = compare(APP)
+        self.assertAlmostEqual(*edge(picture), delta=0.3)
+        self.assertEqual(self.colour(picture, *both(spot(APP, 0.002, 0.004))[1], 2048), (0, 0, 0), "the corner is not round")
+        # Something that is on its way to another place is where it is drawn, not yet where the rules have it already
+        begin = edge(picture)[1]
+        client.say("set", ("window_size", "small"))
+        self.assertEqual(client.picture(path)["ok"], "1")
+        got, end = edge(self.photo(path))
+        self.assertGreater(end - begin, 30)
+        self.assertLess(got - begin, 0.2 * (end - begin))
+        client.say("set", ("window_size", "large"))
+        # Behind this panel the windows are further away, and dark
+        client.show("glass", "library", 500, 300, (40, 30, 100, 128))
+        until(lambda: seen("glass"), "the panel")
+        _, picture = compare(APP, "glass")
+        self.assertAlmostEqual(*edge(picture), delta=0.3)
+        self.assertGreater(edge(picture)[1], begin + 5)
+        # What only helps to point is left out
+        client.say("set", ("environment", "clouds"))
+        client.say("immersion", ("value", 0.45))
+        until(lambda: max(self.colour(self.picture(), 60, 60)) > 0, "the clouds", 60)
+        for name, kind, w, h in ("told", "toast", 40, 24), ("dot", "cursor", 16, 16), ("knob", "corner", 32, 32), ("hand", "palm", 96, 72):
+            client.show(name, kind, w, h, (255, 0, 255, 255))
+        self.addCleanup(ctl, "view", "type", "hand")
+        self.addCleanup(ctl, "view", "palm", "off")
+        ctl("view", "palm", "on")  # the eyes look at it then
+        left_out("told", "hand")
+        ctl("view", "palm", "off")
+        ctl("view", "type", "controller")
+        self.go(*where(APP, "@3")[:2])
+        screen = left_out("told", "dot", "knob")
+        client.say("set", ("motion", 0))  # then it is their pictures that are dark
+        time.sleep(0.2)
+        compare(APP, "glass")
+        client.say("set", ("motion", 1))
+        if SHOTS:
+            shutil.copy(path, os.path.join(SHOTS, "photo.ppm"))
+        # A window that is held can be seen through
+        bright, corner = self.colour(screen, *both(spot(APP, 0.1, 0.2))[0]), where(APP, "@3")[:2]
+        self.addCleanup(self.mouse.button, LEFT, False)
+        self.mouse.button(LEFT, True)
+        time.sleep(0.2)
+        self.go(corner[0] + 40, corner[1] + 25)
+        until(lambda: seen(APP)["a"] < 0.8, "the window to become clear")
+        screen, _ = compare(APP)
+        self.assertNotEqual(self.colour(screen, *both(spot(APP, 0.1, 0.2))[0]), bright)
+        self.go(*corner)
+        time.sleep(0.3)
+        self.mouse.button(LEFT, False)
+        # Of a panel that is gone the last picture still fades. It is not in there, either
+        client.show("loud", "volume", 200, 60, (255, 0, 255, 255))
+        until(lambda: seen("loud") and seen("loud")["a"] == 1 and seen(APP)["a"] == 1, "the panel")
+        a, b = both(spot("loud"))
+        self.assertNear(self.colour(self.picture(), *a), pink, 3, "the panel on the screen")
+        client.say("drop", ("id", "loud"))
+        self.assertEqual(client.picture(path)["ok"], "1")
+        self.assertGreater(max(abs(i - j) for i, j in zip(self.colour(self.photo(path), *b, 2048), pink)), 100, "one that is gone")
+
+    def test_59a_one_picture_at_a_time(self):
+        self.app()
+        client, folder = self.stand_in(), self.rig.path("pictures")
+        os.mkdir(folder)
+        first, second = os.path.join(folder, "a view, 100%.ppm"), os.path.join(folder, "二.ppm")
+        # The answer to the second one does not wait for the first one
+        client.say("picture", ("file", first))
+        self.assertEqual(client.picture(second), {"file": second, "ok": "0", "w": "0", "h": "0", "why": "busy"})
+        self.assertEqual(client.hear("picture"), {"file": first, "ok": "1", "w": "2048", "h": "1536"})
+        self.assertEqual(os.listdir(folder), [os.path.basename(first)])
+        self.photo(first)
+        for bad in (os.path.join(folder, "no", "such.ppm"), folder, ""):
+            self.assertEqual(client.picture(bad), {"file": bad, "ok": "0", "w": "0", "h": "0", "why": "write"})
+        # Whoever has asked is gone before it is finished. The next one can ask again
+        client.say("picture", ("file", second))
+        self.assertEqual(client.picture(first)["why"], "busy")
+        client.s.close()
+        client = Client()
+        self.addCleanup(client.s.close)
+        until(lambda: os.path.exists(second), "the picture")
+        time.sleep(0.2)  # it has its name a moment before it is finished
+        self.photo(second)
+        os.remove(first)
+        client.say("picture", ("file", first))
+        while client.hear("picture")["file"] != first:
+            pass
+        self.photo(first)
+        # psl-spaced ends while it makes one: that one is whole, and nothing else is left
+        os.remove(second)
+        client.say("picture", ("file", second))
+        self.assertEqual(client.picture(first)["why"], "busy")
+        spaced = self.rig.running.pop("spaced")
+        spaced.terminate()
+        self.assertEqual(spaced.wait(10), 0)
+        self.photo(second)
+        self.assertEqual(sorted(os.listdir(folder)), sorted(map(os.path.basename, (first, second))))
+        self.rig.start("spaced", SPACED)
+        until(lambda: seen(APP), "the window", 20)
+
+    def test_59b_the_view_without_a_runtime(self):
+        """As with a headset, but there is no runtime, no head and no psl-shell yet"""
+        folder, path = self.rig.path("other"), self.rig.path("nothing.ppm")
+        os.mkdir(folder, 0o700)
+        env = {k: v for k, v in os.environ.items() if k not in ("PSL_SPACED_VIEW", "PSL_SPACED_VIEW_MOUSE", "PSL_SPACED_EVENTS")}
+        env.update(XDG_RUNTIME_DIR=folder, WAYLAND_DISPLAY=os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"]))
+
+        def ask(*argv):
+            return ctl("--socket", folder + "/psl-desktop/control.sock", *argv)
+        with open(self.rig.path("other.log"), "w") as log:
+            p = subprocess.Popen([SPACED], env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            until(lambda: ask("status").startswith("OK"), "the second psl-spaced")
+            self.assertEqual(ask("dump", "view", path), "OK 2048x1536\n")
+            self.assertFalse(any(self.photo(path)), "it is not black")
+            self.assertRegex(ask("dump", "view", self.rig.path("no/such.ppm")), r"^ERR .*\(write\): No such file")
+            self.assertEqual(ask("dump", "view", path), "OK 2048x1536\n")
+        finally:
+            p.terminate()
+            self.assertEqual(p.wait(10), 0)
 
     def test_60_the_window_closes(self):
         self.app()

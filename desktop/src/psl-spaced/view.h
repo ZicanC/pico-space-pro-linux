@@ -6,6 +6,7 @@
  * own, and a mouse stands for the user: where it points is what the eyes look at, its button is the pinch. The rules, the
  * panels, the applications and the pictures are those of the headset; what is missing is all that comes behind the
  * layers. The code that makes and fills swapchains is the same too: here a swapchain is a picture in memory (vw_chain).
+ * In place of what the cameras see there is a plain room, and in front of it what sh_surroundings() says (6.6).
  *
  *   left button             pinch; press and move: the held point stays under the mouse
  *   right button            a long pinch
@@ -960,6 +961,8 @@ vw_paint(void)
 			q->shade = 1 - k->colorScale.r;
 		}
 	}
+	const struct su_view around = sh_surroundings();
+	fl_surround(&vw.fl, &around);
 	struct fl_rect r = fl_frame(&vw.fl, quads, n);
 	vw.fresh = fl_union(vw.fresh, r);
 	for (int i = 0; i < VW_BUFFERS; i++) {

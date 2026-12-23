@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSL-1.0
 /*
- * flat - draws what one eye would see of a list of rectangles in the room, without a GPU and without a runtime. It is
- * used by the flat view (view.h), which shows the desktop on an ordinary screen.
+ * flat - draws what one eye would see of a list of rectangles and of the picture around the user, without a GPU and
+ * without a runtime. It is used by the flat view (view.h), which shows the desktop on an ordinary screen, and for the
+ * picture of the view (photo.h). Each of them has a struct fl of its own and may draw while the other one does.
  *
  * Coordinates as in shell_core.h: right handed, metres, +X right, +Y up, -Z forward, quaternions x y z w. A rectangle
  * has its middle at p, faces +Z and is seen from its front only.
@@ -11,6 +12,8 @@
  */
 #ifndef PSL_FLAT_H
 #define PSL_FLAT_H
+
+#include "surround.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -49,8 +52,11 @@ struct fl
 {
 	int w, h;
 	struct fl_eye eye;
-	uint32_t *room; // what is behind everything
+	struct su_view around;
+	double dark;    // the plain room, 0: as it is, 1: black; to be set before the first picture
+	uint32_t *room; // what is behind everything: a plain room, and in front of it what is around the user
 	uint32_t *px;   // the picture, opaque
+	bool old;       // nothing of room is right
 	bool all;       // nothing of px is right
 	double f;       // pixels per unit of tangent
 	double right[3], up[3], back[3];
@@ -69,6 +75,9 @@ struct fl
 
 bool fl_size(struct fl *f, int w, int h); // false: no memory
 void fl_look(struct fl *f, const struct fl_eye *eye);
+// The picture around the user; its pixels are read while fl_frame() draws. Other pixels at the same address are not noticed:
+// between two pictures there has to be a frame without one, or the second one lies somewhere else.
+void fl_surround(struct fl *f, const struct su_view *v);
 // Draws what has changed since the last time. The result is empty when nothing has.
 struct fl_rect fl_frame(struct fl *f, const struct fl_quad *quads, int n);
 void fl_ray(const struct fl *f, double x, double y, double d[3]);              // the direction of a pixel, a unit vector

@@ -38,9 +38,11 @@ typedef void rows_fn(const struct fl *f, const struct fl_rect *part, void *data)
 
 static struct
 {
+	pthread_mutex_t mine; // held while the rows of one picture are drawn
 	pthread_mutex_t lock;
 	pthread_cond_t start, end;
 	bool running;
+	int threads;
 	unsigned long turn;
 	int working;
 	rows_fn *fn;
@@ -48,7 +50,10 @@ static struct
 	struct fl_rect area;
 	void *data;
 	atomic_int next;
-} pool = {.lock = PTHREAD_MUTEX_INITIALIZER, .start = PTHREAD_COND_INITIALIZER, .end = PTHREAD_COND_INITIALIZER};
+} pool = {.mine = PTHREAD_MUTEX_INITIALIZER,
+          .lock = PTHREAD_MUTEX_INITIALIZER,
+          .start = PTHREAD_COND_INITIALIZER,
+          .end = PTHREAD_COND_INITIALIZER};
 
 static void
 bands(void)
@@ -88,20 +93,20 @@ worker(void *arg)
 static void
 rows(const struct fl *f, struct fl_rect area, rows_fn *fn, void *data)
 {
-	static int threads;
+	bool few = area.y1 - area.y0 <= BAND || (area.y1 - area.y0) * (area.x1 - area.x0) < 20000;
+	if (few || pthread_mutex_trylock(&pool.mine)) { // the threads are at work for another picture: do not wait for them
+		fn(f, &area, data);
+		return;
+	}
 	if (!pool.running) {
 		pool.running = true;
 		for (int i = 1; i < THREADS; i++) {
 			pthread_t t;
 			if (pthread_create(&t, NULL, worker, NULL) == 0) {
 				pthread_detach(t);
-				threads++;
+				pool.threads++;
 			}
 		}
-	}
-	if (threads == 0 || area.y1 - area.y0 <= BAND || (area.y1 - area.y0) * (area.x1 - area.x0) < 20000) {
-		fn(f, &area, data);
-		return;
 	}
 	pthread_mutex_lock(&pool.lock);
 	pool.fn = fn;
@@ -109,7 +114,7 @@ rows(const struct fl *f, struct fl_rect area, rows_fn *fn, void *data)
 	pool.area = area;
 	pool.data = data;
 	atomic_store(&pool.next, area.y0);
-	pool.working = threads;
+	pool.working = pool.threads;
 	pool.turn++;
 	pthread_cond_broadcast(&pool.start);
 	pthread_mutex_unlock(&pool.lock);
@@ -119,6 +124,7 @@ rows(const struct fl *f, struct fl_rect area, rows_fn *fn, void *data)
 		pthread_cond_wait(&pool.end, &pool.lock);
 	}
 	pthread_mutex_unlock(&pool.lock);
+	pthread_mutex_unlock(&pool.mine);
 }
 
 /*
@@ -501,47 +507,174 @@ picture_rows(const struct fl *f, const struct fl_rect *part, void *data)
 }
 
 /*
- * The room: a plain one, with a line for every metre.
+ * What is behind everything: a plain room with a line for every metre, and in front of it the picture around the user.
  */
 
 static const double low[3] = {-2.6, 0, -3.6}, high[3] = {2.6, 2.7, 1.6};
 
+// n pixels of a row, d the first one. v: rays(), of this row: v[0] + x * v[1]
 static void
-room_rows(const struct fl *f, const struct fl_rect *part, void *data)
+room(const struct fl *f, double v[2][3], uint32_t *d, int x0, int n)
 {
 	static const double shades[3][2][3] = {
 	    {{0.560, 0.590, 0.560}, {0.520, 0.555, 0.530}}, // left, right
 	    {{0.420, 0.385, 0.340}, {0.700, 0.715, 0.690}}, // floor, ceiling
 	    {{0.610, 0.640, 0.610}, {0.500, 0.530, 0.510}}, // in front, behind
 	};
+	const uint32_t dark = (uint32_t)lround(255 * f->dark);
+	for (int x = x0; x < x0 + n; x++) {
+		double r[3], best = 1e9;
+		int face = 0;
+		for (int i = 0; i < 3; i++) {
+			r[i] = v[0][i] + x * v[1][i];
+			double t = fabs(r[i]) < 1e-9 ? 1e9 : ((r[i] > 0 ? high[i] : low[i]) - f->eye.p[i]) / r[i];
+			if (t < best) {
+				best = t;
+				face = i;
+			}
+		}
+		best = fmax(best, 0);
+		const double *c = shades[face][r[face] > 0];
+		double line = 1, k = 1, wide = best / f->f; // metres per pixel
+		for (int i = 0; i < 3; i++) {
+			if (i != face) {
+				double p = f->eye.p[i] + best * r[i], to = fabs(p - round(p)), edge = fmin(p - low[i], high[i] - p);
+				line = fmin(line, to / fmax(wide * 1.5, 0.006));
+				k *= 0.86 + 0.14 * fmin(fmax(edge, 0) / 0.7, 1); // darker in the corners
+			}
+		}
+		k *= 0.90 + 0.10 * fmin(line, 1);
+		*d = 0xff000000u | (uint32_t)(255 * c[0] * k) << 16 | (uint32_t)(255 * c[1] * k) << 8 | (uint32_t)(255 * c[2] * k);
+		*d = dark ? over(*d, 0, 0, 0, dark) : *d;
+		d++;
+	}
+}
+
+/*
+ * The picture around the user has its first row straight ahead of its front and its last one behind: a row is an angle
+ * from there, a column the way that one turns from there, up in the middle, down at both ends.
+ */
+
+#define RUN 64 // pixels at a time; the loops over them have a fixed length and nothing to jump over, for the compiler's sake
+
+// atan2(y, x), right to 0.00002
+static inline float
+angle(float y, float x)
+{
+	float ax = fabsf(x), ay = fabsf(y), t = (ax < ay ? ax : ay) / ((ax < ay ? ay : ax) + 1e-30f), s = t * t;
+	float a = t * (0.9998660f + s * (-0.3302995f + s * (0.1801410f + s * (-0.0851330f + s * 0.0208351f))));
+	a = (ax < ay ? (float)(SU_PI / 2) : 0) + (ax < ay ? -a : a);
+	return copysignf((x < 0 ? (float)SU_PI : 0) + (x < 0 ? -a : a), y);
+}
+
+struct run // of pixels of the view
+{
+	float far[RUN]; // how far from the front
+	int col[RUN], row[RUN], wide[RUN]; // the middle in the picture and how many columns it covers, 8 bits behind the point
+};
+
+// v: as in room(), but to the right, upwards and to the front of the picture
+static void
+places(const struct fl *f, double v[2][3], int x0, struct run *r)
+{
+	const struct su_view *s = &f->around;
+	const float at[3] = {(float)(v[0][0] + x0 * v[1][0]), (float)(v[0][1] + x0 * v[1][1]), (float)(v[0][2] + x0 * v[1][2])};
+	const float by[3] = {(float)v[1][0], (float)v[1][1], (float)v[1][2]};
+	const float turn = (float)(256 * s->w), cols = (float)(turn / (2 * SU_PI)), rows = (float)(256 * s->h / SU_PI);
+	const float size = (float)(cols / f->f);
+	float z[RUN], side[RUN], b[RUN];
+	for (int i = 0; i < RUN; i++) {
+		float x = at[0] + (float)i * by[0], y = at[1] + (float)i * by[1];
+		z[i] = at[2] + (float)i * by[2];
+		side[i] = x * x + y * y;
+		b[i] = angle(x, y);
+	}
+	for (int i = 0; i < RUN; i++) {
+		side[i] = sqrtf(side[i]);
+	}
+	for (int i = 0; i < RUN; i++) {
+		float wide = size / (side[i] + 1e-6f);
+		wide = wide < 256 ? 256 : wide;
+		r->far[i] = angle(side[i], z[i]);
+		r->row[i] = (int)(r->far[i] * rows + 0.5f);
+		r->col[i] = (int)((b[i] + (float)SU_PI) * cols + 0.5f);
+		r->wide[i] = (int)(wide > turn ? turn : wide);
+	}
+}
+
+/*
+ * The mean of what a pixel covers of the picture: wide columns, high rows around a place, at least one of each. With one of each
+ * this is the place between four pixels. Near the front and behind it are many columns in a pixel. Beyond the first and the last
+ * row the same one goes on, half a turn further.
+ */
+static struct light
+around(const struct su_view *s, int col, int row, int wide, int high)
+{
+	const int turn = s->w * 256, x0 = col - wide / 2, y0 = row - high / 2, y1 = y0 + high;
+	if (wide == 256 && high == 256 && x0 >= 0 && y0 >= 0 && x0 < turn - 256 && y1 < s->h * 256) {
+		return sample(s->px, (size_t)s->w, x0 * 256, y0 * 256);
+	}
+	uint64_t r = 0, g = 0, b = 0;
+	for (int y = y0 >> 8; y * 256 < y1; y++) {
+		bool past = y < 0 || y >= s->h;
+		const uint32_t *px = s->px + (size_t)(y < 0 ? 0 : past ? s->h - 1 : y) * (size_t)s->w;
+		uint64_t part = (uint64_t)((y1 < y * 256 + 256 ? y1 : y * 256 + 256) - (y0 > y * 256 ? y0 : y * 256)), rr = 0, gg = 0, bb = 0;
+		int x = (x0 + (past ? turn + turn / 2 : turn)) % turn, c = x >> 8;
+		for (int left = wide, n = 256 - (x & 255); left > 0; left -= n, n = 256) {
+			uint32_t p = px[c], k = (uint32_t)(n < left ? n : left);
+			rr += lin[p >> 16 & 255] * k, gg += lin[p >> 8 & 255] * k, bb += lin[p & 255] * k;
+			c = c + 1 < s->w ? c + 1 : 0;
+		}
+		r += rr * part, g += gg * part, b += bb * part;
+	}
+	double k = 1.0 / ((double)wide * high);
+	return (struct light){(uint32_t)((double)r * k), (uint32_t)((double)g * k), (uint32_t)((double)b * k), 255};
+}
+
+static void
+behind_rows(const struct fl *f, const struct fl_rect *part, void *data)
+{
+	const struct su_view *s = &f->around;
+	const double sn = sin(s->yaw), cs = cos(s->yaw);
+	const int high = (int)fmax(256 * s->h / (SU_PI * f->f), 256);
 	double v[3][3];
 	(void)data;
 	rays(f, v);
 	for (int y = part->y0; y < part->y1; y++) {
 		uint32_t *d = f->room + (size_t)y * (size_t)f->w;
-		for (int x = part->x0; x < part->x1; x++) {
-			double r[3], best = 1e9;
-			int face = 0;
-			for (int i = 0; i < 3; i++) {
-				r[i] = v[0][i] + x * v[1][i] + y * v[2][i];
-				double t = fabs(r[i]) < 1e-9 ? 1e9 : ((r[i] > 0 ? high[i] : low[i]) - f->eye.p[i]) / r[i];
-				if (t < best) {
-					best = t;
-					face = i;
+		double at[2][3], front[2][3];
+		for (int i = 0; i < 3; i++) {
+			at[0][i] = v[0][i] + y * v[2][i];
+			at[1][i] = v[1][i];
+		}
+		for (int k = 0; k < 2; k++) {
+			front[k][0] = cs * at[k][0] - sn * at[k][2];
+			front[k][1] = at[k][1];
+			front[k][2] = -sn * at[k][0] - cs * at[k][2];
+		}
+		for (int x = 0; x < f->w; x += RUN) {
+			struct run r;
+			int n = f->w - x < RUN ? f->w - x : RUN;
+			float near = 4, far = 0;
+			if (s->px) {
+				places(f, front, x, &r);
+				for (int i = 0; i < n; i++) {
+					near = r.far[i] < near ? r.far[i] : near;
+					far = r.far[i] > far ? r.far[i] : far;
 				}
 			}
-			best = fmax(best, 0);
-			const double *c = shades[face][r[face] > 0];
-			double line = 1, k = 1, wide = best / f->f; // metres per pixel
-			for (int i = 0; i < 3; i++) {
-				if (i != face) {
-					double p = f->eye.p[i] + best * r[i], to = fabs(p - round(p)), edge = fmin(p - low[i], high[i] - p);
-					line = fmin(line, to / fmax(wide * 1.5, 0.006));
-					k *= 0.86 + 0.14 * fmin(fmax(edge, 0) / 0.7, 1); // darker in the corners
-				}
+			// The further from the front, the less of it is seen.
+			double most = s->px ? su_opacity(s, near) : 0, least = s->px ? su_opacity(s, far) : 0;
+			if (least < 1) {
+				room(f, at, d + x, x, n);
 			}
-			k *= 0.90 + 0.10 * fmin(line, 1);
-			d[x] = 0xff000000u | (uint32_t)(255 * c[0] * k) << 16 | (uint32_t)(255 * c[1] * k) << 8 | (uint32_t)(255 * c[2] * k);
+			for (int i = 0; i < n && most > 0; i++) {
+				struct light c = around(s, r.col[i], r.row[i], r.wide[i], high);
+				uint32_t k = least < 1 ? (uint32_t)(65536 * su_opacity(s, r.far[i])) : 65536, to = d[x + i], rest = 65536 - k;
+				d[x + i] = rest == 0 ? pack(c.r, c.g, c.b)
+				                     : pack((c.r * k + lin[to >> 16 & 255] * rest) >> 16, (c.g * k + lin[to >> 8 & 255] * rest) >> 16,
+				                            (c.b * k + lin[to & 255] * rest) >> 16);
+			}
 		}
 	}
 }
@@ -549,6 +682,14 @@ room_rows(const struct fl *f, const struct fl_rect *part, void *data)
 /*
  * The view.
  */
+
+static void
+aim(struct fl *f)
+{
+	f->f = f->h / (f->eye.up + f->eye.down);
+	axes(f->eye.q, f->right, f->up, f->back);
+	f->old = true;
+}
 
 bool
 fl_size(struct fl *f, int w, int h)
@@ -568,10 +709,8 @@ fl_size(struct fl *f, int w, int h)
 	f->room = room;
 	f->w = w;
 	f->h = h;
-	struct fl_eye eye = f->eye;
-	f->eye.up = f->eye.down = 0;
-	if (eye.up + eye.down > 0) {
-		fl_look(f, &eye);
+	if (f->eye.up + f->eye.down > 0) {
+		aim(f);
 	}
 	f->all = true;
 	return true;
@@ -584,24 +723,36 @@ fl_look(struct fl *f, const struct fl_eye *eye)
 		return;
 	}
 	f->eye = *eye;
-	if (!f->px) {
-		return;
+	if (f->px) {
+		aim(f);
 	}
-	f->f = f->h / (eye->up + eye->down);
-	axes(eye->q, f->right, f->up, f->back);
-	rows(f, (struct fl_rect){0, 0, f->w, f->h}, room_rows, NULL);
-	f->all = true;
+}
+
+void
+fl_surround(struct fl *f, const struct su_view *v)
+{
+	struct su_view now = v->px && v->a > 0 && v->half > 0 ? *v : (struct su_view){0}; // one like the other when nothing is seen
+	if (memcmp(&f->around, &now, sizeof(now))) {
+		f->around = now;
+		f->old = true;
+	}
 }
 
 struct fl_rect
 fl_frame(struct fl *f, const struct fl_quad *quads, int n)
 {
-	static struct fl_shape now[FL_MAX_QUADS];
+	struct fl_shape now[FL_MAX_QUADS];
 	struct fl_rect all = {0, 0, f->w, f->h}, change = {0};
 	int count = 0;
+	if (f->old) {
+		rows(f, all, behind_rows, NULL);
+		f->old = false;
+		f->all = true;
+	}
 	for (int i = 0; i < n && count < FL_MAX_QUADS; i++) {
 		const struct fl_quad *q = &quads[i];
-		if (q->img && q->img->px && q->tw > 1 && q->th > 1 && q->tw <= q->img->w && q->th <= q->img->h && shape(f, q, &now[count])) {
+		if (q->img && q->img->px && q->tw > 1 && q->th > 1 && q->tw <= q->img->w && q->th <= q->img->h && q->w > 0 && q->h > 0 &&
+		    shape(f, q, &now[count])) {
 			count++;
 		}
 	}

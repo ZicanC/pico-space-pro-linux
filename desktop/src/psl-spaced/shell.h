@@ -1820,6 +1820,9 @@ sh_on_hello(const struct sm_msg *m)
 	logmsg("shell: psl-shell is connected");
 }
 
+static void sh_on_picture(const struct sm_msg *m); // these two are in "The picture of the view"
+static void sh_picture_end(bool wait);
+
 static void
 sh_message(const struct sm_msg *m)
 {
@@ -1831,6 +1834,7 @@ sh_message(const struct sm_msg *m)
 	    {"panel", sh_on_panel},   {"regions", sh_on_regions}, {"commit", sh_on_commit},       {"attach", sh_on_attach},
 	    {"show", sh_on_show},     {"hide", sh_on_hide},       {"drop", sh_on_drop},           {"expect", sh_on_expect},
 	    {"win", sh_on_win},       {"set", sh_on_set},         {"immersion", sh_on_immersion}, {"do", sh_on_do},
+	    {"picture", sh_on_picture},
 	};
 	if (!strcmp(m->verb, "hello")) {
 		sh_on_hello(m);
@@ -1938,6 +1942,7 @@ sh_poll_fds(struct pollfd *fds)
 static void
 sh_pump(void)
 {
+	sh_picture_end(false);
 	if (g.shell && sh_open_for_shell()) {
 		sh_accept();
 		sh_receive();
@@ -2563,6 +2568,130 @@ sh_xr_frame(void)
 }
 
 /*
+ * The picture of the view (8.8): copies of all that is seen go to photo.c, which draws them while the frames go on.
+ */
+
+#include "photo.h"
+
+// The picture of a node as sh_stage() brings it into its swapchain, with its rim. Without pixels: there is none.
+static struct fl_image
+sh_picture_of(int n)
+{
+	const struct sh_node *s = &sh.nodes[n];
+	const struct window *win = sh_is_window(n) ? s->win.w : NULL;
+	int w = win ? (int)win->pix_w : s->panel.on.pw, h = win ? (int)win->pix_h : s->panel.on.ph;
+	struct fl_image i = {.w = w + 2 * SH_RIM, .h = h + 2 * SH_RIM};
+	if (win ? win->pixels != NULL : s->panel.px != NULL) {
+		i.px = calloc((size_t)i.w * (size_t)i.h, 4);
+	}
+	for (int y = 0; i.px && y < h; y++) {
+		uint32_t *d = i.px + (size_t)(y + SH_RIM) * (size_t)i.w + SH_RIM;
+		if (win) {
+			sh_window_row(&s->win, y, d);
+		} else {
+			memcpy(d, s->panel.px + (size_t)y * (size_t)w, (size_t)w * 4);
+		}
+	}
+	return i;
+}
+
+// NULL: a picture of what is seen now is on its way. Otherwise why not, and errno says more
+static const char *
+sh_picture_begin(const char *file)
+{
+	static struct mo_draw draw[MO_ITEMS];
+	static struct photo now;
+	const struct sc *c = &sh.core;
+	const struct sc_pose head = c->have_head ? c->head : (struct sc_pose){{0, 1.6, 0}, {0, 0, 0, 1}};
+	if (photo_busy()) {
+		errno = EBUSY;
+		return "busy";
+	}
+	memcpy(now.p, head.p, sizeof(now.p));
+	memcpy(now.q, head.q, sizeof(now.q));
+	now.n = 0;
+	now.around = sh_surroundings();
+	// Behind it all is the room of the flat view in place of that of the camera, as dark as this one is (6.5), or nothing.
+	now.dark = g.blend_mode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND ? sh_around.su.veil : 1;
+	int count = mo_draw_list(&sh.motion, c, draw, MO_ITEMS);
+	for (int i = 0; i < count; i++) {
+		const struct mo_draw *d = &draw[i];
+		enum sc_kind kind = d->node >= 0 ? c->nodes[d->node].kind : SC_KINDS;
+		if (kind == SC_KINDS || kind == SC_CURSOR || kind == SC_CORNER || kind == SC_PALM || kind == SC_TOAST ||
+		    sh.nodes[d->node].uploads == 0) {
+			continue;
+		}
+		struct fl_image img = sh_picture_of(d->node);
+		if (!img.px) {
+			continue;
+		}
+		struct fl_quad *q = &now.quads[now.n];
+		*q = (struct fl_quad){.tw = img.w, .th = img.h, .fade = 1 - d->a, .shade = 1 - d->dim};
+		q->w = d->w_m * img.w / (img.w - 2 * SH_RIM);
+		q->h = d->h_m * img.h / (img.h - 2 * SH_RIM);
+		memcpy(q->p, d->pose.p, sizeof(q->p));
+		memcpy(q->q, d->pose.q, sizeof(q->q));
+		now.images[now.n++] = img;
+	}
+	return photo_start(file, &now) ? NULL : "memory";
+}
+
+static void
+sh_picture_tell(const char *file, const char *why)
+{
+	if (why) {
+		logmsg("shell: no picture of the view (%s): %s", why, strerror(errno));
+	}
+	if (!sh.greeted) {
+		return; // whoever has asked is gone
+	}
+	struct sm_out *o = sh_msg("picture");
+	sm_str(o, "file", file);
+	sm_int(o, "ok", !why);
+	sm_int(o, "w", why ? 0 : PHOTO_W);
+	sm_int(o, "h", why ? 0 : PHOTO_H);
+	if (why) {
+		sm_str(o, "why", why);
+	}
+	sh_send();
+}
+
+// Tells of one that is finished; wait: finishes it before
+static void
+sh_picture_end(bool wait)
+{
+	const char *file, *why;
+	if (photo_done(wait, &file, &why)) {
+		sh_picture_tell(file, why);
+	}
+}
+
+static void
+sh_on_picture(const struct sm_msg *m)
+{
+	const char *file = sm_get_or(m, "file", ""), *why = sh_picture_begin(file);
+	if (why) {
+		sh_picture_tell(file, why);
+	}
+}
+
+static void
+sh_cmd_view(const char *path, struct reply *r)
+{
+	const char *file;
+	sh_picture_end(true); // of psl-shell
+	const char *why = sh_picture_begin(path);
+	if (!why) {
+		photo_done(true, &file, &why);
+	}
+	if (why) {
+		rprintf(r, "ERR no picture (%s): %s\n", why, strerror(errno));
+	} else {
+		rprintf(r, "OK %dx%d\n", PHOTO_W, PHOTO_H);
+	}
+}
+
+/*
  * Commands of the control socket (8.5).
  *
  *   key NAME down|up        a key: crown, function, volume_up, volume_down
@@ -2576,6 +2705,7 @@ sh_xr_frame(void)
  *   attach ID OUTPUT        a new window; it is shown when there is something on the output
  *   detach ID | forget ID   the window is gone
  *   dump ID FILE            for a panel: the picture the runtime gets, as a PAM file with alpha (premultiplied)
+ *   dump view FILE          all that is seen (8.8), as a PPM file; the frames wait until it is written
  *
  * list and status have a few more lines. What sets poses, sizes and anchors by hand is refused.
  */
@@ -2751,6 +2881,8 @@ sh_command(const char *line, struct reply *r)
 		sh_cmd_attach(argv[1], argv[2], r);
 	} else if ((!strcmp(cmd, "detach") || !strcmp(cmd, "forget")) && argc == 2) {
 		sh_cmd_detach(argv[1], r);
+	} else if (!strcmp(cmd, "dump") && argc == 3 && !strcmp(argv[1], "view")) {
+		sh_cmd_view(argv[2], r);
 	} else if (!strcmp(cmd, "dump") && argc == 3 && sh_is_panel(sc_node_find(&sh.core, argv[1]))) {
 		sh_cmd_dump(sc_node_find(&sh.core, argv[1]), argv[2], r);
 	} else if (sh_word_in(cmd, " move moveby slide orient turnby face width scale anchor pin setpixels save summon snap vkbd ")) {
@@ -2840,6 +2972,7 @@ static void
 sh_stop(void)
 {
 	sh_disconnect("psl-spaced ends");
+	photo_stop();
 	close(sh.listen_fd);
 	unlink(sh.path);
 	if (!g.xr_ready) {
