@@ -41,6 +41,8 @@ bool sway_on(void); // there is a connection and the lists are filled
 void sway_refresh(void); // has the lists made anew: wins_tree() follows
 bool sway_has_output(const char *name);
 struct sway_desk *sway_desk_find(const char *id); // or NULL
+struct sway_con *sway_con_find(long id);           // or NULL
+bool sway_in_dialog(void); // the keyboard is with a dialog, not with the window behind it
 
 /*
  * wins.c

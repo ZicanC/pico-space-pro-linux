@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSL-1.0
 """psl-shell: the on-screen keyboard, and Chinese with it and with a real one. fakespaced.py stands in for psl-spaced,
-fakepinyin.py for psl-pinyin, FakeCompositor for sway and the application with the text field.
+fakepinyin.py for psl-pinyin, FakeCompositor for sway and the application with the text field, fakesway.py for what sway says
+about its windows.
 
     PSL_SHELL=/path/to/psl-shell PSL_SHELL_DATA=.../src/psl-shell python3 -B test_keyboard.py [-v] [name of a test]
 
@@ -12,19 +13,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from fakepinyin import MARKS, WORDS, Pinyin
 from fakespaced import Shell
+from fakesway import FakeSway
 
 EXE = os.environ.get("PSL_SHELL") or shutil.which("psl-shell") or "/usr/lib/psl-desktop/psl-shell"
 WIDTH, KEYS, KEYS_END, HEIGHT = 744, 64, 408, 464  # dp; above the keys there are the words, below them the bar
 
 # evdev numbers of the keys of a US keyboard: their names, or what they type without and with shift
 US = {28: "Enter", 14: "Backspace", 15: "Tab", 1: "Esc", 105: "Left", 106: "Right", 103: "Up", 108: "Down", 102: "Home",
-      107: "End", 104: "PageUp", 109: "PageDown", 111: "Delete", 57: (" ", " "), 42: "Shift", 29: "Ctrl", 125: "Super",
-      58: "CapsLock", 63: "F5", 80: "KP2", 83: "KPDot", 96: "KPEnter"}
+      107: "End", 104: "PageUp", 109: "PageDown", 111: "Delete", 57: (" ", " "), 42: "Shift", 29: "Ctrl", 56: "Alt", 125: "Super",
+      58: "CapsLock", 63: "F5", 70: "ScrollLock", 80: "KP2", 83: "KPDot", 96: "KPEnter", 99: "Print", 119: "Pause"}
 for first, plain, upper in ((2, "1234567890-=", "!@#$%^&*()_+"), (16, "qwertyuiop[]", "QWERTYUIOP{}"), (30, "asdfghjkl;'`", 'ASDFGHJKL:"~'),
                             (43, "\\zxcvbnm,./", "|ZXCVBNM<>?")):
     US.update(enumerate(zip(plain, upper), first))
 CODES = {name: code for code, key in US.items() for name in ([key] if isinstance(key, str) else key)}
-SHIFT, CAPS, CTRL, NUM, SUPER = 1, 2, 4, 16, 64  # bits of the modifiers
+SHIFT, CAPS, CTRL, ALT, NUM, SUPER = 1, 2, 4, 8, 16, 64  # bits of the modifiers
 
 # Names of the keys that are not called what they type
 NAMES = {"!": "exclam", "@": "at", "#": "numbersign", "$": "dollar", "%": "percent", "^": "asciicircum", "&": "ampersand",
@@ -36,6 +38,7 @@ NAMES = {"!": "exclam", "@": "at", "#": "numbersign", "$": "dollar", "%": "perce
 TERMINAL, PASSWORD, NUMBER = 13, 8, 3  # purposes of a text field
 LETTERS = "10000 7 ff800000000007ff febeffdfffefffff fffffffffffffffe"  # the keys of a real keyboard, as the kernel says them
 MARK = 48, 48  # the language at the cursor of a real keyboard
+OURS = ("Enter", "Backspace", "Delete", "Tab", "Esc", "Left", "Right", "Up", "Down", "Home", "End", "PageUp", "PageDown")
 
 
 def u(*values):
@@ -53,9 +56,11 @@ class Board:
     def __init__(self):
         self.keymap, self.down = None, set()
         self.names = US  # what is on its keys
+        self.maps = 0  # so many times it has been given a keymap
 
     def set_keymap(self, data):
         self.keymap, self.names = data, US
+        self.maps += 1
         if b'xkb_symbols "made"' in data:  # every key is a character
             codes = {k: int(v) - 8 for k, v in re.findall(rb"<(\w+)> = (\d+);", data)}
             syms = re.findall(rb"key <(\w+)> { \[ (\w+) \] };", data)
@@ -231,15 +236,17 @@ class FakeCompositor:
     def to_application(self, names, code, pressed):
         key = names.get(code, "key %d" % code)
         self.raw.append((key[0] if isinstance(key, tuple) else key, pressed))
-        if pressed and self.bar and self.bar[:2] == MARK:
-            self.faults.append("%s may close the window, and sway 1.12 ends when the language still stands there" % (key,))
-        if pressed and key not in ("Shift", "Ctrl", "Super", "CapsLock"):
+        if pressed and self.preedit and not self.mods & CTRL and (isinstance(key, tuple) or key in OURS):
+            self.faults.append("%s comes while the pinyin is shown that was typed behind it" % (key,))
+        if pressed and self.bar and key not in ("Shift", "Ctrl", "Alt", "Super", "CapsLock"):
+            self.faults.append("%s may close the window, and sway 1.12 ends when there is still a small bar" % (key,))
+        if pressed and key not in ("Shift", "Ctrl", "Alt", "Super", "CapsLock"):
             shift = bool(self.mods & SHIFT)
             if isinstance(key, tuple):
                 name = key[shift != bool(self.mods & CAPS and key[0].isalpha())]
             else:
                 name = "S-" * (shift and names is US) + key
-            self.got.append("C-" * bool(self.mods & CTRL) + name)
+            self.got.append("C-" * bool(self.mods & CTRL) + "A-" * bool(self.mods & ALT) + name)
 
     def on_commit(self, serial):
         new, self.pending = self.pending, {}
@@ -324,7 +331,7 @@ class FakeCompositor:
             self.to_application(US, code, 0)
         elif not pressed and self.grab:
             self.event(self.grab, 1, u(0, 0, code, 0))
-        bit = {"Shift": SHIFT, "Ctrl": CTRL, "Super": SUPER}.get(name)
+        bit = {"Shift": SHIFT, "Ctrl": CTRL, "Alt": ALT, "Super": SUPER}.get(name)
         if bit:
             self.real_mods = (self.real_mods[0] | bit if pressed else self.real_mods[0] & ~bit, *self.real_mods[1:])
         elif name == "CapsLock" and pressed:
@@ -555,6 +562,7 @@ class Keys(Case):
                 r = self.regions[name]
                 self.assertEqual((r.kind, r.y, r.h), (kind, KEYS_END, HEIGHT - KEYS_END))
                 self.assertGreaterEqual(r.w, 56)
+        self.assertNotIn("key:language", self.regions)  # there is no psl-pinyin
 
     def test_layers(self):
         self.switch("signs", "slash")
@@ -914,7 +922,7 @@ class Fields(Case):
         words = "Hello, world: 42"
         self.by_hand(words)
         self.typed(*[(c,) for c in words])
-        self.assertEqual((self.comp.field, self.comp.lost), (words, []))
+        self.assertEqual(self.comp.field, words)
         # What is not text goes there as keys.
         self.key("backspace", "enter", "left", "ctrl", "a", "tab")
         self.typed("Backspace", "Enter", "Left", "C-a", "Tab")
@@ -1192,6 +1200,12 @@ class WithPinyin(Case):
         """Numbers of the words that can be taken"""
         return sorted(int(r[9:]) for r in self.regions if r.startswith("key:word-"))
 
+    def open_list(self):
+        """All of them instead of the letters"""
+        self.key("more")
+        self.s.wait_region("keyboard", "key:words-on")
+        self.s.settle()  # they come one answer later
+
     def expected(self, keys, real):
         """What these keys write, after the rules of 9.8. The words are those of the stand-in."""
         p, first, out = Pinyin(), 0, []
@@ -1312,8 +1326,7 @@ class Chinese(WithPinyin):
         self.quickly(*"shi")
         self.s.wait_region("keyboard", "key:more")
         strip = self.words()
-        self.key("more")
-        self.s.wait_region("keyboard", "key:words-on")
+        self.open_list()
         seen, pages = list(strip), 0
         while True:
             page = [n for n in self.words() if n not in strip]
@@ -1343,25 +1356,32 @@ class Chinese(WithPinyin):
 
     def test_list_and_back(self):
         """What it lists changes with the pinyin. It closes when there is no more than what fits above the letters."""
-        self.quickly(*"shima")
+        self.quickly(*"shimen")
         self.s.wait_region("keyboard", "key:more")
         for way in "letters", "more":
-            self.key("more")
-            self.s.wait_region("keyboard", "key:words-on")
+            self.open_list()
             self.assertNotIn("key:q", self.regions)
             self.key(way)
             self.s.wait_region("keyboard", "key:q")
             self.assertNotIn("key:words-on", self.regions)
-        self.key("more")
-        self.s.wait_region("keyboard", "key:words-on")
+        self.open_list()
+        back = self.look_of("key:words-back")
         self.key("words-on")
-        self.s.settle()
+        self.assertNotEqual(self.look_of("key:words-back"), back)
         self.key("backspace")
-        self.shows("shi m")
+        self.shows("shi m e")
         self.assertIn("key:word-12", self.regions, "the first page again")
+        self.assertEqual(self.look_of("key:words-back"), back)
         self.key("word-12")
-        self.shows(WORDS["shi"][12] + "m")
+        self.shows(WORDS["shi"][12] + "m e")
         self.s.wait_region("keyboard", "key:q")
+        self.quickly("esc", *"shimen")
+        self.s.wait_region("keyboard", "key:more")
+        self.open_list()
+        self.key("word-12")
+        self.shows(WORDS["shi"][12] + "men")
+        self.s.wait_region("keyboard", "key:q")
+        self.assertEqual(self.words(), [0, 1, 2])
 
     def test_long_words(self):
         """They take several places, and those that do not fit above the letters are the first ones of the list."""
@@ -1369,14 +1389,30 @@ class Chinese(WithPinyin):
         self.s.wait_region("keyboard", "key:more")
         strip = self.words()
         self.assertGreater(self.regions["key:word-2"].w, 100)
-        self.key("more")
-        self.s.wait_region("keyboard", "key:words-on")
+        self.open_list()
         self.assertEqual(self.words(), list(range(len(WORDS["yi"]))))
         self.assertGreater(len(WORDS["yi"]), len(strip))
         for i, word in enumerate(WORDS["yi"]):
             r = self.regions["key:word-%d" % i]
             self.assertGreaterEqual(r.w, 26 * len(word) + 8)
             self.assertLessEqual(r.x + r.w, WIDTH)
+        # Whatever the words are, those above the letters end in front of the arrow.
+        self.key("letters")
+        for pinyin in WORDS:
+            self.quickly("esc", *pinyin)
+            self.s.settle()
+            last = self.regions["key:word-%d" % self.words()[-1]]
+            self.assertLessEqual(last.x + last.w, WIDTH - 12 - 64, pinyin)
+
+    def test_long_pinyin(self):
+        """More of it than there is room for: the place of the cursor can always be seen."""
+        self.quickly(*"zhongwen" * 12)
+        self.shows(" ".join(["zhong wen"] * 12))
+        looks = [self.look_of("words")]
+        for key in "n", "a", "left", "left":
+            self.key(key)
+            looks.append(self.look_of("words"))
+        self.assertEqual(len(set(looks)), 5)
 
     def test_letters_as_they_are(self):
         self.quickly(*"nihao", "enter")
@@ -1427,6 +1463,13 @@ class Chinese(WithPinyin):
         """Those that psl-pinyin has nothing to do with: the words come first."""
         self.quickly(*"nihao", "tab")
         self.typed(("\u4f60\u597d",), "Tab")
+        self.quickly(*"ni", "signs")
+        self.shows("ni")
+        self.asked()
+        self.key("up", "down", "page-up", "page-down")  # they do nothing now
+        self.shows("ni")
+        self.assertEqual((self.comp.got, self.asked()), ([], []))
+        self.key("letters", "esc")
         self.quickly(*"ni", "ctrl", "a")  # but not with ctrl: nothing is typed by that
         self.typed("C-a")
         self.shows("ni")
@@ -1504,6 +1547,11 @@ class Chinese(WithPinyin):
         self.typed(("\u4f60",))
         self.shows(None)
         self.assertEqual(self.comp.field, "\u4f60")
+        # A key that is still on its way stands between the word and what is composed after it.
+        self.comp.meanwhile = [self.comp.done] * 5
+        self.quickly("m", "a", "space", "enter", "n", "i")
+        self.typed(("\u5417",), "Enter")
+        self.shows("ni")
 
     def test_language_key(self):
         """It changes the setting. What was still pinyin is typed as it is."""
@@ -1565,6 +1613,15 @@ class Chinese(WithPinyin):
         self.comp.enter("")
         self.s.wait_region("keyboard", "words")
         self.assertNotEqual(self.look_of("key:language"), grey)
+        # That key says nothing about the other fields either.
+        self.key("language")
+        for hint in 0x40, 0:
+            self.comp.leave()
+            self.comp.enter("", 0, hint)
+            self.s.settle()
+            self.assertNotIn("words", self.regions)
+            self.key("language")
+        self.s.wait_region("keyboard", "words")
 
     def test_addresses(self):
         """Addresses, commands and numbers begin in English. There the key counts until the field is left."""
@@ -1611,6 +1668,15 @@ class Chinese(WithPinyin):
         self.shows("ni")
         self.quickly("space")
         self.typed(("\u4f60",))
+        # What is no pinyin counts although it had to wait behind it.
+        self.trouble("hang")
+        self.quickly("n", "language")
+        self.s.settle()
+        self.assertIn("words", self.regions)
+        self.comp.leave()
+        self.comp.enter("other")
+        self.s.settle()
+        self.assertNotIn("words", self.regions)
 
     def test_put_away(self):
         """The application must not go on showing it."""
@@ -1632,8 +1698,8 @@ class Chinese(WithPinyin):
                 self.call()
             self.assertEqual(self.words(), [])
 
-    def test_mode_of_the_moment(self):
-        """The text in front of the cursor goes on with what is being composed."""
+    def test_text_in_front_of_the_cursor(self):
+        """It goes on with what is being composed."""
         self.comp.say("abc")
         plain = self.look_of("text")
         self.quickly(*"ni")
@@ -1678,6 +1744,17 @@ class WithoutField(WithPinyin):
         self.assertEqual(self.comp.boards[self.comp.last].names, US)
         self.quickly(*"zhongwen", "comma", "enter", *"ma", "enter")
         self.typed(*"\u4e2d\u6587\uff0c", "Enter", "m", "a")
+
+    def test_another_window(self):
+        """What was being composed stays behind with the window."""
+        self.quickly(*"ni")
+        self.s.wait_region("keyboard", "key:word-0")
+        self.s.window("app", focus=0)
+        self.s.window("other")
+        self.s.settle()
+        self.assertEqual(self.words(), [])
+        self.quickly(*"ma", "space")
+        self.typed("\u5417")
 
     def test_a_field_comes(self):
         """What was being composed for the window does not get into it."""
@@ -1727,12 +1804,10 @@ class Program(WithPinyin):
         """What is typed meanwhile is not lost. After half a second the keyboard says what it waits for."""
         self.trouble("slow")
         self.enter()
-        empty = self.look_of("words")
+        empty, start = self.look_of("words"), time.monotonic()
         self.quickly(*"nihao", "space", "comma", "enter", *"ma")
-        self.s.settle()
-        self.assertEqual(self.look_of("words"), empty)
-        self.s.pump(0.6)
-        self.assertNotEqual(self.look_of("words"), empty)
+        self.s.wait(lambda: self.look_of("words") != empty, text="it says so")
+        self.assertGreater(time.monotonic() - start, 0.5)
         self.assertEqual((self.comp.got, self.comp.preedit), ([], None))
         self.no_trouble()
         self.s.wait(lambda: self.comp.preedit, text="it is ready")
@@ -1796,6 +1871,19 @@ class Program(WithPinyin):
         self.typed(("ni",))
         self.goes_on()
 
+    def test_never_done(self):
+        """It is asked for words again and again as long as letters are left. That has an end, too."""
+        self.enter()
+        self.quickly(*"ni")
+        self.shows("ni")
+        self.trouble("stubborn")
+        self.quickly("language", "a")
+        self.typed(("a",))
+        self.shows(None)
+        self.key("language")
+        self.quickly(*"ma", "space")
+        self.typed(("\u5417",))
+
     def test_says_too_much(self):
         """An answer that nobody has asked for"""
         self.enter()
@@ -1836,9 +1924,8 @@ class Program(WithPinyin):
             self.assertNotIn(word, log)
 
 
-class Real(WithPinyin):
-    """A real keyboard: its keys come to psl-shell first while Chinese can be typed, and the words stand in a small bar at the
-    cursor."""
+class WithKeyboard(WithPinyin):
+    """A real keyboard: its keys come to psl-shell first while Chinese can be typed."""
 
     def begin(self):
         self.plug("event0", "0003", LETTERS)
@@ -1859,6 +1946,10 @@ class Real(WithPinyin):
                 self.comp.real(key, 1)
             for key in [last, *held]:
                 self.comp.real(key, 0)
+
+
+class Real(WithKeyboard):
+    """The words stand in a small bar at the cursor."""
 
     def click(self, x, y=52):
         """On the small bar. Words of one character are 60 wide and begin at 6, behind them there are the arrows"""
@@ -1902,14 +1993,15 @@ class Real(WithPinyin):
 
     def test_other_keys(self):
         """What is not for the pinyin reaches the application: every key goes down and up once."""
-        for name in ("Enter", "Backspace", "Tab", "Left", "F5", "KP2", "KPEnter", "Shift+Left", "Ctrl+a", "Ctrl+Shift+n", "1", "=", "/",
-                     "Shift+n", " "):
+        for name in ("Enter", "Backspace", "Tab", "Left", "F5", "KP2", "KPEnter", "Shift+Left", "Ctrl+a", "Alt+a", "Ctrl+Shift+n", "1", "=",
+                     "/", "Shift+n", " "):
             self.hit(name)
             self.s.settle()
             keys = name.split("+") if len(name) > 1 else [name]
             self.assertEqual(self.comp.raw, [(k, 1) for k in keys] + [(k, 0) for k in keys[-1:] + keys[:-1]], name)
             self.comp.raw = []
-        self.typed("Enter", "Backspace", "Tab", "Left", "F5", "KP2", "KPEnter", "S-Left", "C-a", "C-N", "1", "=", "/", "N", " ")
+        self.typed("Enter", "Backspace", "Tab", "Left", "F5", "KP2", "KPEnter", "S-Left", "C-a", "A-a", "C-N", "1", "=", "/", "N",
+                   " ")
         self.assertFalse(self.comp.bar)
 
     def test_words(self):
@@ -2020,6 +2112,20 @@ class Real(WithPinyin):
         self.assertEqual(self.comp.bar[0], 6 + 3 * 60 + 6)
         self.hit("Esc")
 
+    def test_long_pinyin(self):
+        """It makes the bar wider, up to half the window, and then its end is what can be seen."""
+        self.s.window("app", w=1000)
+        bars = []
+        for keys in "zhongwen", "zhongwen" * 3, "zhongwen" * 8, "n", "a":
+            self.hit(*keys)
+            self.s.settle()
+            bars.append(self.comp.bar)
+        widths = [w for w, _, _ in bars]
+        self.assertLess(widths[0], widths[1])
+        self.assertLess(widths[1], 500)
+        self.assertEqual(widths[2:], [500] * 3)
+        self.assertEqual(len({px for _, _, px in bars[2:]}), 3)
+
     def test_width(self):
         """It is not wider than half the window, because it has to have room on one side of the cursor."""
         for window, arrows in (1280, True), (1000, False), (600, False):
@@ -2042,11 +2148,12 @@ class Real(WithPinyin):
         # It stands at the cursor for a second, or until the next key.
         looks = []
         for _ in range(2):
+            start = time.monotonic()
             self.hit("Shift")
             self.s.settle()
             looks.append(self.comp.bar)
-            self.s.pump(1.1)
-            self.assertFalse(self.comp.popup)
+            self.s.wait(lambda: not self.comp.popup, text="it goes by itself")
+            self.assertGreater(time.monotonic() - start, 0.95)
         self.assertEqual([look[:2] for look in looks], [MARK] * 2)
         self.assertNotEqual(*looks)
         self.hit("Shift")
@@ -2080,12 +2187,38 @@ class Real(WithPinyin):
         self.hit("Esc")
         # It ends with the field.
         self.hit("Shift")
+        self.s.settle()
+        self.assertEqual(self.comp.bar, looks[0])
         self.comp.leave()
         self.comp.enter("other")
         self.s.settle()
         self.hit(*"ni", " ")
         self.typed(("\u4f60",))
         self.assertEqual([r for r in self.comp.raw if r[0] == "Shift"], [("Shift", 1), ("Shift", 0)] * 13)
+
+    def test_english_in_between(self):
+        """Behind a number a full stop is a point, but not when something else has been typed since then."""
+        self.hit("5", ".", "5", "Shift", *"kg", "Shift", ".")
+        self.typed("5", ".", "5", "k", "g", ("\u3002",))
+        self.hit("5")
+        self.typed("5")
+        for language, key, comes in ("en", "k", "k"), ("zh", ".", ("\u3002",)):
+            self.s.cmd("typing " + language)
+            self.s.settle()
+            self.hit(key)
+            self.typed(comes)
+
+    def test_keys_of_no_interest(self):
+        """The pinyin stays as it is. The bar goes, because nobody knows what such a key does, and comes back with the next one."""
+        self.hit(*"ni", "Pause", "ScrollLock", "F5", "Ctrl+c")
+        self.typed("Pause", "ScrollLock", "F5", "C-c")
+        self.shows("ni")
+        self.assertFalse(self.comp.bar)
+        self.hit(*"hao")
+        self.shows("ni hao")
+        self.assertTrue(self.comp.bar)
+        self.hit(" ")
+        self.typed(("\u4f60\u597d",))
 
     def test_language(self):
         """Super and space is a command of sway."""
@@ -2103,6 +2236,13 @@ class Real(WithPinyin):
         self.s.settle()
         self.hit(*"ni")
         self.shows("ni")
+        # The keys come here until what they have typed so far has arrived.
+        self.comp.raw = []
+        self.comp.meanwhile = [lambda: (self.comp.done(), self.hit("a"))]
+        self.s.cmd("typing en")
+        self.typed(("ni",), "a")
+        self.assertFalse(self.comp.grab)
+        self.assertEqual(self.comp.raw, [("a", 1), ("a", 0)])
 
     def test_held_at_the_edges(self):
         """A key that is held when the keys begin or cease to come here is let go once, and nothing repeats for ever."""
@@ -2160,36 +2300,39 @@ class Real(WithPinyin):
     def test_repeat(self):
         """What is held for the application repeats there, what is held for the pinyin does so here, until none is left."""
         self.comp.leave()
-        self.comp.repeat = 40, 200
+        self.comp.repeat = 10, 500
         self.comp.told_keymap = None
         self.comp.enter("")
         self.s.settle()
         self.hit(*"nihao")
         self.comp.real("Backspace", 1)
+        start = time.monotonic()
         self.shows("ni h a")
-        self.s.pump(0.12)
-        self.shows("ni h a")
-        self.s.pump(0.5)
-        self.shows(None)
-        self.comp.real("Backspace", 0)
+        self.s.wait(lambda: self.comp.preedit != ("ni h a", 6, 6), text="it repeats")
+        self.assertGreater(time.monotonic() - start, 0.49)
+        self.s.wait(lambda: not self.comp.preedit, text="none is left")
+        self.assertGreater(time.monotonic() - start, 0.79)  # three more
         self.s.pump(0.3)
+        self.comp.real("Backspace", 0)
+        self.s.settle()
         self.assertEqual((self.comp.got, self.comp.raw), ([], []))
         # Another key ends it. Letters do not repeat.
         self.hit(*"zhongwen")
+        self.shows("zhong wen")
         self.comp.real("Left", 1)
-        self.s.pump(0.4)
+        self.s.wait(lambda: self.comp.preedit[1] < len("zhong"), text="it goes back by some letters")
         self.comp.real("a", 1)
-        self.comp.real("Left", 0)
         self.s.settle()
         shown = self.comp.preedit
-        self.s.pump(0.4)
+        self.s.pump(0.8)
         self.assertEqual(self.comp.preedit, shown)
+        self.comp.real("Left", 0)
         self.assertEqual(shown[0].count("a"), 1)
-        self.assertIn(shown[0].replace(" ", "").index("a"), range(7))  # it has gone back by some letters
+        self.assertLess(shown[0].replace(" ", "").index("a"), len("zhong"))
         self.comp.real("a", 0)
         self.hit("Esc")
         self.comp.real("Backspace", 1)
-        self.s.pump(0.4)
+        self.s.pump(0.8)
         self.assertEqual(self.comp.raw, [("Backspace", 1)])
         self.comp.real("Backspace", 0)
         self.s.settle()
@@ -2213,7 +2356,19 @@ class Real(WithPinyin):
         self.shows("zhong wen")
         self.hit(" ", "Enter")
         self.typed(("\u4e2d\u6587",), "Enter")
-        self.assertEqual(self.comp.boards[self.comp.last].keymap, self.comp.real_keymap)
+        board = self.comp.boards[self.comp.last]
+        self.assertEqual(board.keymap, self.comp.real_keymap)
+        # The keymap comes with every text field. The application is not given it again as long as it is the same.
+        maps = board.maps
+        for _ in range(3):
+            self.comp.leave()
+            self.s.wait(lambda: not self.comp.grab, text="the keys go to the application")
+            self.comp.enter("")
+            self.s.wait(lambda: self.comp.grab, text="the keys come here")
+            self.hit("Left")
+            self.typed("Left")
+        self.assertIs(self.comp.boards[self.comp.last], board)
+        self.assertEqual(board.maps, maps)
 
     def test_order(self):
         """However fast it is typed, and whatever the application says meanwhile"""
@@ -2251,18 +2406,30 @@ class Real(WithPinyin):
         self.hit(*"hao")
         self.shows("ni hao")
         self.assertTrue(self.comp.bar)
-        # The list on the screen closes when the words are at the cursor again.
-        self.quickly("esc", *"shi")
+        # A key on the screen may close the window, too.
+        self.key("ctrl", "w")
+        self.typed("C-w")
+        self.assertFalse(self.comp.bar)
+        self.shows("ni hao")
+        # The list on the screen closes when the words are at the cursor again, whatever the key does.
+        for key, shown in ("6", "shi"), ("Down", "shi"), ("a", "shi a"):
+            self.quickly("esc", *"shi")
+            self.shows("shi")
+            self.open_list()
+            self.key("words-on")
+            self.hit(key)
+            self.s.wait(lambda: self.comp.bar, text="the small bar")
+            self.shows(shown)
+            self.assertNotIn("key:words-on", self.regions)
+        self.hit("Esc", *"shi", "Down", "2")
+        self.typed((WORDS["shi"][6],))
+        self.quickly(*"shi")
         self.shows("shi")
-        self.key("more")
-        self.s.wait_region("keyboard", "key:words-on")
-        self.hit("Backspace")
-        self.shows("s h")
-        self.assertNotIn("key:words-on", self.regions)
-        self.hit("i")
-        self.shows("shi")
-        self.assertTrue(self.comp.bar)
-        self.hit("Esc", *"nihao")
+        self.open_list()
+        self.key("words-on")
+        self.hit("2")  # that is the second one at the cursor, not on this page of the list
+        self.typed((WORDS["shi"][1],))
+        self.hit(*"nihao")
         # Putting it away says nothing about what comes from the other one.
         self.s.click("keyboard", "hide")
         self.s.wait_hidden("keyboard")
@@ -2278,11 +2445,10 @@ class Real(WithPinyin):
         with open("/proc/%d/task/%d/children" % (self.s.proc.pid, self.s.proc.pid)) as f:
             os.kill(int(f.read()), 9)
         self.typed(("ni",))
+        start = time.monotonic()
         self.hit(*"nihao", " ", "Enter")
-        self.s.pump(0.3)
-        self.assertFalse(self.comp.bar)
-        self.s.pump(0.4)
-        self.assertTrue(self.comp.bar)
+        self.s.wait(lambda: self.comp.bar, text="it says so")
+        self.assertGreater(time.monotonic() - start, 0.5)
         self.assertEqual((self.comp.got, self.comp.raw), ([], []))
         self.no_trouble()
         self.typed(("\u4f60\u597d",), "Enter")
@@ -2321,6 +2487,17 @@ class Real(WithPinyin):
         self.assertFalse(self.comp.grab)
         self.assertFalse(self.comp.bar)
         self.assertEqual(self.comp.preedit, None)
+        self.comp.enter("")
+        self.s.wait(lambda: self.comp.grab, text="the keys come here again")
+        self.hit(*"ni")
+        self.shows("ni")
+        self.comp.got, self.comp.raw = [], []
+        self.trouble("hang")
+        self.hit("Backspace", "Ctrl+c", "F5", "a")
+        self.s.settle()
+        self.assertEqual(self.comp.raw, [])
+        self.comp.leave()
+        self.typed("C-c", "F5")
 
     def test_compositor_restarts(self):
         self.hit(*"ni")
@@ -2335,6 +2512,124 @@ class Real(WithPinyin):
         self.hit(*"nihao", " ", "Enter")
         self.typed(("\u4f60\u597d",), "Enter")
         self.assertEqual(self.comp.raw, [("Enter", 1), ("Enter", 0)])
+
+
+class WithSway(WithKeyboard):
+    """What only sway knows: whether the keyboard is with a dialog in front of the window, and which keys it has used itself"""
+
+    def begin(self):
+        path = self.s.env["SWAYSOCK"] = os.path.join(self.dir, "sway")
+        self.sway = FakeSway(path)
+        self.addCleanup(self.sway.stop)
+        self.sway.add("app", "app", "The window")
+        super().begin()
+        self.s.wait(lambda: self.sway.listeners, text="it listens to sway")
+
+    def dialog(self):
+        """It opens or closes, and the field in it or behind it gets the keyboard."""
+        self.comp.leave()
+        self.sway.dialog("app")
+        self.comp.enter("")
+        self.s.pump(0.1)
+
+    def stands(self, preedit, words=None):
+        """The application shows this pinyin, with these words behind it when there is no small bar for them."""
+        line = preedit + "".join("  %d%s" % w for w in enumerate(words or (), 1))
+        want = (line, len(preedit), len(preedit)), words is None
+        end = time.monotonic() + 5
+        while (self.comp.preedit, bool(self.comp.bar)) != want and time.monotonic() < end:
+            self.s.pump(0.02)
+        self.assertEqual((self.comp.preedit, bool(self.comp.bar)), want)
+
+    def test_dialog(self):
+        """The words stand behind the pinyin: sway 1.12 may end when a dialog closes on which something of psl-shell hangs."""
+        self.hit(*"ni")
+        self.stands("ni")
+        self.hit("Esc")
+        self.dialog()
+        shi = WORDS["shi"]
+        self.hit(*"shi")
+        self.stands("shi", shi[:5])
+        self.hit("=")
+        self.stands("shi", shi[5:10])
+        self.hit("2")
+        self.typed((shi[6],))
+        self.hit(*"men")
+        self.stands("men", WORDS["men"])
+        self.hit("Left")
+        self.s.settle()
+        self.assertEqual(self.comp.preedit[0][:3], "men")
+        self.assertEqual(self.comp.preedit[1:], (2, 2))
+        self.hit("End", " ")
+        self.typed((WORDS["men"][0],))
+        self.assertEqual(self.comp.preedit, None)
+        self.dialog()
+        self.hit(*"ni")
+        self.stands("ni")
+        # With the keys on the screen they stand there.
+        self.hit("Esc")
+        self.dialog()
+        self.call()
+        self.quickly(*"ni")
+        self.shows("ni")
+        self.hit(*"hao")
+        self.stands("ni hao", [*WORDS["nihao"], *WORDS["ni"]][:5])
+        self.quickly("backspace")
+        self.shows("ni h a")
+
+    def test_unexpected_dialog(self):
+        """sway may say later than the application that it is one."""
+        self.hit(*"ni")
+        self.stands("ni")
+        self.sway.dialog("app")
+        self.stands("ni", WORDS["ni"][:5])
+        # The user goes to the window behind it and back.
+        self.sway.event("focus", self.sway.cons["app"])
+        self.stands("ni")
+        self.sway.event("focus", self.sway.dialogs["app"])
+        self.stands("ni", WORDS["ni"][:5])
+        self.sway.dialog("app")
+        self.stands("ni")
+        # The language of the moment does not stand at the cursor either.
+        self.s.wait_hidden("toast")
+        self.hit("Esc", "Shift")
+        self.s.wait(lambda: self.comp.bar and self.comp.bar[:2] == MARK, text="the language")
+        shown = time.monotonic()
+        self.sway.dialog("app")
+        self.s.wait(lambda: not self.comp.popup, text="it is gone")
+        self.assertLess(time.monotonic() - shown, 0.9, "it went by itself")
+        self.hit("Shift")
+        self.s.wait_shown("toast")
+        self.assertFalse(self.comp.popup)
+        self.hit(*"ma", " ")
+        self.typed(("\u5417",))
+
+    def test_window_closes(self):
+        """What hangs on it goes before sway hears of it."""
+        self.hit(*"ni")
+        self.stands("ni")
+        self.s.cmd("close-window")
+        end = time.monotonic() + 5
+        while not self.sway.commands and time.monotonic() < end:
+            time.sleep(0.01)  # and nothing else is looked at meanwhile
+        self.assertIn("kill", self.sway.commands[-1])
+        self.s.pump()
+        self.assertFalse(self.comp.popup)
+
+    def test_key_of_sway(self):
+        """Shift with one is no Shift alone, whichever is let go first, and when sway says late that it has used it."""
+        for first, second, late in ("Print", "Shift", False), ("Shift", "Print", False), ("Print", "Shift", True):
+            self.hit(*"ni")
+            self.comp.real("Shift", 1)
+            self.comp.real("Print", 1, bound=True)
+            self.s.settle()
+            if not late:
+                self.sway.event("run", kind=5)
+                self.s.pump(0.1)
+            self.comp.real(first, 0)
+            self.comp.real(second, 0)
+            self.hit(*"hao", " ")
+            self.typed(("\u4f60\u597d",))
 
 
 if __name__ == "__main__":

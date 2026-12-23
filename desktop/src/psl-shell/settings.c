@@ -329,7 +329,7 @@ settings_changed(void)
 	save_later();
 }
 
-// 6.6: with an immersion of 0 nothing would be seen of a scenery. And without one it is how dark the room is: when the
+// 6.6: with (nearly) no immersion there would be nothing to see of a scenery. And without one it is how dark the room is: when the
 // scenery is switched off, it goes back to what it was before.
 void
 settings_environment(const char *name)
@@ -341,7 +341,7 @@ settings_environment(const char *name)
 		if (!was && on) {
 			before = settings.immersion;
 		}
-		settings.immersion = was && !on ? before : on && settings.immersion <= 0 ? 0.5 : settings.immersion;
+		settings.immersion = was && !on ? before : on && settings.immersion < 0.1 ? 0.5 : settings.immersion;
 	}
 	settings_changed();
 }

@@ -244,6 +244,9 @@ read_wifi(struct status *s)
 	if (!s->has_wifi) {
 		return;
 	}
+	char path[PATH_LEN];
+	snprintf(path, sizeof(path), "%s/dev/rfkill", root);
+	s->wifi_fixed = access(path, W_OK) != 0;
 	for (walk_begin(&w, "/sys/class/rfkill"); walk_next(&w);) {
 		if (line_is(w.dir, "type", "wlan")) {
 			has_switch = true;
@@ -462,10 +465,11 @@ status_set_volume(double v)
  */
 
 void
-status_surroundings(const char *can)
+status_surroundings(const char *can, bool preparing)
 {
-	if (strcmp(status.surroundings, can) != 0) {
+	if (strcmp(status.surroundings, can) != 0 || status.preparing != preparing) {
 		copy_str(status.surroundings, sizeof(status.surroundings), can);
+		status.preparing = preparing;
 		shell_changed(CH_STATUS);
 	}
 }
@@ -479,11 +483,19 @@ status_no_scenery(void)
 	return strcmp(status.surroundings, "no") != 0 ? NULL : T("This headset cannot show a scenery", "这副头显画不了环境");
 }
 
+const char *
+status_scenery(const char *name)
+{
+	return status.preparing ? T("Getting ready", "正在准备") : name;
+}
+
 static void
 message(const struct sm_msg *m)
 {
 	if (!strcmp(m->verb, "hello")) {
-		status_surroundings(sm_get_or(m, "surroundings", ""));
+		status_surroundings(sm_get_or(m, "surroundings", ""), false);
+	} else if (!strcmp(m->verb, "surroundings")) {
+		status_surroundings(status.surroundings, !sm_int_or(m, "ready", 1));
 	}
 }
 
@@ -506,6 +518,7 @@ look(void)
 	s.muted = status.muted;
 	s.volume = status.volume;
 	memcpy(s.surroundings, status.surroundings, sizeof(s.surroundings));
+	s.preparing = status.preparing;
 	if (memcmp(&s, &status, sizeof(s)) != 0) {
 		bool keyboard = s.has_keyboard != status.has_keyboard;
 		memcpy(&status, &s, sizeof(s));

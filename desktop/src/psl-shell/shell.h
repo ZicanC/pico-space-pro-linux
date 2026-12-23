@@ -80,6 +80,7 @@ struct status
 	bool has_battery, charging;
 	int battery; // percent
 	bool has_wifi, wifi_on;
+	bool wifi_fixed;  // this user may not switch it
 	int wifi_bars;    // 0 ... 3
 	char wifi_name[64]; // or ""
 	bool has_network;   // there is some way out, also by cable
@@ -89,13 +90,15 @@ struct status
 	double light;  // 0 ... 1
 	bool has_keyboard; // a real one is connected (5.7)
 	char surroundings[8]; // whether psl-spaced can draw a scenery: "yes", "no", "cpu" (6.6); "": it has not said
+	bool preparing;       // the one that is chosen is still being computed
 };
 extern struct status status;
 void status_set_volume(double v);
 void status_set_light(double v);
 void status_set_wifi(bool on);
-void status_surroundings(const char *can); // psl-spaced has said it
-const char *status_no_scenery(void);       // why nothing would be seen of a scenery, or NULL
+void status_surroundings(const char *can, bool preparing); // psl-spaced has said it
+const char *status_no_scenery(void);                       // why nothing would be seen of a scenery, or NULL
+const char *status_scenery(const char *name);              // what is written below the one that is chosen
 
 // The line with time, battery and wifi in the middle of the library and of the dock: draws it centred at cx, cy and
 // declares it as region "status" with a hit area of hw x hh.
@@ -127,7 +130,7 @@ struct settings
 };
 extern struct settings settings;
 void settings_changed(void); // call it after changing a field: writes the file a moment later, tells psl-spaced and the parts
-void settings_environment(const char *name); // the user has chosen it: with an immersion of 0 there would be nothing to see
+void settings_environment(const char *name); // the user has chosen it: with almost no immersion there would be nothing to see
 // For main.c: tells psl-spaced all of them (after a connection); psl-spaced says that the immersion has changed, last:
 // it has come to rest and is to be saved.
 void settings_send(void);
@@ -201,6 +204,7 @@ void power_open(void); // the panel to shut down or restart
 
 void toast(const char *text);              // a line for 3 s; replaces the one before
 void toast_icon(const char *icon, const char *text);
+extern void (*toast_instead)(const char *text); // somebody else shows them, or NULL
 void feedback_volume(void);                // shows the volume for 3 s, or says that there is none
 void feedback_immersion(double value);
 
@@ -213,6 +217,7 @@ void notes_open(const char *from); // the panel, everything counts as read then
 // Takes a picture (picture.c): "window" of the window in use, "view" of everything in view (8.8). A panel that is in the way
 // of the whole view (or NULL) goes away first.
 void picture_take(const char *what, struct panel *in_the_way);
+void picture_end(void); // after the loop
 
 /*
  * An ordinary window with one panel in it (toplevel.c), for the settings application. false: it cannot be opened.
@@ -238,5 +243,6 @@ bool write_file(const char *path, const char *text);            // through a tem
 // What takes long does not hold up the loop (work.c): work(data) runs in a thread, then done(data) in the loop. To be called
 // from the loop: there the signals that end the program are blocked, and the thread does not take them away from it.
 void in_background(void (*work)(void *data), void (*done)(void *data), void *data);
+bool background_end(double seconds); // after the loop: waits for what is still being done; false: that takes longer
 
 #endif

@@ -9,6 +9,7 @@
 #include "../shell-proto/shell_proto.h"
 
 #include <glib.h>
+#include <glob.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,7 @@
 
 #define FADED 0.42    // seconds: a panel is gone so long after "shown on=0", which comes when it begins to fade (3.11)
 #define PATIENCE 20.0 // psl-spaced draws the whole view with the CPU, and that of an emulator is slow
+#define LAST 3.0      // seconds: when psl-shell ends, a picture that is being saved still gets so long
 
 static struct
 {
@@ -28,9 +30,17 @@ static struct
 	int timer;
 	unsigned n;
 	char raw[256]; // what psl-spaced writes
-	char folder[384], path[512]; // the PNG
+	char folder[384], path[512], part[520]; // the PNG; its name until it is whole
 	bool read, written;
 } job;
+
+// In a folder that only this user can see, and that is gone after the session.
+static const char *
+raw_folder(void)
+{
+	const char *rt = getenv("XDG_RUNTIME_DIR");
+	return rt ? rt : "/tmp";
+}
 
 // The PPM file of psl-spaced, or NULL.
 static cairo_surface_t *
@@ -82,6 +92,7 @@ name_it(void)
 	for (int i = 2; i < 100 && access(job.path, F_OK) == 0; i++) {
 		snprintf(job.path, sizeof(job.path), "%s/%s-%s-%d.png", job.folder, what, when, i);
 	}
+	snprintf(job.part, sizeof(job.part), "%s.part", job.path);
 }
 
 static void
@@ -99,13 +110,11 @@ static void
 convert(void *data)
 {
 	(void)data;
-	char part[sizeof(job.path) + 8];
-	snprintf(part, sizeof(part), "%s.part", job.path);
 	cairo_surface_t *s = ppm_read(job.raw);
 	job.read = s != NULL;
-	job.written = s && cairo_surface_write_to_png(s, part) == CAIRO_STATUS_SUCCESS && rename(part, job.path) == 0;
+	job.written = s && cairo_surface_write_to_png(s, job.part) == CAIRO_STATUS_SUCCESS && rename(job.part, job.path) == 0;
 	if (s && !job.written) {
-		unlink(part); // the disk is full
+		unlink(job.part); // the disk is full
 	}
 	cairo_surface_destroy(s);
 }
@@ -214,7 +223,6 @@ message(const struct sm_msg *m)
 void
 picture_take(const char *what, struct panel *in_the_way)
 {
-	const char *rt = getenv("XDG_RUNTIME_DIR");
 	const struct win *w = win_focused();
 	bool view = !strcmp(what, "view");
 	if (job.busy) {
@@ -229,7 +237,7 @@ picture_take(const char *what, struct panel *in_the_way)
 	}
 	job.busy = true;
 	job.view = view;
-	snprintf(job.raw, sizeof(job.raw), "%s/psl-shell-picture-%u.ppm", rt ? rt : "/tmp", ++job.n);
+	snprintf(job.raw, sizeof(job.raw), "%s/psl-shell-picture-%u.ppm", raw_folder(), ++job.n);
 	if (!view) {
 		if (!ui_spawn((const char *const[]){"psl-spacectl", "dump", w->id, job.raw, NULL}, window_dumped, NULL)) {
 			failed();
@@ -241,6 +249,32 @@ picture_take(const char *what, struct panel *in_the_way)
 		view_wait(NULL);
 	} else {
 		view_ask(NULL);
+	}
+}
+
+void
+picture_end(void)
+{
+	if (job.busy && !background_end(LAST) && job.part[0]) {
+		unlink(job.part); // the thread ends with this program
+	}
+	if (job.busy) {
+		unlink(job.raw);
+	}
+}
+
+// What a psl-shell that has crashed has left.
+static void
+start(void)
+{
+	char pattern[300];
+	glob_t old;
+	snprintf(pattern, sizeof(pattern), "%s/psl-shell-picture-*", raw_folder());
+	if (glob(pattern, GLOB_NOSORT, NULL, &old) == 0) {
+		for (size_t i = 0; i < old.gl_pathc; i++) {
+			unlink(old.gl_pathv[i]);
+		}
+		globfree(&old);
 	}
 }
 
@@ -267,4 +301,4 @@ command(int argc, char **argv)
 	return true;
 }
 
-const struct part part_picture = {.name = "picture", .action = action, .command = command, .message = message};
+const struct part part_picture = {.name = "picture", .start = start, .action = action, .command = command, .message = message};

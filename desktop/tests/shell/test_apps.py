@@ -1243,6 +1243,32 @@ class Empty(Case):
         self.wait_page(["one"])
 
 
+class Blanks(Case):
+    """An application with a blank in the name of its file: somebody has written it by hand, or it is from another system."""
+    conf = "dock=My Game\n"
+
+    def prepare(self):
+        self.app("My Game", desktop("My Game"))
+        self.app("other", desktop("Other"))
+
+    def test_by_its_name(self):
+        """The settings application and psl-spacectl write it as it is: the rest of the line is one name, or one list."""
+        self.wait_dock(["My Game"])
+        self.s.cmd("set dock other")
+        self.wait_dock(["other"])
+        self.s.cmd("set dock other,My Game ")
+        self.wait_dock(["other", "My Game"])
+        self.assertEqual(self.page(), ["My Game", "other"])
+        self.s.cmd("set hidden My Game")
+        self.wait_page(["other"])
+        self.s.cmd("set hidden")
+        self.wait_page(["My Game", "other"])
+        self.s.cmd("launch My Game")
+        self.comes_up(self.wait_call("open"))
+        self.wait_equal(lambda: self.s.sent("expect"), [{"id": "My-Game"}])
+        self.assertNotIn("unknown command", self.s.output())
+
+
 class WindowsAlready(Case):
     windows = {"one": dict(id="one", output="HEADLESS-3", w=800, h=600, visible=0, min=1, locked=0, only=0, focus=0)}
 
@@ -1511,6 +1537,10 @@ class Sway(Case):
         with open(self.runtime + "/psl-desktop/shell-apps") as f:
             return f.read()
 
+    def vacant(self):
+        """The places psl-spaced has been told of that they have no window for the moment"""
+        return [m["id"] for m in self.s.sent("win") if m["do"] == "vacant"]
+
     def reaped(self, n=1, timeout=10):
         call = self.wait_call("reap", n, timeout)
         if call[1] in self.s.windows:
@@ -1525,11 +1555,14 @@ class Sway(Case):
         self.sway.close(con)
         self.s.pump(0.6)
         self.assertEqual(self.calls("reap"), [], "there may be another one in a moment")
+        self.assertEqual(self.vacant(), [files], "psl-spaced keeps its last picture for so long")
         splash = self.sway.add("desk-" + files, "files", "Main window")
         self.s.pump(2.0)
         self.assertEqual(self.calls("reap"), [])
+        self.assertEqual(self.vacant(), [files])
         self.sway.close(splash)
         self.assertEqual(self.reaped(), files)
+        self.assertEqual(self.vacant(), [files, files])
         self.wait_dock(["files", "text"])
         # The id is free again, once psl-desktopctl has ended and sway has said that the place is gone.
         self.wait_equal(self.pairs, "")
@@ -1543,6 +1576,7 @@ class Sway(Case):
         self.s.pump(5.2)
         self.sway.close(con)
         reap = self.wait_call("reap")
+        self.assertEqual(self.vacant(), [], "it goes at once")
         self.s.click("dock", "app:files")
         self.assertEqual(self.wait_call("open", 2)[1], "files-2")
         self.assertEqual([m for m in self.s.sent("win") if m["do"] == "raise"], [])

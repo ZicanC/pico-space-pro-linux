@@ -98,6 +98,8 @@ void keyboard_words(void);    // typing_words or typing_waits()
 void keyboard_further(void);  // typing_more
 void keyboard_language(void); // what typing_chinese(), typing_secret() or pinyin_there() says
 
+void typing_say(bool chinese); // a message with the language
+
 const char *text_tail(const char *s, double w, struct ui_text style); // the end of a text, as much as has room in w
 
 /*
@@ -124,6 +126,7 @@ void typing_aside(void);   // the other language for the moment
 bool typing_by_real(void); // the last key was a real one
 
 void real_connected(void); // there is a seat
+void real_bound(void);     // sway has used a key for itself
 void real_lost(void);      // the input method ends
 void real_disconnected(void);
 void real_fit(bool want, bool busy); // the keys come here first; they still have to while busy

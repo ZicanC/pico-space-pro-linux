@@ -555,7 +555,7 @@ static void
 draw_environment(struct panel *p, cairo_t *cr)
 {
 	int now = env_find(settings.environment);
-	const char *name = now < 0 ? T("Off", "关") : T(env_info(now)->en, env_info(now)->zh);
+	const char *name = now < 0 ? T("Off", "关") : status_scenery(T(env_info(now)->en, env_info(now)->zh));
 	bool missing = status_no_scenery() != NULL;
 	draw_tile(p, cr, 0, 2, "environment", "landscape", T("Scenery", "环境"), missing ? T("Unavailable", "不可用") : name,
 	          missing ? UI_FAINT : now < 0 ? 0 : UI_ON, T("Scenery, hold to choose", "环境，按住可以选"));
@@ -707,6 +707,9 @@ shots(const char *dir)
 	copy_str(settings.environment, sizeof(settings.environment), "lake");
 	copy_str(settings.picture, sizeof(settings.picture), "view");
 	ui_shot(&control, dir, "-scenery", "environment", NULL);
+	status.preparing = true;
+	ui_shot(&control, dir, "-preparing", NULL, NULL);
+	status.preparing = false;
 	hold(&control, "environment", 0, 0);
 	ui_shot(panel_find("menu"), dir, "-scenery", NULL, NULL);
 	hold(&control, "screenshot", 0, 0);

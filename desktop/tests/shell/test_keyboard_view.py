@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: BSL-1.0
 """Typing Chinese on the real desktop of test_view.py (docs/05-shell.md 9.8), on the screen and with a real keyboard: sway, a
-terminal and an application with GTK say what has arrived. The words are those of fakepinyin.py. About a minute.
+terminal and applications with GTK say what has arrived. The words are those of fakepinyin.py. About a minute.
 
     python3 -B test_keyboard_view.py [-v] [name of a test]
 
-What test_view.py needs; without Thunar two tests are left out.
+What test_view.py needs. One test is left out without Thunar, one without a C compiler and GTK 3 with its headers.
 """
-import os, random, re, select, shutil, sys, tempfile, time, tty, unittest
+import os, random, re, select, shutil, signal, subprocess, sys, tempfile, time, tty, unittest
 
 from fakepinyin import WORDS, Pinyin
-from test_view import SHOTS, W, Session, ctl, nodes, seen, until, where
+from test_view import LEFT, SHOTS, W, Session, ctl, nodes, seen, until, where
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LETTERS = "ffffffffffffffff ffffffffffffffff"  # the keys that the kernel says a keyboard has
+GTK = shutil.which("cc") and shutil.which("pkg-config") and subprocess.run(["pkg-config", "--exists", "gtk+-3.0"]).returncode == 0
 
 
 def in_terminal(path):
@@ -51,6 +52,13 @@ class Typing(Session):
         os.mkfifo(cls.written + ".say")
         cls.file("applications/writer.desktop", "[Desktop Entry]\nType=Application\nName=Writer\nIcon=utilities-terminal\n"
                  "Exec=foot --title Writer -e %s -B %s/test_keyboard_view.py --terminal %s\n" % (sys.executable, HERE, cls.written))
+        cls.log = os.path.join(cls.dir, "log")
+        if GTK:
+            flags = subprocess.run(["pkg-config", "--cflags", "--libs", "gtk+-3.0"], stdout=subprocess.PIPE, text=True).stdout.split()
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", HERE + "/dialog.c", "-o", cls.dir + "/dialog", *flags], check=True)
+            os.mkfifo(cls.log + ".say")
+            cls.file("applications/dialog.desktop", "[Desktop Entry]\nType=Application\nName=Dialog\nIcon=utilities-terminal\n"
+                     "Exec=%s/dialog %s.say %s\n" % (cls.dir, cls.log, cls.log))
         os.makedirs(os.path.join(cls.dir, "dev/input"))
         os.environ.update(PSL_SHELL_PINYIN=pinyin, FAKEPINYIN=cls.dir, PSL_SHELL_SYSROOT=cls.dir,
                           XDG_DATA_DIRS=cls.dir + ":/usr/local/share:/usr/share")
@@ -58,9 +66,10 @@ class Typing(Session):
 
     def tearDown(self):
         super().tearDown()
-        if window("writer"):
-            self.say("end")
-            until(lambda: not window("writer"), "the end of the terminal")
+        for app, file in ("writer", self.written), ("dialog", self.log):
+            if window(app):
+                self.say("end", file)
+                until(lambda: not window(app), "the end of the " + app)
         if seen("keyboard"):
             ctl("shell", "keyboard")
         ctl("shell", "typing en")
@@ -108,8 +117,8 @@ class Typing(Session):
     def regions(self):
         return [r[0] for r in (seen("keyboard") or {"regions": []})["regions"]]
 
-    def say(self, text):
-        with open(self.written + ".say", "w") as f:
+    def say(self, text, file=None):
+        with open((file or self.written) + ".say", "w") as f:
             f.write(text)
 
     def arrived(self):
@@ -334,6 +343,42 @@ class Typing(Session):
             time.sleep(0.5)
             self.arrives(self.expected(keys))
 
+    def test_24_two_hands(self):
+        """What they do is still the wheel with Ctrl (5.6), although the keys go another way than the wheel."""
+        self.terminal("\033[?1000h\033[?1006h")
+        self.plug()
+        ctl("shell", "typing zh")
+        time.sleep(0.5)
+        for steps, button in (1, 80), (-1, 81):  # 64 and 65 with Ctrl
+            self.point(self.win)
+            self.mouse.button(LEFT, True)
+            time.sleep(0.1)
+            for _ in range(8):
+                self.mouse.wheel(steps)
+                time.sleep(0.05)
+            self.mouse.button(LEFT, False)
+            time.sleep(0.5)
+            got = re.findall(r"\033\[<(\d+);\d+;\d+M", self.arrived())
+            self.assertGreaterEqual(len(got), 8)
+            self.assertEqual(set(got), {str(button)})
+        self.hit(*"ni", "space", "enter")  # Ctrl does not stay
+        self.arrives("\u4f60\r")
+
+    def test_25_a_key_of_sway(self):
+        """Shift and Print is a picture, and no Shift alone."""
+        self.terminal()
+        self.plug()
+        ctl("shell", "typing zh")
+        time.sleep(0.5)
+        for order in ("print", "shift"), ("shift", "print"):
+            self.hit(*"ni")
+            self.keyboard.down("shift", "print")
+            time.sleep(0.05)
+            self.keyboard.up(*order)
+            time.sleep(0.3)
+            self.hit(*"hao", "space")
+            self.arrives("\u4f60\u597d")
+
     @unittest.skipUnless(shutil.which("thunar"), "there is no Thunar")
     def test_30_a_name(self):
         """GTK: a new folder gets the name. sway goes on when the dialog has closed, although words have just stood there."""
@@ -360,6 +405,53 @@ class Typing(Session):
         self.arrived()
         self.hit("a", "enter")
         self.arrives("a\r")
+
+    @unittest.skipUnless(GTK, "there is no C compiler, or no GTK 3 with its headers")
+    def test_31_a_dialog(self):
+        """When something of the shell still hangs on a dialog that closes, sway 1.12 ends as soon as the field behind it gets the
+        keyboard. The shell sleeps meanwhile, so that it cannot be quicker than sway."""
+        def lines():
+            with open(self.log) as f:
+                return ["", *f.read().split("\n")[:-1]]
+
+        def shows(want):
+            end = time.monotonic() + 5
+            while lines()[-1] != want and time.monotonic() < end:
+                time.sleep(0.03)
+            self.assertEqual(lines()[-1], want, way)
+
+        self.open("dialog")
+        self.plug()
+        ctl("shell", "typing zh")
+        time.sleep(0.5)
+        size, shell = seen(self.win), self.rig.running["shell"]
+        words = "dialog |ni" + "".join("  %d%s" % w for w in enumerate(WORDS["ni"][:5], 1))
+        for n, way in enumerate(("button", "shut", "key", "at once", "behind it"), 1):
+            if way == "behind it":
+                self.hit(*"ni")
+                shows("window %s|ni" % ("\u597d" * (n - 1)))
+            self.say("open", self.log)
+            if way == "at once":
+                self.hit(*"ni")
+            until(lambda: lines().count("open") == n, "the dialog")
+            time.sleep(0.5)
+            if way in ("button", "shut", "key"):
+                self.hit(*"ni")
+                shows(words)
+            if SHOTS:
+                ctl("dump", "view", "%s/dialog-%d.ppm" % (SHOTS, n))
+            if way == "key":  # it goes through the shell
+                self.hit("ctrl+w")
+            else:
+                shell.send_signal(signal.SIGSTOP)
+                self.click_at(size["w"] / 2, size["h"] / 2 + 75) if way == "button" else self.say("shut", self.log)
+            until(lambda: lines().count("shut") == n, "the end of the dialog")
+            time.sleep(0.3)
+            shell.send_signal(signal.SIGCONT)
+            time.sleep(0.3)
+            self.assertIsNone(self.rig.running["sway"].poll(), "sway has ended: " + way)
+            self.hit(*"hao", "space")
+            shows("window %s|" % ("\u597d" * n))
 
 
 if __name__ == "__main__":

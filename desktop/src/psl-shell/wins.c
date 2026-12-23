@@ -7,6 +7,7 @@
  */
 #define _GNU_SOURCE
 #include "sway.h"
+#include "typing.h"
 
 #include "../shell-proto/shell_proto.h"
 
@@ -215,17 +216,6 @@ wins_new_id(const char *app, char out[32])
 	pairs_save();
 }
 
-static struct sway_con *
-con_find(long id)
-{
-	for (int i = 0; id && i < sway_ncons; i++) {
-		if (sway_cons[i].id == id) {
-			return &sway_cons[i];
-		}
-	}
-	return NULL;
-}
-
 // The application whose window ids look like this one.
 static const struct app *
 app_of_id(const char *id)
@@ -254,7 +244,7 @@ match_app(int i)
 		copy_str(wins[i].app, sizeof(wins[i].app), p->app);
 		return;
 	}
-	const struct sway_con *c = con_find(more[i].con);
+	const struct sway_con *c = sway_con_find(more[i].con);
 	const struct app *a = c ? app_of_app_id(c->app_id) : NULL;
 	a = a ? a : app_of_id(wins[i].id);
 	copy_str(wins[i].app, sizeof(wins[i].app), a ? a->id : "");
@@ -433,7 +423,7 @@ job_slot(bool urgent)
 	struct job *failed = NULL;
 	for (int i = 0; i < MAX_JOBS; i++) {
 		struct job *j = &jobs[i];
-		if (j->state == J_FREE || (j->state == J_FAILED && !con_find(j->con))) {
+		if (j->state == J_FREE || (j->state == J_FAILED && !sway_con_find(j->con))) {
 			return j;
 		}
 		failed = j->state == J_FAILED ? j : failed;
@@ -470,7 +460,7 @@ reap(const char *id)
 static bool
 asks_itself(int i)
 {
-	const struct sway_con *c = con_find(more[i].con);
+	const struct sway_con *c = sway_con_find(more[i].con);
 	for (int k = 0; c && k < sway_ncons; k++) {
 		const struct sway_con *o = &sway_cons[k];
 		if (o->id > more[i].newest && (o->pid == c->pid || (o->dialog && !strcmp(o->desk, wins[i].id)))) {
@@ -493,7 +483,7 @@ static void
 answered(int button, void *data)
 {
 	struct question *q = data;
-	const struct sway_con *c = con_find(q->con);
+	const struct sway_con *c = sway_con_find(q->con);
 	for (struct question **at = &asked; *at; at = &(*at)->next) {
 		if (*at == q) {
 			*at = q->next;
@@ -513,7 +503,7 @@ still_open(void *data)
 {
 	struct more *m = data;
 	struct win *w = &wins[m - more];
-	const struct sway_con *c = con_find(m->con);
+	const struct sway_con *c = sway_con_find(m->con);
 	m->close_timer = 0;
 	if (!c) {
 		return;
@@ -523,7 +513,7 @@ still_open(void *data)
 	}
 	bool others = false;
 	for (int i = 0; i < MAX_WINS; i++) {
-		const struct sway_con *o = con_find(more[i].con);
+		const struct sway_con *o = sway_con_find(more[i].con);
 		others = others || (o && o != c && o->pid == c->pid);
 	}
 	char name[121], title[160], text[400];
@@ -556,6 +546,8 @@ win_close(struct win *w)
 		return;
 	}
 	m->newest = 0;
+	real_left(); // before the window goes (candidates.c)
+	typing_flush();
 	for (int i = 0; i < sway_ncons; i++) {
 		const struct sway_con *c = &sway_cons[i];
 		if (c->id == m->con || (!c->dialog && !strcmp(c->desk, w->id))) {
@@ -617,7 +609,7 @@ main_con(int i)
 static void
 bring_back(int i)
 {
-	struct sway_con *c = con_find(more[i].con);
+	struct sway_con *c = sway_con_find(more[i].con);
 	struct sway_desk *home = sway_desk_find(wins[i].id);
 	if (!c || !home || !strcmp(c->desk, wins[i].id)) {
 		return;
@@ -694,7 +686,7 @@ sibling(const struct sway_con *c)
 {
 	const struct win *best = NULL;
 	for (int i = 0; i < MAX_WINS; i++) {
-		const struct sway_con *o = more[i].known ? con_find(more[i].con) : NULL;
+		const struct sway_con *o = more[i].known ? sway_con_find(more[i].con) : NULL;
 		if (o && o != c && o->pid == c->pid && (!best || wins[i].order > best->order)) {
 			best = &wins[i];
 		}
@@ -779,7 +771,7 @@ find_place(const struct sway_con *c)
 		sway_command("[app_id=\"^openxr$\"] focus; " PICTURE_BACK);
 	}
 	const struct win *kin = sibling(c);
-	const struct sway_con *host = i >= 0 ? con_find(more[i].con) : NULL;
+	const struct sway_con *host = i >= 0 ? sway_con_find(more[i].con) : NULL;
 	bool at_home = host && host->pid == c->pid;
 	if (c->dialog) {
 		if (!at_home && kin) {
@@ -831,6 +823,9 @@ give_back(const char *id, double wait)
 	}
 	if (!e) {
 		return;
+	}
+	if (!e->id[0] && wait > 0 && win_find(id)) {
+		send_win(win_find(id), "vacant", NULL); // so long its last picture stays
 	}
 	if (!e->id[0] || wait < e->wait) { // more is known about it by now
 		copy_str(e->id, sizeof(e->id), id);
@@ -930,7 +925,7 @@ wins_tree(void)
 	}
 	for (struct question *q = asked, *next; q; q = next) {
 		next = q->next;
-		if (!con_find(q->con)) {
+		if (!sway_con_find(q->con)) {
 			dialog_withdraw(q); // it has closed after all
 		}
 	}
@@ -953,7 +948,7 @@ wins_titles(void)
 {
 	note_state();
 	for (int i = 0; i < MAX_WINS; i++) {
-		const struct sway_con *c = more[i].known ? con_find(more[i].con) : NULL;
+		const struct sway_con *c = more[i].known ? sway_con_find(more[i].con) : NULL;
 		if (c) {
 			copy_str(wins[i].title, sizeof(wins[i].title), c->title);
 		}

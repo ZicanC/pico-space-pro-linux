@@ -6,6 +6,7 @@
  */
 #define _GNU_SOURCE
 #include "sway.h"
+#include "typing.h"
 
 #include <errno.h>
 #include <json-c/json.h>
@@ -34,6 +35,7 @@ enum // message types
 };
 #define IPC_WORKSPACE 0x80000000u
 #define IPC_WINDOW 0x80000003u
+#define IPC_BINDING 0x80000005u
 
 struct sway_con sway_cons[MAX_CONS];
 int sway_ncons;
@@ -83,6 +85,26 @@ sway_desk_find(const char *id)
 		}
 	}
 	return NULL;
+}
+
+struct sway_con *
+sway_con_find(long id)
+{
+	for (int i = 0; id && i < sway_ncons; i++) {
+		if (sway_cons[i].id == id) {
+			return &sway_cons[i];
+		}
+	}
+	return NULL;
+}
+
+bool
+sway_in_dialog(void)
+{
+	const struct win *w = win_focused();
+	const struct sway_desk *d = w ? sway_desk_find(w->id) : NULL;
+	const struct sway_con *c = d ? sway_con_find(d->focus) : NULL;
+	return c && c->dialog;
 }
 
 /*
@@ -341,6 +363,7 @@ on_tree(json_object *o)
 		sway_refresh(); // nothing is decided on what is out of date
 	} else {
 		wins_tree();
+		typing_changed(0); // it is another matter in a dialog
 	}
 	return true;
 }
@@ -362,12 +385,15 @@ on_window(json_object *o)
 {
 	const char *change = text_of(o, "change");
 	json_object *c;
-	if (!strcmp(change, "title") && json_object_object_get_ex(o, "container", &c)) {
-		for (int i = 0; i < sway_ncons; i++) {
-			if (sway_cons[i].id == number_of(c, "id")) {
-				fill_con(&sway_cons[i], c);
-				title_timer = title_timer ? title_timer : ui_timer(TITLE_STEP, titles, NULL);
-			}
+	struct sway_con *con = json_object_object_get_ex(o, "container", &c) ? sway_con_find(number_of(c, "id")) : NULL;
+	if (!strcmp(change, "title") && con) {
+		fill_con(con, c);
+		title_timer = title_timer ? title_timer : ui_timer(TITLE_STEP, titles, NULL);
+	} else if (!strcmp(change, "focus") && con) {
+		struct sway_desk *d = sway_desk_find(con->desk);
+		if (d && d->focus != con->id) { // from a window to its dialog or back
+			d->focus = con->id;
+			typing_changed(0);
 		}
 	} else if (!strcmp(change, "new") || !strcmp(change, "close") || !strcmp(change, "move") || !strcmp(change, "floating") ||
 	           !strcmp(change, "fullscreen_mode")) {
@@ -408,6 +434,8 @@ on_ipc(uint32_t type, const char *text, size_t len)
 		on_window(o);
 	} else if (type == IPC_WORKSPACE && o && strcmp(text_of(o, "change"), "focus") != 0) {
 		sway_refresh();
+	} else if (type == IPC_BINDING) {
+		real_bound();
 	}
 	json_object_put(o);
 	return ok;
@@ -487,7 +515,7 @@ try_connect(void *data)
 		retry_timer = ui_timer(RETRY, try_connect, NULL);
 		return;
 	}
-	ask(&events, IPC_SUBSCRIBE, "[\"window\",\"workspace\"]");
+	ask(&events, IPC_SUBSCRIBE, "[\"window\",\"workspace\",\"binding\"]");
 }
 
 bool

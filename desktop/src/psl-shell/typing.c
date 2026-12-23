@@ -13,6 +13,7 @@
  * What is typed is never written to a log.
  */
 #define _GNU_SOURCE
+#include "sway.h"
 #include "typing.h"
 
 #include "input-method-unstable-v2-client-protocol.h"
@@ -143,9 +144,23 @@ typing_is_char(xkb_keysym_t sym)
 
 static struct preedit
 {
-	char text[sizeof(typing_words.preedit)];
+	char text[sizeof(typing_words.preedit) + BAR_WORDS * (sizeof(typing_words.word[0]) + 4)];
 	int cursor;
 } shown, sent; // what the application shows of what is being composed, and what is on its way to it
+
+// The pinyin; in a dialog also the words for a real keyboard, because there is no small bar (candidates.c).
+static struct preedit
+composed(void)
+{
+	struct preedit p = {.cursor = typing_words.cursor};
+	const struct pinyin *w = typing_more.n ? &typing_more : &typing_words;
+	copy_str(p.text, sizeof(p.text), typing_words.preedit);
+	for (int i = 0; p.text[0] && typing_by_real() && sway_in_dialog() && i < MIN(w->n, BAR_WORDS); i++) {
+		size_t len = strlen(p.text);
+		snprintf(p.text + len, sizeof(p.text) - len, "  %d%s", i + 1, w->word[i]);
+	}
+	return p;
+}
 
 // Where sym is on the US keyboard: evdev number of the key, and whether it needs shift.
 static bool
@@ -278,6 +293,16 @@ press_made(const struct stroke *s, int n)
 static void on_echo(void *data, struct wl_callback *cb, uint32_t unused);
 static const struct wl_callback_listener echo_events = {.done = on_echo};
 
+// A key that is something to psl-pinyin, if only that the key before it was not the last one.
+static bool
+concerns_pinyin(const struct stroke *s)
+{
+	xkb_keysym_t sym = s->sym;
+	bool key = typing_is_char(sym) || sym == XKB_KEY_BackSpace || sym == XKB_KEY_Tab || sym == XKB_KEY_Return ||
+	           sym == XKB_KEY_Escape || sym == XKB_KEY_Delete || (sym >= XKB_KEY_Home && sym <= XKB_KEY_End);
+	return key && !s->released && !s->ctrl;
+}
+
 // Sends the first strokes, as many as are text, and when nothing is behind them also what is being composed: every commit
 // takes the place of all that was shown of it before.
 static void
@@ -293,11 +318,7 @@ send_text(void)
 	wl_callback_add_listener(wl.echo, &echo_events, NULL);
 	wl.echo_serial = wl.serial;
 	wl.echo_count = n;
-	sent = (struct preedit){0};
-	if (n == nstrokes) {
-		copy_str(sent.text, sizeof(sent.text), typing_words.preedit);
-		sent.cursor = typing_words.cursor;
-	}
+	sent = n == nstrokes ? composed() : (struct preedit){0};
 	if (len) {
 		zwp_input_method_v2_commit_string(typing_wl.text, text);
 	}
@@ -314,11 +335,15 @@ send_strokes(void)
 	while (done < nstrokes && !wl.echo) {
 		const struct stroke *s = &strokes[done];
 		int made;
-		if (goes_as_text(s)) {
+		// A key for the pinyin only goes on when there is none. What the application still shows of it has to go first.
+		if (goes_as_text(s) || (shown.text[0] && concerns_pinyin(s))) {
 			take_off(strokes, &nstrokes, done);
 			done = 0;
 			send_text();
 		} else if (s->what == REAL_KEY) {
+			if (!s->released && !(s->sym >= XKB_KEY_Shift_L && s->sym <= XKB_KEY_Hyper_R)) {
+				real_left(); // the key may close the window. The words come back with the next key that is for them
+			}
 			real_send_key(s->n[0], s->n[1], !s->released);
 			done++;
 		} else if (s->what == REAL_MODS) {
@@ -337,7 +362,8 @@ send_strokes(void)
 	if (lost) {
 		fprintf(stderr, "psl-shell: %d characters or keys could not be typed\n", lost);
 	}
-	bool differs = strcmp(shown.text, typing_words.preedit) != 0 || (shown.text[0] && shown.cursor != typing_words.cursor);
+	const struct preedit now = composed();
+	bool differs = strcmp(shown.text, now.text) != 0 || (shown.text[0] && shown.cursor != now.cursor);
 	if (differs && !nstrokes && !wl.echo && typing_wl.text && typing_field.active) {
 		send_text();
 	}
@@ -362,6 +388,7 @@ static enum
 } question;
 static bool stale;     // psl-pinyin still has what has been dropped here
 static bool elsewhere; // it would answer with other words than the first ones
+static bool passed;    // the language was another one: it has not seen what was typed last
 static int settling;   // so many questions have been for that
 static bool by_real;   // the last key was a real one: the words are in the small bar
 static bool waits;     // for psl-pinyin, for some time already
@@ -460,6 +487,9 @@ can_ask(void)
 {
 	if (question == NOTHING && stale) {
 		ask(CLEAR, "clear");
+	} else if (question == NOTHING && passed && !typing_words.input[0]) {
+		passed = false;
+		ask(FIRST, "key VoidSymbol");
 	} else if (question == NOTHING && elsewhere) {
 		ask(FIRST, "words 0 9");
 	}
@@ -551,7 +581,7 @@ judge_in_pinyin(const struct stroke *s)
 	bool real = s->what == REAL_KEY;
 	xkb_keysym_t sym = s->sym;
 	int number = sym >= '1' && sym <= '9' ? (int)(sym - '1') : sym == '0' ? 9 : -1;
-	if (s->plain || sym == XKB_KEY_Tab) {
+	if (s->plain) {
 		settle(false);
 	} else if (sym == XKB_KEY_Up || sym == XKB_KEY_Page_Up || (real && sym == '-')) {
 		return real ? turn(-1) : DONE;
@@ -576,12 +606,10 @@ judge_in_pinyin(const struct stroke *s)
 	return WAITS;
 }
 
-// A key that is something to psl-pinyin, if only that the key before it was not the last one.
-static bool
-concerns_pinyin(const struct stroke *s)
+void
+typing_say(bool zh)
 {
-	bool key = typing_is_char(s->sym) || (s->sym >= XKB_KEY_BackSpace && s->sym <= XKB_KEY_End) || s->sym == XKB_KEY_Delete;
-	return key && !s->released && !s->ctrl;
+	toast(zh ? T("Typing Chinese", "打中文") : T("Typing English", "打英文"));
 }
 
 static void
@@ -604,7 +632,7 @@ change_language(int want)
 		settings_changed();
 	}
 	if (!keyboard_on()) { // its key says it as well
-		toast(zh ? T("Typing Chinese", "打中文") : T("Typing English", "打英文"));
+		typing_say(zh);
 	}
 }
 
@@ -636,8 +664,8 @@ judge(const struct stroke *s)
 		ask_key(s->sym, s->shift && !typing_is_char(s->sym));
 		return WAITS;
 	case REAL_MODS: return GOES_ON;
-	case LANGUAGE: change_language((int)s->n[0]); return DONE;
-	case ASIDE: change_aside(); return DONE;
+	case LANGUAGE: passed = true; change_language((int)s->n[0]); return DONE;
+	case ASIDE: passed = true; change_aside(); return DONE;
 	case PICK:
 		if (!pinyin || s->n[1] != state) {
 			return DONE; // that word is not there any more
@@ -729,11 +757,16 @@ tell_language(void)
 static void
 pump(void)
 {
+	static bool dialog;
+	if (dialog != sway_in_dialog()) {
+		dialog = !dialog;
+		real_words(); // they are in another place there
+	}
 	interpret();
 	send_strokes();
 	// The real keyboard is not given back before all it has typed is on its way, or the next key would overtake that.
 	bool wanted = status.has_keyboard && typing_window[0] && chinese();
-	real_fit(wanted, ntyped || nstrokes || wl.echo);
+	real_fit(wanted, ntyped || (typing_words.input[0] && !typing_chinese()) || nstrokes || wl.echo);
 	watch_waiting();
 	tell_language();
 	typing_flush();
@@ -764,7 +797,7 @@ typing_answer(const struct pinyin *p)
 		give_up();
 		words_changed();
 	} else if (asked == CLEAR) {
-		stale = elsewhere = false;
+		stale = elsewhere = passed = false;
 		set_words(NULL);
 		words_changed();
 	} else if (asked == FIRST) {
@@ -853,7 +886,10 @@ typing_key(xkb_keysym_t sym, bool shift, bool ctrl, bool again)
 		toast(T("Typing does not work: no connection to the applications", "现在不能打字：没有连上应用"));
 		return false;
 	}
-	by_real = false;
+	if (by_real) {
+		by_real = false;
+		real_words(); // the small bar goes, and before the key does: that may close the window
+	}
 	type(s);
 	return true;
 }
@@ -911,7 +947,11 @@ typing_turn(int by)
 void
 typing_real_key(uint32_t time, uint32_t code, bool released, xkb_keysym_t sym, bool shift, bool ctrl, bool again)
 {
-	by_real = by_real || !released;
+	if (!released && !by_real) {
+		by_real = true;
+		typing_more.n = 0; // a page of the list on the screen, which closes
+		words_changed();
+	}
 	type((struct stroke){.what = REAL_KEY, .sym = sym, .shift = shift, .ctrl = ctrl, .released = released, .again = again,
 	                     .n = {time, code}});
 }

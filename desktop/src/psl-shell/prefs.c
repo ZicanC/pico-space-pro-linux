@@ -28,6 +28,7 @@
 #define STACKED 560.0     // cards that are not so wide have the controls below the words
 #define PAGE_TOP 28.0
 #define PAGE_END 32.0
+#define MESSAGE 56.0
 #define GROUP_GAP 24.0
 #define ROW 88.0          // a setting with a line about it
 #define TALL 152.0        // the same with the control below
@@ -160,18 +161,62 @@ logs_got(int st, const char *out, void *data)
 	}
 }
 
-// "surroundings … can=yes|no|cpu" is in there when psl-spaced knows about sceneries.
+/*
+ * What psl-spaced can draw around the user, and whether the scenery that is chosen is ready. This program is not connected to
+ * it, so it asks: at the start, and after every choice until the picture is there.
+ */
+
+#define ASK_AGAIN 0.5 // seconds
+#define ASKS 120      // and not for ever: perhaps nobody has taken the choice
+
+static char chosen_scenery[sizeof(settings.environment)];
+static int nasked, ask_timer;
+static bool asking; // the answer is on its way
+
+static void ask_spaced(void *data);
+
+// The value of a key in "surroundings can=yes|no|cpu scenery=NAME ready=0|1 ...", or "": it does not know about sceneries.
+static void
+surroundings(const char *out, const char *key, char *value, size_t size)
+{
+	char line[200] = "", *save = NULL;
+	const char *at = strstr(out, "\nsurroundings ");
+	if (at) {
+		snprintf(line, sizeof(line), "%.*s", (int)strcspn(at + 1, "\n"), at + 1);
+	}
+	value[0] = 0;
+	for (char *w = strtok_r(line, " ", &save); w; w = strtok_r(NULL, " ", &save)) {
+		size_t n = strlen(key);
+		if (!strncmp(w, key, n) && w[n] == '=') {
+			copy_str(value, size, w + n + 1);
+		}
+	}
+}
+
 static void
 spaced_got(int st, const char *out, void *data)
 {
 	(void)data;
 	(void)st;
-	const char *line = strstr(out, "\nsurroundings "), *can = line ? strstr(line, " can=") : NULL;
-	char word[8] = "";
-	if (can && !memchr(line + 1, '\n', (size_t)(can - line - 1))) {
-		sscanf(can, " can=%7[a-z]", word);
+	char can[8], scenery[16], ready[4];
+	asking = false;
+	surroundings(out, "can", can, sizeof(can));
+	surroundings(out, "scenery", scenery, sizeof(scenery));
+	surroundings(out, "ready", ready, sizeof(ready));
+	bool draws = !strcmp(can, "yes"), late = draws && !strcmp(ready, "0");
+	status_surroundings(can, late);
+	if (draws && (late || strcmp(scenery, settings.environment) != 0) && ++nasked < ASKS) {
+		ui_timer_stop(&ask_timer);
+		ask_timer = ui_timer(ASK_AGAIN, ask_spaced, NULL);
 	}
-	status_surroundings(word);
+}
+
+static void
+ask_spaced(void *data)
+{
+	(void)data;
+	ui_timer_stop(&ask_timer);
+	asking = asking || ui_spawn((const char *const[]){"psl-spacectl", "status", NULL}, spaced_got, NULL);
 }
 
 static void
@@ -188,7 +233,6 @@ facts_begin(void)
 	look_again();
 	ui_spawn((const char *const[]){"pacman", "-Q", "psl-desktop", "sway", "monado-pico", NULL}, packages_got, NULL);
 	ui_spawn((const char *const[]){"journalctl", "--disk-usage", NULL}, logs_got, NULL);
-	ui_spawn((const char *const[]){"psl-spacectl", "status", NULL}, spaced_got, NULL);
 }
 
 // The version of a package out of the lines "name version", or "".
@@ -502,7 +546,8 @@ view_card(struct page *g, int k, double x, double y, double w)
 		cairo_set_line_width(g->cr, 3);
 		cairo_stroke(g->cr);
 	}
-	ui_text(g->cr, off ? T("Off", "关") : T(env_info(k)->en, env_info(k)->zh), x, y + h + 9, w,
+	const char *label = off ? T("Off", "关") : T(env_info(k)->en, env_info(k)->zh);
+	ui_text(g->cr, now && !off ? status_scenery(label) : label, x, y + h + 9, w,
 	        (struct ui_text){.size = 14, .weight = now ? 600 : 500, .rgb = now ? UI_TEXT : UI_TEXT2, .align = UI_CENTER});
 }
 
@@ -599,7 +644,8 @@ keyboard(struct page *g)
 static void
 network(struct page *g)
 {
-	char state[128];
+	char state[256];
+	bool fixed = !status.has_wifi || status.wifi_fixed;
 	if (!status.has_wifi) {
 		copy_str(state, sizeof(state), T("This device has no wireless adapter", "这台设备没有无线网卡"));
 	} else if (!status.wifi_on) {
@@ -609,8 +655,12 @@ network(struct page *g)
 	} else {
 		copy_str(state, sizeof(state), status.wifi_name[0] ? status.wifi_name : T("Connected", "已连接"));
 	}
+	if (status.has_wifi && fixed) {
+		size_t n = strlen(state);
+		copy_str(state + n, sizeof(state) - n, T(". This system does not let you switch it here", "。系统不允许在这里开关"));
+	}
 	card(g, 0, ROW + 2 * LINE);
-	toggle(g, "wifi", g->x + g->w - 24, row(g, ROW, "Wi-Fi", state, 88), status.has_wifi && status.wifi_on, !status.has_wifi);
+	toggle(g, "wifi", g->x + g->w - 24, row(g, ROW, "Wi-Fi", state, 88), status.has_wifi && status.wifi_on, fixed);
 	value(g, row(g, LINE, T("Address", "地址"), NULL, 400), facts.addresses[0] ? facts.addresses : T("None", "没有"), 400);
 	value(g, row(g, LINE, T("Name of this device", "这台设备的名字"), NULL, 400), facts.host, 400);
 	card_end(g);
@@ -804,6 +854,43 @@ navigation(struct panel *p, cairo_t *cr, double w)
 	cairo_fill(cr);
 }
 
+// This program has one window. What the shell says in a panel of its own stands here in a line over the end of the page.
+static char said[200];
+static int said_timer;
+
+static void
+say_no_more(void *data)
+{
+	(void)data;
+	said_timer = 0;
+	said[0] = 0;
+	panel_redraw(&prefs);
+}
+
+static void
+say(const char *text)
+{
+	copy_str(said, sizeof(said), text);
+	ui_timer_stop(&said_timer);
+	said_timer = ui_timer(4, say_no_more, NULL);
+	panel_redraw(&prefs);
+}
+
+static void
+message(const struct page *g)
+{
+	bool failed = settings_failed();
+	const char *text = failed ? T("The shell does not answer. Changes have no effect now.", "外壳没有回答，现在改的不会生效。") : said;
+	double y = g->p->h - 16 - MESSAGE;
+	if (text[0]) {
+		ui_box(g->cr, g->x, y, g->w, MESSAGE, CARD_R, failed ? UI_PLATE : UI_TILE_HOT, 1);
+		if (failed) {
+			ui_box(g->cr, g->x, y, g->w, MESSAGE, CARD_R, UI_WARN, 0.25);
+		}
+		ui_text_mid(g->cr, text, g->x + 24, y + MESSAGE / 2, g->w - 48, (struct ui_text){.size = 14, .weight = 600});
+	}
+}
+
 static void
 draw(struct panel *p, cairo_t *cr)
 {
@@ -815,19 +902,15 @@ draw(struct panel *p, cairo_t *cr)
 	g.stacked = g.w < STACKED;
 	g.cw = slider_w = fmin(CONTROL_W, g.w - 48);
 	g.cx = slider_x = g.stacked ? g.x + 24 : g.x + g.w - 24 - g.cw;
-	ui_region(p, "page", UI_SCROLL, nav + 1, 0, p->w - nav - 1, p->h);
 	for (int round = 0; round < 2; round++) {
+		ui_regions_clear(p);
+		ui_region(p, "page", UI_SCROLL, nav + 1, 0, p->w - nav - 1, p->h);
 		g.y = PAGE_TOP - scroll;
-		if (settings_failed()) {
-			ui_box(cr, g.x, g.y, g.w, 56, CARD_R, UI_WARN, 0.25);
-			ui_text_mid(cr, T("The shell does not answer. Changes have no effect now.", "外壳没有回答，现在改的不会生效。"), g.x + 24, g.y + 28, g.w - 48, (struct ui_text){.size = 14, .weight = 600});
-			g.y += 56 + GROUP_GAP;
-		}
 		for (int i = 0; i < NGROUPS; i++) {
 			group_begin(&g, i);
 			contents[i](&g);
 		}
-		page_h = g.y - GROUP_GAP + PAGE_END + scroll;
+		page_h = g.y - GROUP_GAP + PAGE_END + scroll + (settings_failed() ? MESSAGE : 0); // the line covers the end of the page
 		if (scroll <= scroll_end()) {
 			break;
 		}
@@ -837,6 +920,7 @@ draw(struct panel *p, cairo_t *cr)
 		cairo_paint(cr);
 	}
 	navigation(p, cr, nav);
+	message(&g);
 }
 
 static void
@@ -936,6 +1020,11 @@ static void
 changed(unsigned what)
 {
 	(void)what;
+	if (strcmp(chosen_scenery, settings.environment) != 0) { // also the first time
+		copy_str(chosen_scenery, sizeof(chosen_scenery), settings.environment);
+		nasked = 0;
+		ask_spaced(NULL);
+	}
 	toplevel_title(T("Settings", "设置"));
 	panel_redraw(&prefs);
 }
@@ -955,6 +1044,7 @@ static void
 start(void)
 {
 	panel_add(&prefs);
+	toast_instead = say;
 	facts_begin();
 	ui_timer(30, now_and_then, NULL);
 	panel_show(&prefs, NULL);
@@ -996,6 +1086,15 @@ shots(const char *dir)
 		}
 		scroll = fmin(scroll + prefs.h - 40, scroll_end());
 	}
+	struct status before = status;
+	status.preparing = status.has_wifi = status.wifi_fixed = true;
+	copy_str(said, sizeof(said), T("This system does not let you switch Wi-Fi here", "系统不允许在这里开关 Wi-Fi"));
+	scroll = groups[2].y - PAGE_TOP;
+	ui_shot(&prefs, dir, "-preparing", NULL, NULL);
+	scroll = groups[5].y - PAGE_TOP;
+	ui_shot(&prefs, dir, "-wifi", NULL, NULL);
+	status = before;
+	said[0] = 0;
 	copy_str(settings.environment, sizeof(settings.environment), "none");
 	copy_str(status.surroundings, sizeof(status.surroundings), "cpu");
 	scroll = groups[2].y - PAGE_TOP;

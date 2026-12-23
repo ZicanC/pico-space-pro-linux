@@ -8,6 +8,7 @@
  * Keys that mean something to sway, as those with Super, never come here.
  */
 #define _GNU_SOURCE
+#include "sway.h"
 #include "typing.h"
 
 #include "input-method-unstable-v2-client-protocol.h"
@@ -77,9 +78,6 @@ real_send_key(uint32_t time, uint32_t code, bool pressed)
 {
 	// It has not seen the press when that was for the pinyin.
 	if (real.map && real.there[code] != pressed) {
-		if (pressed && bar.mark[0]) {
-			real_left(); // the key may close the window
-		}
 		real.there[code] = pressed;
 		zwp_virtual_keyboard_v1_key(real.keys, time, code, pressed);
 	}
@@ -132,7 +130,7 @@ on_keymap(void *data, struct zwp_input_method_keyboard_grab_v2 *grab, uint32_t f
 	(void)data;
 	(void)grab;
 	char *map = format == WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 && size ? mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0) : MAP_FAILED;
-	// It may be the one that we have given to our own keyboard. Giving it again would never end.
+	// Every grab begins with one. Nearly always our own keyboard has got it already.
 	if (map != MAP_FAILED && (size != real.map_size || memcmp(map, real.map, size) != 0)) {
 		struct xkb_keymap *keymap = xkb_keymap_new_from_buffer(real.context, map, strnlen(map, size), XKB_KEYMAP_FORMAT_TEXT_V1,
 		                                                       XKB_KEYMAP_COMPILE_NO_FLAGS);
@@ -176,6 +174,7 @@ on_key(void *data, struct zwp_input_method_keyboard_grab_v2 *grab, uint32_t seri
 	bool pressed = state == WL_KEYBOARD_KEY_STATE_PRESSED;
 	// sway keeps the key of a binding to itself, but its release comes here.
 	if (code >= KEY_CNT || pressed == real.down[code] || !real.state) {
+		real.alone = 0;
 		return;
 	}
 	xkb_keysym_t sym = common(xkb_state_key_get_one_sym(real.state, code + 8));
@@ -197,6 +196,12 @@ on_key(void *data, struct zwp_input_method_keyboard_grab_v2 *grab, uint32_t seri
 			typing_aside();
 		}
 	}
+}
+
+void
+real_bound(void)
+{
+	real.alone = 0;
 }
 
 static void
@@ -266,9 +271,10 @@ real_fit(bool want, bool busy)
 /*
  * The small bar. sway puts it below the text cursor, or above it when there is no room.
  *
- * It exists only while it can be seen, and no key that may close the window goes on before it has gone. sway 1.12 hangs it
- * on the window with the cursor, and does that again when a dialog has just closed: the next change of the focus then uses
- * memory that is not there any more, and sway ends, with everything that runs in it.
+ * When the window with the cursor closes, sway 1.12 hangs it on that window once more. The next text field that gets the
+ * focus then makes sway use memory that is not there any more, and sway ends, with everything that runs in it. For a dialog
+ * that is the field in the window behind it, at once. So there is no bar in a dialog (the words stand behind the pinyin,
+ * typing.c), elsewhere it exists only while it can be seen, and it goes before a key that may close the window does.
  */
 
 #define PAD 6.0
@@ -442,7 +448,8 @@ spot_at(double x, double y)
 void
 real_words(void)
 {
-	if (real.grab && can_show() && typing_by_real() && (typing_words.input[0] || typing_waits())) {
+	bool dialog = sway_in_dialog();
+	if (real.grab && can_show() && typing_by_real() && !dialog && (typing_words.input[0] || typing_waits())) {
 		ui_timer_stop(&bar.mark_timer);
 		bar.mark[0] = 0;
 		double w = place_words();
@@ -450,6 +457,8 @@ real_words(void)
 		show(w, 2 * PAD + LINE + (bar.nspots ? ROW : 0), draw_words);
 	} else if (!bar.mark[0]) {
 		hide();
+	} else if (dialog) {
+		real_left();
 	}
 }
 
@@ -475,6 +484,10 @@ void
 real_aside(bool chinese)
 {
 	if (!real.grab || !can_show() || keyboard_on()) {
+		return;
+	}
+	if (sway_in_dialog()) {
+		typing_say(chinese);
 		return;
 	}
 	copy_str(bar.mark, sizeof(bar.mark), chinese ? "中" : "英");

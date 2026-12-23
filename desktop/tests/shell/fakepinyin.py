@@ -8,6 +8,7 @@ test may put one of these words into "trouble": it counts once, for the start or
     no          at the start: exit status 3
     slow        at the start: not ready before this file is gone
     hang        never answers again
+    stubborn    whatever it is asked, but for "clear", the pinyin stays as it is
     die         ends
     nonsense    answers something that is not JSON
     early       answers twice
@@ -23,6 +24,8 @@ MARKS = {"comma": "，", "period": "。", "question": "？", "exclam": "！", "c
          "parenright": "）", "backslash": "、", "less": "《", "greater": "》", "bracketleft": "【", "bracketright": "】",
          "asciicircum": "……", "underscore": "——", "dollar": "￥", "grave": "·"}
 PAIRS = {"quotedbl": "“”", "apostrophe": "‘’"}
+SIGNS = "exclam at numbersign percent ampersand asterisk plus slash bar asciitilde braceleft braceright minus equal".split()
+TURNS = {"equal": 1, "Down": 1, "Page_Down": 1, "minus": -1, "Up": -1, "Page_Up": -1}
 folder = os.environ.get("FAKEPINYIN")
 
 
@@ -50,6 +53,7 @@ class Pinyin:
         self.letters, self.cursor, self.chosen = "", 0, []  # chosen: (word, how many letters it stands for)
         self.window = [0, 9]
         self.commit, self.open, self.number = "", set(), False
+        self.stubborn = False
 
     @property
     def done(self):
@@ -89,7 +93,7 @@ class Pinyin:
         return True
 
     def settle(self):
-        while self.letters and self.pick(0):
+        while self.letters and self.pick(self.window[0]):
             pass
         if self.letters:
             self.finish(self.letters)
@@ -97,11 +101,13 @@ class Pinyin:
     def key(self, name, shift):
         number, self.number = self.number, False
         if len(name) == 1 and name.islower() and name.isascii() and not shift:
-            self.letters = self.letters[:self.cursor] + name + self.letters[self.cursor:]
-            self.cursor += 1
+            if len(self.letters) < 100:
+                self.letters = self.letters[:self.cursor] + name + self.letters[self.cursor:]
+                self.cursor += 1
             self.window[0] = 0
             return True
         if self.letters:
+            begin, count = self.window
             if name in ("BackSpace", "Delete", "Left", "Right", "Home", "End", "apostrophe"):
                 self.window[0] = 0
                 if name == "BackSpace" and self.chosen:
@@ -122,7 +128,15 @@ class Pinyin:
                 if name != "space" or not self.pick(self.window[0]):
                     self.finish("" if name == "Escape" else self.letters)
                 return True
-            if len(name) > 1 and name not in MARKS and name not in PAIRS:
+            if name.isdigit() and self.words():
+                if (int(name) or 10) <= count:
+                    self.pick(begin + (int(name) or 10) - 1)
+                return True
+            if name in TURNS and self.words():
+                begin += TURNS[name] * count
+                self.window[0] = max(begin, 0) if begin < len(self.words()) else self.window[0]
+                return True
+            if len(name) > 1 and not any(name in some for some in (MARKS, PAIRS, SIGNS)):
                 return False
             self.settle()
         if name in PAIRS:
@@ -138,7 +152,9 @@ class Pinyin:
     def request(self, line):
         what, *args = line.split()
         self.commit, taken = "", True
-        if what == "key":
+        if self.stubborn and what != "clear":
+            pass
+        elif what == "key":
             taken = self.key(args[0], "shift" in args)
         elif what == "pick":
             taken = self.pick(int(args[0]))
@@ -146,7 +162,7 @@ class Pinyin:
             self.window = [int(args[0]), min(int(args[1]), 100)]
         elif what == "clear":
             self.finish("")
-            self.commit, self.open = "", set()
+            self.commit, self.open, self.stubborn = "", set(), False
         words, (begin, n) = [w for w, _ in self.words()] if self.letters else [], self.window
         preedit, cursor = self.preedit()
         return {"taken": taken, "commit": self.commit, "input": self.letters, "preedit": preedit, "cursor": cursor,
@@ -168,9 +184,10 @@ def main():
     say('{"ready":true}')
     for line in iter(sys.stdin.readline, ""):
         log(line.rstrip("\n"))
-        kind = trouble("hang", "die", "nonsense", "early")
-        while kind == "hang":
-            time.sleep(1)
+        kind = trouble("hang", "die", "nonsense", "early", "stubborn")
+        while kind == "hang" and os.path.exists(folder):
+            time.sleep(0.1)
+        p.stubborn = p.stubborn or kind == "stubborn"
         if kind == "die":
             sys.exit(1)
         if kind == "nonsense":

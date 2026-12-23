@@ -241,7 +241,7 @@ class Shell:
             self.send("picture", ("file", m["file"]), ("ok", 0), ("why", self.view))
 
     def _on_win(self, m, pairs, fds):
-        """raise, min, restore, lock, unlock, only, unonly: as the real one, but without places"""
+        """raise, min, restore, lock, unlock, only, unonly, vacant: as the real one, but without places and pictures"""
         w, do = self.windows.get(m["id"]), m["do"]
         if not w:
             self._error("win about an unknown window: %r" % m)
@@ -256,7 +256,7 @@ class Shell:
             self.window(w["id"], locked=int(do == "lock"))
         elif do in ("only", "unonly"):
             self.window(w["id"], only=int(do == "only"))
-        else:
+        elif do != "vacant":
             self._error("win do=%s" % do)
 
     def _is_shown(self, p, depth=0):

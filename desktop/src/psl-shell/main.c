@@ -100,12 +100,18 @@ on_action(const struct sm_msg *m)
 static void
 on_command(const struct sm_msg *m)
 {
-	char text[1024];
+	char text[4096];
 	char *argv[32];
 	int argc = 0;
 	copy_str(text, sizeof(text), sm_get_or(m, "text", ""));
-	for (char *save = NULL, *w = strtok_r(text, " ", &save); w && argc < 31; w = strtok_r(NULL, " ", &save)) {
+	for (size_t n = strlen(text); n > 0 && text[n - 1] == ' '; n--) {
+		text[n - 1] = 0;
+	}
+	for (char *save = NULL, *w = strtok_r(text, " ", &save); w && argc < 31;) {
 		argv[argc++] = w;
+		// These end with one text: there are blanks in the names of some applications.
+		int last = !strcmp(argv[0], "set") ? 2 : !strcmp(argv[0], "launch") ? 1 : 31;
+		w = strtok_r(NULL, argc == last ? "" : " ", &save);
 	}
 	argv[argc] = NULL;
 	if (argc == 2 && !strcmp(argv[0], "open")) {
@@ -238,5 +244,6 @@ main(int argc, char **argv)
 	ui_connect(path);
 	int rc = ui_run();
 	settings_flush();
+	picture_end();
 	return rc;
 }

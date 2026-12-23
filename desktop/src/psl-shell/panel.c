@@ -338,6 +338,12 @@ ui_region(struct panel *p, const char *name, enum ui_kind kind, double x, double
 }
 
 void
+ui_regions_clear(struct panel *p)
+{
+	p->priv->nreg = 0;
+}
+
+void
 ui_tip(struct panel *p, const char *region, const char *text)
 {
 	struct panel_priv *v = p->priv;

@@ -5,7 +5,7 @@ minute.
 
     python3 -B test_prefs.py [-v] [name of a test]
 """
-import contextlib, json, os, signal, subprocess, time, unittest
+import contextlib, json, os, re, signal, subprocess, time, unittest
 
 from test_view import SHELL, W, Session, ctl, nodes, seen, until, where
 
@@ -22,22 +22,28 @@ class Settings(Session):
 
     def setUp(self):
         super().setUp()
-        if not seen(APP):
+        if not seen(self.win):
             self.open()
+
+    @property
+    def win(self):
+        """Its name, which is another one while the shell still remembers the window before it"""
+        there = nodes()
+        return max((id for id in there if re.fullmatch(APP + r"(-\d+)?", id)), key=lambda id: there[id]["visible"], default=APP)
 
     def open(self):
         if not seen("library"):
             ctl("home")
             until(lambda: seen("library"), "the library")
         self.click("library", "app:" + APP)
-        until(lambda: seen(APP), "the window")
-        until(lambda: seen("bar:" + APP), "the bar")
+        until(lambda: seen(self.win), "the window")
+        until(lambda: seen("bar:" + self.win), "the bar")
         until(lambda: not seen("library"), "the library to go")
 
     def at(self, x, y):
         """Where a pixel of the window is on the screen"""
-        n = seen(APP)
-        cx, cy, w, h = where(APP)
+        n = seen(self.win)
+        cx, cy, w, h = where(self.win)
         return cx + (x / n["w"] - 0.5) * w, cy + (y / n["h"] - 0.5) * h
 
     def tap(self, x, y):
@@ -56,7 +62,7 @@ class Settings(Session):
     def window(self):
         """The window itself, not how it looks in the space: a function that gives the colour of a pixel"""
         path = self.rig.path("window.ppm")
-        self.assertTrue(ctl("dump", APP, path).startswith("OK"))
+        self.assertTrue(ctl("dump", self.win, path).startswith("OK"))
         with open(path, "rb") as f:
             self.assertEqual(f.readline(), b"P6\n")
             w, h = map(int, f.readline().split())
@@ -101,18 +107,18 @@ class Settings(Session):
         return look(json.loads(subprocess.run(["swaymsg", "-r", "-t", "get_tree"], stdout=subprocess.PIPE, text=True).stdout))
 
     def test_10_window_size(self):
-        n = seen(APP)
+        n = seen(self.win)
         self.assertEqual((n["w"], n["h"]), (1280, 800))
         self.group("windows")
         self.wait_colour(ACCENT, RIGHT - 296 + 4 + 48, WINDOW_SIZE - 18, "large is chosen")
-        wide = where(APP)[2]
+        wide = where(self.win)[2]
         self.choose(WINDOW_SIZE, 2, 3)
-        until(lambda: where(APP)[2] < wide * 0.9, "the windows to become smaller")
+        until(lambda: where(self.win)[2] < wide * 0.9, "the windows to become smaller")
         until(lambda: self.saved().get("window_size") == "small", "the file")
         self.wait_colour(ACCENT, RIGHT - 296 + 4 + 240, WINDOW_SIZE - 18, "small is chosen")
-        self.assertEqual((seen(APP)["w"], seen(APP)["h"]), (1280, 800))
+        self.assertEqual((seen(self.win)["w"], seen(self.win)["h"]), (1280, 800))
         self.choose(WINDOW_SIZE, 0, 3)
-        until(lambda: abs(where(APP)[2] - wide) < 2, "the windows to become large again")
+        until(lambda: abs(where(self.win)[2] - wide) < 2, "the windows to become large again")
         until(lambda: self.saved().get("window_size") == "large", "the file")
 
     def immersion(self):
@@ -174,6 +180,20 @@ class Settings(Session):
         self.tap(RIGHT - 96 - 24 - 104 - 36, line)
         until(lambda: self.saved().get("hidden") == "", "the file")
 
+    def test_14a_a_name_with_blanks(self):
+        """The file of an application can have any name. It is in the lists then, also when something else in them is changed."""
+        path = "home/.local/share/applications/My  Game.desktop"
+        self.rig.write(path, "[Desktop Entry]\nType=Application\nName=My Game\nExec=true\n")
+        self.addCleanup(os.remove, self.rig.path(path))
+        until(lambda: "app:My  Game" in self.regions("library", "app:"), "the new application")
+        self.group("apps")
+        time.sleep(0.5)
+        order = [n[4:] for n in self.regions("library", "app:")]
+        for name, dock in (("My  Game", "psl-probe,My  Game"), ("psl-probe", "My  Game"), ("psl-probe", "My  Game,psl-probe"),
+                           ("My  Game", "psl-probe")):
+            self.tap(RIGHT - 96 - 24 - 36, 64 + 64 * order.index(name) + 32)
+            until(lambda: self.saved().get("dock") == dock, dock + " in the file")
+
     def wait_scenery(self, name, immersion):
         """In the file, and in the window"""
         until(lambda: (self.saved()["environment"], self.immersion()) == (name, immersion), "%s and %g in the file" % (name, immersion))
@@ -224,27 +244,54 @@ class Settings(Session):
             colour = self.window()
             return [colour(x, y) for y in range(108, 136) for x in range(360, 900)]
         usual = words()
-        os.mkdir(self.rig.path("bin"))
+        with self.told("can=cpu scenery=none"):
+            until(lambda: words() != usual, "other words")
+            with self.frozen("shell"):
+                self.tap(*CARD["lake"])
+                until(lambda: self.scenery() == (["lake"], 0), "the ring, and no immersion")
+                self.tap(*CARD["none"])
+                until(lambda: self.scenery() == (["none"], 0), "the ring, and no immersion")
+
+    def test_18_getting_ready(self):
+        """The picture of a scenery is computed first. Until it is there, "Getting ready" is below its card."""
+        def width():
+            colour, (x, y) = self.window(), CARD["lake"]
+            return len({i for i in range(x - 80, x + 80) for j in range(y + 56, y + 76) if max(colour(i, j)) > 0x80})
+        with self.told("can=yes scenery=lake ready=0"):
+            self.group("windows")
+            name = width()
+            self.assertGreater(name, 10)
+            self.tap(*CARD["lake"])
+            until(lambda: self.scenery()[0] == ["lake"] and width() > 1.4 * name, "other words")
+            time.sleep(1.5)
+            self.assertGreater(width(), 1.4 * name)
+            self.rig.write("bin/new", "can=yes scenery=lake ready=1")
+            os.replace(self.rig.path("bin/new"), self.rig.path("bin/line"))
+            until(lambda: 0.8 * name < width() < 1.25 * name, "its name")
+            self.tap(*CARD["none"])
+            self.wait_scenery("none", 0)
+
+    @contextlib.contextmanager
+    def told(self, line):
+        """Another window, which is told this about the surroundings instead of what psl-spaced says"""
+        os.makedirs(self.rig.path("bin"), exist_ok=True)
+        self.rig.write("bin/line", line)
         self.rig.write("bin/psl-spacectl", """#!/bin/sh
-/usr/bin/psl-spacectl "$@" | { [ "$1" = status ] && sed 's/^surroundings .*/surroundings can=cpu scenery=none/' || cat; }
+/usr/bin/psl-spacectl "$@" | { [ "$1" = status ] && sed "s/^surroundings .*/surroundings $(cat "${0%/*}/line")/" || cat; }
 """)
         os.chmod(self.rig.path("bin/psl-spacectl"), 0o755)
         self.test_90_closing()
-        time.sleep(0.3)  # then the shell knows, and the next window gets the same name
         path = os.environ["PATH"]
         os.environ["PATH"] = self.rig.path("bin") + ":" + path
-        self.addCleanup(os.environ.__setitem__, "PATH", path)
-        program = self.rig.run("prefs", SHELL, "--settings")
-        until(lambda: seen("bar:" + APP), "the window")
-        os.environ["PATH"] = path
-        self.group("windows")
-        until(lambda: words() != usual, "other words")
-        with self.frozen("shell"):
-            self.tap(*CARD["lake"])
-            until(lambda: self.scenery() == (["lake"], 0), "the ring, and no immersion")
-            self.tap(*CARD["none"])
-            until(lambda: self.scenery() == (["none"], 0), "the ring, and no immersion")
-        self.test_90_closing()
+        try:
+            program = self.rig.run("prefs", SHELL, "--settings")
+        finally:
+            os.environ["PATH"] = path
+        until(lambda: seen("bar:" + self.win), "the window")
+        try:
+            yield
+        finally:
+            self.test_90_closing()
         self.assertEqual(program.wait(10), 0)
 
     @contextlib.contextmanager
@@ -290,28 +337,26 @@ class Settings(Session):
         self.wait_colour(ACCENT, RIGHT - 296 + 4 + 144, SECOND - 18, "standard")
         self.rig.kill("shell")
         self.choose(SECOND, 2, 3)
-        self.keyboard.press("home")
-        until(lambda: self.shown(700, 56)[0] > 0x30, "the line that says so")
+        line = 1100, 800 - 16 - 28  # over the end of the page, behind the words
+        until(lambda: self.shown(*line)[0] > 0x38, "the line that says so")
         self.rig.start("shell", SHELL)
-        until(lambda: seen("bar:" + APP), "the shell")
+        until(lambda: seen("bar:" + self.win), "the shell")
         self.assertEqual(self.saved()["pinch"], "standard")
         self.group("interaction")
         self.wait_colour(ACCENT, RIGHT - 296 + 4 + 144, SECOND - 18, "standard")
         self.choose(SECOND, 2, 3)
         until(lambda: self.saved()["pinch"] == "firm", "the file")
-        self.keyboard.press("home")
-        until(lambda: self.shown(700, 56)[0] < 0x30, "the line to go")
-        self.group("interaction")
+        until(lambda: self.shown(*line)[0] < 0x38, "the line to go")
         self.choose(SECOND, 1, 3)
         until(lambda: self.saved()["pinch"] == "standard", "the file")
 
     def test_40_narrow(self):
         """A corner of the window is pulled in: the list of the groups has only its pictures, and still works"""
-        x, y, w, h = where(APP)
+        x, y, w, h = where(self.win)
         self.drag(x + w / 2 + 8, y + h / 2 + 8, x + w * 0.18, y + h / 2)
-        until(lambda: seen(APP)["w"] < 900, "the smaller window")
+        until(lambda: seen(self.win)["w"] < 900, "the smaller window")
         time.sleep(0.5)
-        n = seen(APP)
+        n = seen(self.win)
         each = min(52, max(48, (n["h"] - 32) / 10))
         self.tap(40, 20 + 7 * each + each / 2)
         self.wait_colour(TILE, 20, 20 + 7 * each + each / 2, "storage")
@@ -319,10 +364,10 @@ class Settings(Session):
         self.wait_colour(TILE, 20, 20 + each / 2, "general")
 
     def test_90_closing(self):
-        self.click("bar:" + APP, "close")
-        until(lambda: APP not in nodes(), "the window to go")
-        for program in "psl-shell --settings", "psl-desktopctl reap":
-            until(lambda: subprocess.run(["pgrep", "-f", program], stdout=subprocess.DEVNULL).returncode != 0, program + " to end")
+        win = self.win
+        self.click("bar:" + win, "close")
+        until(lambda: win not in nodes(), "the window to go")
+        until(lambda: subprocess.run(["pgrep", "-f", "psl-shell --settings"], stdout=subprocess.DEVNULL).returncode != 0, "the program to end")
 
 
 if __name__ == "__main__":

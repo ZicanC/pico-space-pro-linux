@@ -94,9 +94,15 @@ toast_draw(struct panel *p, cairo_t *cr)
 static struct moment message = {
     .p = {.id = "toast", .kind = "toast", .draw = toast_draw, .shown = moment_shown, .data = &message}};
 
+void (*toast_instead)(const char *text);
+
 void
 toast_icon(const char *icon, const char *text)
 {
+	if (toast_instead) {
+		toast_instead(text);
+		return;
+	}
 	copy_str(toast_picture, sizeof(toast_picture), icon ? icon : "");
 	copy_str(toast_text, sizeof(toast_text), text);
 	for (char *c = toast_text; *c; c++) {

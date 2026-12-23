@@ -107,6 +107,9 @@ read_file(const char *path, size_t max)
 	return buf;
 }
 
+// Without fsync: with a busy disk that takes seconds, in which the shell would do nothing else, not even give a key back that
+// it has taken. After a power cut the file is the old one or the new one all the same: ext4 writes what is in a file that
+// replaces another one before the rename (auto_da_alloc, the default).
 bool
 write_file(const char *path, const char *text)
 {
@@ -135,8 +138,7 @@ write_file(const char *path, const char *text)
 		}
 		done += (size_t)got;
 	}
-	bool ok = done == n && fsync(fd) == 0;
-	ok = close(fd) == 0 && ok;
+	bool ok = close(fd) == 0 && done == n;
 	ok = ok && rename(tmp, path) == 0;
 	if (!ok) {
 		unlink(tmp);

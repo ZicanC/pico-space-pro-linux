@@ -7,10 +7,11 @@ psl-spaced, small scripts for psl-spacectl, psl-desktopctl and the mixer, a thre
 
 PSL_SHELL_PICTURES=DIR keeps pictures of some panels. Contract: desktop/docs/05-shell.md 3.4, 6.6, 6.7, 7, 8.8, 9.3 to 9.5, 10.1.
 """
-import json, os, random, re, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time, unittest, zlib
+import os, random, re, shutil, signal, struct, subprocess, sys, tempfile, threading, time, unittest, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakespaced import Shell
+from fakesway import FakeSway
 
 EXE = os.environ.get("PSL_SHELL") or shutil.which("psl-shell") or "/usr/lib/psl-desktop/psl-shell"
 PICTURES = os.environ.get("PSL_SHELL_PICTURES")
@@ -32,75 +33,6 @@ cp "$d/window.ppm" "$3" && echo OK
 DESKTOPCTL = """#!/bin/sh
 echo "$*" >> "$(dirname "$0")/psl-desktopctl.log"
 """
-
-
-class FakeSway(threading.Thread):
-    """So much of sway's IPC that windows have names and can be closed: one window in every workspace desk-<id>."""
-
-    def __init__(self, path):
-        super().__init__(daemon=True)
-        self.cons, self.commands, self.listeners, self.next = {}, [], [], 10
-        self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.server.bind(path)
-        self.server.listen(8)
-        self.start()
-
-    def run(self):
-        with self.server:
-            try:
-                while True:
-                    threading.Thread(target=self.serve, args=(self.server.accept()[0],), daemon=True).start()
-            except OSError:
-                pass  # stop()
-
-    def stop(self):
-        self.server.shutdown(socket.SHUT_RDWR)
-        self.join()
-
-    def serve(self, conn):
-        with conn, conn.makefile("rb") as f:
-            for head in iter(lambda: f.read(14), b""):
-                size, kind = struct.unpack("=II", head[6:])
-                self.answer(conn, kind, f.read(size).decode())
-
-    def answer(self, conn, kind, text):
-        if kind == 0:
-            self.commands.append(text)
-            self.say(conn, 0, [{"success": True}])
-            kill = re.match(r"\[con_id=(\d+)\] kill", text)
-            if kill:
-                self.cons = {k: c for k, c in self.cons.items() if c["id"] != int(kill.group(1))}
-                self.event("close")
-        elif kind == 2:
-            self.say(conn, 2, {"success": True})
-            self.listeners.append(conn)
-        elif kind == 4:
-            self.say(conn, 4, self.tree())
-
-    @staticmethod
-    def say(conn, kind, what):
-        text = json.dumps(what).encode()
-        conn.sendall(b"i3-ipc" + struct.pack("=II", len(text), kind) + text)
-
-    def event(self, change, con={}):
-        for conn in self.listeners:
-            self.say(conn, 0x80000003, {"change": change, "container": con})
-
-    def add(self, id, app_id, title):
-        self.next += 1
-        # No process has such a number: whatever goes wrong, nothing is killed.
-        self.cons[id] = {"type": "con", "id": self.next, "pid": 2 ** 22 + self.next, "app_id": app_id, "name": title}
-        self.event("new")
-
-    def title(self, id, title):
-        self.cons[id]["name"] = title
-        self.event("title", self.cons[id])
-
-    def tree(self):
-        return {"type": "root", "name": "root", "id": 1, "nodes": [
-            {"type": "output", "name": "HEADLESS-%d" % c["id"], "id": 1000 + c["id"], "nodes": [
-                {"type": "workspace", "name": "desk-" + id, "id": 2000 + c["id"], "nodes": [c], "focus": [c["id"]]}]}
-            for id, c in self.cons.items()]}
 
 
 class Bus:
@@ -675,6 +607,31 @@ class Scenery(Machine):
         self.s.cmd("set environment clouds")
         self.told("clouds", "0.5")
 
+    def test_almost_no_immersion(self):
+        """The crown and the slider seldom stop at exactly 0. Nobody would see anything of the scenery he has just chosen."""
+        for value, then in ("0.01", "0.5"), ("0.09", "0.5"), ("0.1", "0.1"):
+            self.s.cmd("set environment none")
+            self.s.cmd("set immersion " + value)
+            self.told("none", value)
+            self.pinch("lake", then, ACCENT)
+            self.pinch("none", value, TILE)
+        self.s.send("immersion", ("value", 0.05), ("phase", "move"))
+        self.s.send("immersion", ("value", 1.4e-17), ("phase", "end"))
+        self.pinch("lake", "0.5", ACCENT)
+
+    def test_getting_ready(self):
+        """The picture of a scenery is computed first. Until it is there the tile says so."""
+        self.pinch("lake", "0.5", ACCENT)
+        lake = self.second_line("environment")
+        for end in lambda: self.s.send("surroundings", ("ready", 1)), self.s.again:  # a new psl-spaced begins from the start
+            self.s.send("surroundings", ("ready", 0))
+            self.s.wait(lambda: self.second_line("environment") != lake, text="another line")
+            self.assertEqual(self.edge("control", "environment"), ACCENT)
+            self.keep("control", "control-scenery-getting-ready")
+            end()
+            self.s.wait_shown("control")
+            self.s.wait(lambda: self.second_line("environment") == lake, text="its name")
+
     def test_the_next_start(self):
         """What is in the file is not changed, and the scenery there is the last one"""
         for immersion in "0", "0.7":
@@ -811,6 +768,14 @@ class Snapshots(Machine):
         self.message("screenshot")
         self.assertEqual(self.files(), [])
 
+    def start_again(self):
+        """psl-shell has ended, and is started again in the same session"""
+        self.s.sock.close()
+        self.s.errors.close()
+        self.s.panels = {}
+        self.s.start()
+        self.s.wait_shown("library")
+
     def raw(self):
         """The files that psl-spaced has written for it and that are still there"""
         return [f for f in os.listdir(self.s.dir) if f.startswith("psl-shell-picture")]
@@ -897,14 +862,49 @@ class Snapshots(Machine):
             self.assertEqual(struct.unpack(">2I", f.read(24)[16:]), (side, side))
 
     def test_the_end_in_the_middle(self):
-        """psl-shell ends while it is saving a picture: there is none then, not a half one"""
-        self.s.view = b"P6\n3000 3000\n255\n" + os.urandom(3 * 3000 * 3000)
+        """psl-shell ends while it is saving a picture. It still gets three seconds: then it is all there, or nothing is"""
+        folder = os.path.join(self.s.dir, "Pictures")
+
+        def end():
+            self.s.wait(lambda: os.path.isdir(folder) and os.listdir(folder), text="the beginning of the file")
+            self.assertEqual(self.files(), [], "it has its name already: the picture is too small for this test")
+            begin = time.monotonic()
+            self.s.proc.terminate()
+            self.assertEqual(self.s.proc.wait(10), 0)
+            self.assertEqual(self.raw(), [])
+            return time.monotonic() - begin
+        # One that is soon through
+        side = 1200
+        self.s.view = b"P6\n%d %d\n255\n" % (side, side) + os.urandom(3 * side * side)
         self.s.cmd("screenshot view")
         self.did("picture")
-        self.s.wait(lambda: os.path.isdir(os.path.join(self.s.dir, "Pictures")) and os.listdir(os.path.join(self.s.dir, "Pictures")))
-        self.s.proc.terminate()
-        self.assertEqual(self.s.proc.wait(10), 0)
-        self.assertEqual(self.files(), [])
+        end()
+        self.assertEqual(len(os.listdir(folder)), 1)
+        with open(self.files()[0], "rb") as f:
+            data = f.read()
+        self.assertEqual((struct.unpack(">2I", data[16:24]), data[-8:-4]), ((side, side), b"IEND"))
+        # One that is not: with only four values in it, all of it is short repetitions, and that takes longest
+        shutil.rmtree(folder)
+        self.start_again()
+        side = 4500
+        self.s.view = b"P6\n%d %d\n255\n" % (side, side) + os.urandom(3 * side * side).translate(bytes(i & 3 for i in range(256)))
+        self.s.cmd("screenshot view")
+        self.did("picture")
+        self.assertGreater(end(), 2.9)
+        self.assertEqual(os.listdir(folder), [])
+
+    def test_what_a_crash_has_left(self):
+        """The raw picture is large, and in a folder that is in the memory"""
+        self.s.view = None
+        self.s.cmd("screenshot view")
+        name = self.did("picture")["file"]
+        with open(name, "wb") as f:
+            f.write(b"P6\n2 1\n255\n" + bytes(range(6)))
+        self.s.proc.kill()
+        self.s.proc.wait()
+        self.assertEqual(self.raw(), [os.path.basename(name)])
+        self.start_again()
+        self.assertEqual(self.raw(), [])
 
     def test_keys_and_commands(self):
         """What is not said is as the setting says; nothing is closed for it."""

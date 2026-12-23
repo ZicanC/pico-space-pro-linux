@@ -314,6 +314,9 @@ class Session(unittest.TestCase):
 
     def app(self):
         """The application is open, stands in front of the user and nothing else is in the way"""
+        if APP not in nodes():  # nor is anything left of the last one, or the next one gets another name
+            until(lambda: subprocess.run(["pgrep", "-f", "psl-desktopctl reap"], stdout=subprocess.DEVNULL).returncode, "the end of the last one")
+            time.sleep(0.3)
         if not seen(APP):
             if not seen("library"):
                 ctl("home")
@@ -509,10 +512,16 @@ class Desktop(Session):
         self.click(APP)
         self.keyboard.press("super", "k")
         until(lambda: seen("keyboard"), "the keyboard")
-        n = len(told(self.rig))
-        self.click("keyboard", "key:q")
-        self.click("keyboard", "key:p")
-        until(lambda: "".join(e["bytes"] for e in told(self.rig, n) if e["type"] == "key") == "qp", "the letters")
+        before = seen(APP)["p"]
+        for dx, dy in (0, 0), (40, 0), (-40, 70), (0, -70):  # wherever the window is, and the keyboard with it
+            x, y, _, _ = where(BAR, "move")
+            if dx or dy:
+                self.drag(x, y, x + dx, y + dy)
+            n = len(told(self.rig))
+            for key in "qpagzm":
+                self.click("keyboard", "key:" + key)
+            until(lambda: "".join(e["bytes"] for e in told(self.rig, n) if e["type"] == "key") == "qpagzm", "the letters, %d %d" % (dx, dy))
+        self.assertNear(before, seen(APP)["p"], 0.03, "back at its place")
         self.click("keyboard", "hide")
         until(lambda: not seen("keyboard"), "the end of the keyboard")
 
@@ -655,7 +664,7 @@ class Desktop(Session):
         """The other hand pinches as well: larger and smaller, which is the wheel with Ctrl (5.6)"""
         x, y, w, h = self.app()
         size = seen(APP)
-        for steps, button, word in ((3, 80, "larger"), (-3, 81, "smaller")):  # 64 and 65 with Ctrl
+        for steps, button, word in ((3, 80, "larger"), (-3, 81, "smaller")) * 2:  # 64 and 65 with Ctrl
             n, start = len(told(self.rig)), len(self.events())
             self.go(x - w / 5, y + h / 5)
             time.sleep(0.25)
@@ -676,6 +685,11 @@ class Desktop(Session):
                 self.assertNear((e["x"], e["y"]), (size["w"] * 0.3, size["h"] * 0.7), 4, "where the eyes were")
             does = [e["do"] for e in self.events(start) if e["type"] == "pointer" and e["do"] != "move"]
             self.assertEqual(does, [word] * 3)
+            if word == "smaller" and not seen("keyboard"):  # once more with something else close to the hands
+                ctl("shell", "keyboard")
+                until(lambda: seen("keyboard") and seen("keyboard")["a"] == 1, "the keyboard")
+        ctl("shell", "keyboard")
+        until(lambda: not seen("keyboard"), "the end of the keyboard")
         n = len(told(self.rig))
         self.click(APP)  # and a click is a click again
         until(lambda: self.clicks(n), "the click")
@@ -1251,6 +1265,58 @@ class Desktop(Session):
         finally:
             p.terminate()
             self.assertEqual(p.wait(10), 0)
+
+    def test_59c_a_place_without_a_window(self):
+        """An application has closed its window, and what is left is a black output. The last picture of the window stays for
+        a moment, longer when psl-shell says that another window may come. A picture of the view waits until that is over."""
+        x, y, w, h = self.app()
+        at, path = (x - w / 4, y - h / 4), self.rig.path("place.ppm")
+
+        def tidy():
+            with open(self.rig.path("rt/psl-desktop/shell-apps")) as f:
+                return APP not in nodes() and not f.read()
+        self.addCleanup(until, tidy, "psl-shell to take the place away")
+        client = self.stand_in()
+
+        def closes(*words):
+            """Its program ends, and this is said. Returns when that was"""
+            self.assertEqual(subprocess.run(["pkill", "-f", "foot --title Probe"]).returncode, 0)
+            if words:
+                client.say("win", ("id", APP), ("do", *words))
+            return time.monotonic()
+
+        def bright():
+            return max(abs(a - b) for a, b in zip(self.colour(self.picture(), *at), FIELDS[0])) < 12
+
+        def opens():
+            n = len(told(self.rig))
+            subprocess.run(["swaymsg", "workspace desk-%s; exec foot --title Probe -e python3 -B %s/probe.py %s" % (
+                APP, HERE, self.rig.path("probe.jsonl"))], stdout=subprocess.DEVNULL, check=True)
+            until(lambda: len(told(self.rig)) > n, "another window")
+        until(bright, "the window behind nothing")
+        begin = closes()
+        until(lambda: not bright(), "the last picture to go")
+        self.assertTrue(0.9 < time.monotonic() - begin < 2.5, "it stayed for %.2f s" % (time.monotonic() - begin))
+        self.assertEqual(self.colour(self.picture(), *at), (0, 0, 0))
+        # A program shows a picture of itself while it starts, and then its window
+        opens()
+        until(bright, "the picture of the new one")
+        begin = closes("vacant")
+        while time.monotonic() < begin + 2:
+            self.assertTrue(bright(), "after %.2f s" % (time.monotonic() - begin))
+        opens()
+        while time.monotonic() < begin + 4.5:
+            self.assertTrue(bright(), "after %.2f s" % (time.monotonic() - begin))
+        # The picture of the view has the same as what is seen afterwards, not a black window that nobody has seen yet
+        begin = closes("vacant")
+        time.sleep(0.3)
+        client.say("picture", ("file", path))
+        self.assertEqual(client.picture(path + "2")["why"], "busy")
+        self.assertEqual(client.hear("picture")["ok"], "1")
+        self.assertTrue(2.8 < time.monotonic() - begin < 5, "it came after %.2f s" % (time.monotonic() - begin))
+        self.assertFalse(bright())
+        there = 1024 + 1024 * (at[0] - W / 2) / SIZE, 768 + 1024 * (at[1] / SIZE - UP)
+        self.assertEqual(self.colour(self.photo(path), *there, 2048), (0, 0, 0))
 
     def test_60_the_window_closes(self):
         self.app()

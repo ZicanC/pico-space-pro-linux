@@ -135,6 +135,7 @@ struct panel *panel_find(const char *id);
 
 // Declares a region. Only while the draw function of p runs.
 void ui_region(struct panel *p, const char *name, enum ui_kind kind, double x, double y, double w, double h);
+void ui_regions_clear(struct panel *p); // it is drawn once more from the beginning
 // The name of a button, shown after it has been looked at for half a second. After ui_region() of this region.
 void ui_tip(struct panel *p, const char *region, const char *text);
 bool ui_hot(const struct panel *p, const char *region);
