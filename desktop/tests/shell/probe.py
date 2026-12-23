@@ -27,9 +27,19 @@ def draw(*_):
     say(type="size", rows=rows, cols=cols, w=w, h=h)
 
 
+def text_field(*_):
+    """SIGUSR1: from now on (or no longer) this is a place to write: the input method is told, and what arrives is shown."""
+    global writing
+    writing = not writing
+    sys.stdout.write("\033[?737769h\033[?25h\033[8;12H" if writing else "\033[?737769l\033[?25l")
+    sys.stdout.flush()
+
+
+writing = False
 old = termios.tcgetattr(0)
 tty.setraw(0)
 signal.signal(signal.SIGWINCH, draw)
+signal.signal(signal.SIGUSR1, text_field)
 # The title; all mouse events, in pixels; no input method, so that the keyboard of the shell only comes when it is called.
 sys.stdout.write("\033]2;Probe\007\033[?1003h\033[?1006h\033[?1016h\033[?737769l")
 draw()
@@ -52,6 +62,9 @@ try:
                 break  # the rest is still to come
             else:
                 say(type="key", bytes=buf[:1].decode("latin-1"))
+                if writing:
+                    sys.stdout.buffer.write(buf[:1])
+                    sys.stdout.flush()
                 buf = buf[1:]
 finally:
     termios.tcsetattr(0, termios.TCSADRAIN, old)

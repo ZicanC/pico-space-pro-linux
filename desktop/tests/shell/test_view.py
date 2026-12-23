@@ -152,7 +152,7 @@ class Client:
         self.s.settimeout(15)
         self.s.connect(os.environ["XDG_RUNTIME_DIR"] + "/psl-desktop/shell.sock")
         self.say("hello", ("version", 1))
-        self.hear("hello")
+        self.hello = self.hear("hello")
 
     def say(self, verb, *pairs, fds=()):
         socket.send_fds(self.s, [encode(verb, *pairs)], fds)

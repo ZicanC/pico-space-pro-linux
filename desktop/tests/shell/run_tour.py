@@ -78,6 +78,11 @@ def probe_count(what):
     return n
 
 
+def typed():
+    """The text that the probe has got from a keyboard"""
+    return b"".join(e["bytes"].encode("latin-1") for e in read(probe_file) if e.get("type") == "key").decode("utf-8", "replace")
+
+
 def met(cond):
     kind, args = cond[0], cond[1:]
     if kind in ("shown", "hidden", "gone"):
@@ -91,6 +96,12 @@ def met(cond):
         return bool(hover) and hover[-1].get("object") == args[0] and hover[-1].get("region") == args[1]
     if kind == "probe":
         return probe_count(args[0]) >= args[1]
+    if kind == "typed":
+        return typed() == args[0]
+    if kind == "around":  # the picture args[0], or none, open as far as immersion args[1] says (6.6), to a row of it
+        m = re.search(r"^surroundings can=yes scenery=(\S+) ready=1 half=([0-9.]+) seen=([0-9.]+) ", ctl("status"), re.M)
+        half = 180 if args[1] >= 1 else 99 * args[1]
+        return bool(m) and m[1] == args[0] and abs(float(m[2]) - half) < 0.2 and float(m[3]) == (args[0] != "none")
     raise ValueError("unknown condition %r" % (cond,))
 
 
@@ -123,7 +134,7 @@ def mono():
     return "%.3f" % (int(m[1]) / 1e9) if m else "0"
 
 
-def shot(name):
+def shot(name, view):
     global timeouts
     settle()
     full = prefix + name
@@ -147,6 +158,8 @@ def shot(name):
     else:
         run("grim", "-o", shot_by.split(":", 1)[1], "-t", "ppm", os.path.join(results, full + ".ppm"))
     keep(name + ".meta", "mono_before=%s\nmono_after=%s\nhow=%s\n" % (before, mono(), shot_by))
+    if view:
+        ctl("dump", "view", os.path.join(results, full + "-view.ppm"))
     say("shot %s" % full)
 
 
@@ -164,7 +177,7 @@ for i, stop in enumerate(plan["stops"]):
     for cond in stop["wait"]:
         wait("%s: %s" % (stop["name"], " ".join(map(str, cond))), lambda: met(cond), 30)
     if stop["shot"]:
-        shot(stop["name"])
+        shot(stop["name"], stop["view"])
     keep(stop["name"] + "-nodes.jsonl", ctl("nodes"))
     say("stop %s: %s" % (stop["name"], ctl("simclock", "status").strip()))
     for command in stop["then"]:

@@ -1,0 +1,15 @@
+{
+  "name": "walk-away",
+  "rate_hz": 72,
+  "start": {"pos": [0.0, 0.0], "height": 1.6, "yaw_deg": 30, "pitch_deg": 8},
+  "controllers": false,
+  "tail": 0.5,
+  "steps": [
+    {"do": "wait", "dur": 0.5},
+    {"do": "parallel", "steps": [
+      [{"do": "walk", "to": [-0.9, 0.3], "dur": 0.5}],
+      [{"do": "turn", "yaw_deg": -50, "pitch_deg": -5, "dur": 0.5}]
+    ]},
+    {"do": "wait", "dur": 1.5}
+  ]
+}

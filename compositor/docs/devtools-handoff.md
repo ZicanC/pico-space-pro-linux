@@ -14,7 +14,7 @@
 
 | 包 | 配方 | 已构建的包（`compositor/out/repo/`，当前构建的文件名在 `<包名>.current`，哈希在 `SHA256SUMS`） | 进设备镜像 |
 |---|---|---|---|
-| `monado-pico` 25.1.0-21 | `pkgs/monado-pico/`（PKGBUILD + 12 个补丁 + 5 个新源文件） | `monado-pico-25.1.0-21-aarch64.pkg.tar.zst`（stageA 冻结的是 -4，文件也还在。本目录没有 -6、-7：这两个号 devtools 用过，跳过了；-9 是 MR 约定改动前的中间版本，-10 没有交换链出错路径的修补，-11 在多图层时 Alpha 全是 1） | 是（替换 devtools 现在那个无显示的 25.1.0-1） |
+| `monado-pico` 25.1.0-22 | `pkgs/monado-pico/`（PKGBUILD + 13 个补丁 + 5 个新源文件） | `monado-pico-25.1.0-22-aarch64.pkg.tar.zst`（stageA 冻结的是 -4，文件也还在。本目录没有 -6、-7：这两个号 devtools 用过，跳过了；-9 是 MR 约定改动前的中间版本，-10 没有交换链出错路径的修补，-11 在多图层时 Alpha 全是 1） | 是（替换 devtools 现在那个无显示的 25.1.0-1） |
 | `psl-compositor` 0.1.0-5 | `pkgs/psl-compositor/` + `src/psl-bddisplay/`、`src/psl-vk-instance-ext/` | `psl-compositor-0.1.0-5-aarch64.pkg.tar.zst`（stageA 冻结的是 0.1.0-4，文件也还在）。相对 -4：多三个配置文件 `hmd-dpu-dfs`、`hmd-bypass-mr`、`hmd-dpu-mr`，改了注释和 `docs/05`，脚本没有变 | 是 |
 | `psl-compositor-tests` 0.1.0-8 | `pkgs/psl-compositor-tests/` + `src/psl-wl-fill/`、`src/psl-xr-bars/` | `psl-compositor-tests-0.1.0-8-aarch64.pkg.tar.zst` | 否（测试画面客户端 + 本目录的 QEMU 入口） |
 
@@ -72,6 +72,9 @@
 被重投影。`psl-compositor-tests` 0.1.0-8 的 `psl-xr-bars` 每帧多打印 `view dev (左 右) deg`，结束时多一行
 `view poses in VIEW space: <n> distinct, max deviation <d> deg`（修正后应为 `1 distinct`、`0.00000`）；多了 `--view-yaw DEG`（反向用例）。
 逐帧检查多图层的帧时，采样点不要落在规则的格子上：图案的边界都在 64 的倍数上，间隔 8 的格子加上边界留白会看不出几个像素的平移。
+
+**2026-12-22**：`pkgrel=22` 多一个 `layer-color-scale-bias.patch`（最后一个打，改几种图层的着色器、`render_gfx.c`、`comp_render_gfx.c` 等，依赖 `mr-layer-alpha.patch`；
+编译选项多 `-DXRT_FEATURE_OPENXR_LAYER_COLOR_SCALE_BIAS=ON`）。它是桌面外壳要的，见 `../README.md` §3.11。devtools 的 `monado-pico` 没有显示输出，不需要它。
 
 **补丁清单已定稿**：window 和 lease 两个场景都通过了像素断言（`../README.md` §3），本目录不再改 Monado 的补丁。
 devtools 把两份配方合并成它那边的一份时，以下面这张表为准；之后如果因为真机结果要改，会先在这里更新版本号再通知。

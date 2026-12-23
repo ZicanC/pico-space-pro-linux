@@ -62,7 +62,8 @@ Icon=utilities-terminal
 Exec=foot --title Probe -e python3 -B $TS/probe.py /tmp/probe.jsonl
 D
 uctl set-environment PSL_SPACED_FRAME_LOG=$FRAMES PSL_DESKTOP_APP_WAIT_S=900 PSL_DESKTOP_SPACED_WAIT_S=900 \
-  PSL_SPACED_SIM_CLOCK=1 PSL_SPACED_ROOM=$REC/room.json PSL_SPACED_EVENTS=$EVENTS PSL_SHELL_CONF=$TS/tour.conf
+  PSL_SPACED_SIM_CLOCK=1 PSL_SPACED_ROOM=$REC/room.json PSL_SPACED_EVENTS=$EVENTS PSL_SHELL_CONF=$TS/tour.conf \
+  PSL_SPACED_ENVIRONMENT=1   # 这里的 Vulkan 是 CPU 做的，不设就不画环境（05-shell.md 6.6）
 uctl enable psl-desktop.target; say "enable rc=$?"
 
 say "step 1 session with the recording"

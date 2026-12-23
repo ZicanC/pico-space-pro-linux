@@ -1,21 +1,25 @@
 #!/bin/bash
 # psl-sdk 容器或 Builder VM 的 SDK 根里（psl 用户，没有 systemd）：外壳场景 container-shell。
-# 一个人站着不动，只用看和捏，把第一批的操作走一遍：主页点图标开应用、点按和滚动送进应用、用条移动、拉角改大小、
-# 手心按钮回主页、开第二个应用、最小化再从程序坞叫回来、控制中心、转身重置视图、用条关掉。
+# 一个人站着不动，只用看和捏，把外壳的操作走一遍：主页点图标开应用、点按和滚动送进应用、用条移动、拉角改大小、
+# 手心按钮回主页、开第二个应用、最小化再从程序坞叫回来、控制中心、转身重置视图、用条关掉、用屏幕键盘打一个中文词、打开环境。
 # 头、眼、手来自一段录制（/rec/shell-tour，由 tests/shell/tour.py 的场景生成），按帧推进；录制在计划里的帧上停下来等应用和面板，
 # 截屏，再往前走（tests/shell/run_tour.py，挂在 /ts）。然后杀掉 psl-shell 和 psl-spaced，看它们各自重新起来以后东西还在原处。
 # 判定见 tests/shell/shell_checks.py。会话的启动和 container-replay.sh 相同，差别是外壳模式：PSL_SPACED_SHELL=1，
 # 由 psl-shell 画面板，不自动开应用。
+# SCENARIO=around（container-around）：同样的会话，头显换成透视输出（链路帧 7104x3840），录制换成一个人走开 0.95 米（walk-away）。
+# 环境张开多少、走远了露出房间，由 tests/shell/around.py 边操作边判定，最后一行是它的 RESULT。
 set -u
-RES=/res; REC=/rec/shell-tour; TIMEOUTS=0
+RES=/res; REC=/rec/shell-tour; TIMEOUTS=0; SCENARIO=${SCENARIO:-tour}
 export XDG_RUNTIME_DIR=/tmp/rt HOME=/tmp/home
 # 父目录 /tmp 已经有了：-m 只作用于最深一层，正是这两个目录
 # shellcheck disable=SC2174
 mkdir -p -m700 $XDG_RUNTIME_DIR $HOME
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 SWAYSOCK=$XDG_RUNTIME_DIR/sway-ipc.sock
 export PSL_DESKTOP_APP_WAIT_S=60 PSL_DESKTOP_SPACED_WAIT_S=60 PSL_SPACED_SHELL=1
+export PSL_SPACED_ENVIRONMENT=1   # 这里的 Vulkan 是 CPU 做的，不设就不画环境（6.6）
 export PSL_SPACED_EVENTS=$XDG_RUNTIME_DIR/psl-desktop/events.jsonl PSL_TOUR_PROBE=/tmp/probe.jsonl PSL_SHELL_CONF=/ts/tour.conf
 HMD=HEADLESS-1; SIM=/tmp/sim; HMD_MODE=3552x3840
+[ "$SCENARIO" = around ] && { REC=/rec/walk-away; HMD_MODE=7104x3840; }
 SHELL_BIN=$(command -v psl-shell || echo /usr/lib/psl-desktop/psl-shell)
 say() { echo "[shell $(date -u +%H:%M:%S)] $*"; }
 wait_until() {   # wait_until <秒> <说明> <命令…>
@@ -42,7 +46,8 @@ Name=Probe
 Icon=utilities-terminal
 Exec=foot --title Probe -e python3 -B /ts/probe.py /tmp/probe.jsonl
 D
-cp $REC/manifest.json $RES/recording-manifest.json; cp $REC/plan.json $RES/plan.json
+cp $REC/manifest.json $RES/recording-manifest.json
+[ "$SCENARIO" = around ] || cp $REC/plan.json $RES/plan.json
 
 COPRO_SIM_REPLAY=$REC/replay.bin /usr/lib/psl-desktop-tests/copro-sim-replay $SIM /tmp/copro-sim.transcript 2>> $RES/copro-sim.err &
 wait_until 10 "copro-sim" test -e $SIM/ready
@@ -67,7 +72,7 @@ export WAYLAND_DISPLAY
 # Monado：数据源是 copro-sim（经 LD_PRELOAD 垫片），驱动按帧推进（PICO_SWAN_SIM_CLOCK=frame）
 { echo PICO_SWAN_SOURCE=sim; echo PICO_SWAN_ENABLE=1; echo PICO_SWAN_SIM_CLOCK=frame
   echo COPRO_SIM_DIR=$SIM; echo PICO_COPRO_SYSFS=$SIM/sysfs/; echo LD_PRELOAD=/usr/lib/psl-copro-sim/shim.so
-  echo PICO_SWAN_DISPLAY_MODE=bypass; echo PICO_SWAN_VIEW_ROT=none
+  echo PICO_SWAN_DISPLAY_MODE=bypass; echo PICO_SWAN_VIEW_ROT=none; [ "$SCENARIO" = around ] && echo PICO_SWAN_MR=1
   echo XRT_COMPOSITOR_SCALE_PERCENTAGE=100; echo XRT_COMPOSITOR_COMPUTE=0; echo XRT_COMPOSITOR_FORCE_WAYLAND=1; echo XRT_COMPOSITOR_XCB_FULLSCREEN=1
   echo PSL_XR_PATH_RESOLVED=window; echo PSL_FRAME_MARK=1; echo PSL_FRAME_MARK_ORIGIN=bl; } > $RES/monado-env.txt
 # 上面刚生成的环境文件，静态检查时还不存在
@@ -82,13 +87,28 @@ wait_until 10 "dbus" test -S $XDG_RUNTIME_DIR/bus
 /usr/lib/psl-desktop/psl-desktop-session start >> $RES/session.log 2>&1 || say "psl-desktop-session start 失败"
 start_shell t1
 
-# run_tour.py 每次截屏前运行这一行：等 psl-spaced 再交 2 帧、Monado 在那之后又合成 3 帧（每帧记一行标记），新的内容才一定在画面里
+# run_tour.py 和 around.py 每次截屏前运行这一行：等 psl-spaced 再交 2 帧、Monado 在那之后又合成 3 帧（每帧记一行标记），新的内容才一定在画面里
 cat > /tmp/fresh.sh <<'F'
 frames() { psl-spacectl status | sed -n 's/^OK .* frames=\([0-9]*\) .*/\1/p'; }
 marks() { grep -c 'PSL frame mark: frame' /res/monado.log; }
 f=$(frames); i=0; until [ "$(frames)" -ge $((f + 2)) ]; do i=$((i+1)); [ $i -lt 300 ] || exit 1; sleep 0.1; done
 m=$(marks); i=0; until [ "$(marks)" -ge $((m + 3)) ]; do i=$((i+1)); [ $i -lt 300 ] || exit 1; sleep 0.1; done
 F
+end_session() {   # 停下来：窗口的虚拟显示器都收掉，各个进程自己退出
+  /usr/lib/psl-desktop/psl-desktop-session stop >> $RES/session.log 2>&1
+  swaymsg -t get_outputs -r > $RES/end-outputs.json
+  pkill -x psl-shell; pkill -x foot; pkill -x thunar; pkill -x psl-spaced
+  wait_until 20 "end" sh -c '! pgrep -x psl-shell && ! pgrep -x psl-spaced'
+  pkill -x monado-service; pkill -f 'sleep 1000000'; pkill -x sway; pkill -x dbus-daemon; pkill -x copro-sim-repla  # 进程名只有 15 个字符
+}
+
+if [ "$SCENARIO" = around ]; then
+  PYTHONPATH=/t REC_DIR=/rec PSL_SHELL=$SHELL_BIN timeout 600 python3 -B /ts/around.py $RES; rc=$?
+  cp $PSL_SPACED_EVENTS $RES/t1-events.jsonl
+  end_session
+  exit $rc
+fi
+
 say "1. 走一遍（$(python3 -c 'import json; p=json.load(open("/rec/shell-tour/plan.json")); print(len(p["stops"]), "站")')）"
 PSL_TOUR_SHOT=grim:$HMD PSL_TOUR_FRESH="sh /tmp/fresh.sh" python3 -B /ts/run_tour.py $REC/plan.json $RES t1- || TIMEOUTS=$((TIMEOUTS+1))
 cp $PSL_SPACED_EVENTS $RES/t1-events.jsonl; cp $PSL_TOUR_PROBE $RES/t1-probe.jsonl
@@ -113,11 +133,7 @@ wait_until 60 "window-back" visible psl-probe; wait_until 30 "dock-back-2" visib
 sleep 1; psl-spacectl nodes > $RES/r-spaced-nodes.jsonl
 { echo "app_before=$app"; echo "app_after=$(pgrep -x foot | head -n1)"; } > $RES/recover.txt
 
-say "4. 停下来：窗口的虚拟显示器都收掉"
-/usr/lib/psl-desktop/psl-desktop-session stop >> $RES/session.log 2>&1
-swaymsg -t get_outputs -r > $RES/end-outputs.json
-pkill -x psl-shell; pkill -x foot; pkill -x thunar; pkill -x psl-spaced
-wait_until 20 "end" sh -c '! pgrep -x psl-shell && ! pgrep -x psl-spaced'
-pkill -x monado-service; pkill -f 'sleep 1000000'; pkill -x sway; pkill -x dbus-daemon; pkill -x copro-sim-repla  # 进程名只有 15 个字符
+say "4. 停下来"
+end_session
 { echo "input=recording"; echo "timeouts=$TIMEOUTS"; } > $RES/steps.txt
 say "done, timeouts=$TIMEOUTS"

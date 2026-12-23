@@ -36,7 +36,9 @@ class Core:
         new = [e for e in out if "event" in e]
         for e in new:
             e["type"], e["frame"] = e.pop("event"), self.frame
-            e["region"], e["corner"] = e["region"] or None, e["corner"] if e["corner"] >= 0 else None
+            # The keys are written without their names (8.6).
+            e["region"] = "key" if e["region"].startswith("key:") else e["region"] or None
+            e["corner"] = e["corner"] if e["corner"] >= 0 else None
         self.events += new
         return [e for e in out if "type" not in e], new
 
@@ -79,8 +81,15 @@ class FakeShell:
         ask("add", "control", "control", 740, 520)
         ask("region", "control", "plate", "area", 0, 0, 740, 388)
         ask("region", "control", "close", "button", 338, 448, 64, 56)
+        ask("add", "keyboard", "keyboard", 744, 464)
+        ask("region", "keyboard", "plate", "area", 0, 64, 744, 400)
+        for name in ("language", *"nihao"):
+            x, y = g.key(name)
+            ask("region", "keyboard", "key:" + name, "button", x - 33, y - 32, 66, 64)
+        ask("region", "keyboard", "key:word-0", "button", 12, 0, 80, 64)
         ask("show", "dock")
         ask("show", "library")
+        self.writing = False
 
     def window(self, name, source):
         self.core.ask("add", name, "window", 1280, 800)
@@ -90,6 +99,11 @@ class FakeShell:
         self.core.ask("attach", "bar:" + name, name, 0, 0, "below", 0)
         self.core.ask("show", "bar:" + name)
         self.core.ask("place", name, source)
+
+    def write(self):
+        """The cursor goes into a field for text, or leaves it."""
+        self.writing = not self.writing
+        self.core.ask("show" if self.writing else "hide", "keyboard")
 
     def react(self, events):
         for e in events:
@@ -145,6 +159,8 @@ def main():
             for c in stop["then"]:
                 if c[1] == "key":
                     core.ask("key", c[2], c[3], t)
+                elif c == list(tour.WRITING):
+                    shell.write()
     got, want = shell_checks.presses(core.events), walk.presses
     first = next((k for k, (a, b) in enumerate(zip(got, want)) if not shell_checks.same_press(a, b)), None)
     ok = first is None and len(got) == len(want)

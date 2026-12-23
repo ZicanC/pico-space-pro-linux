@@ -27,6 +27,10 @@ RELOAD = """swaymsg -q reload; sleep 2; i=0  # it comes back before sway has beg
 until swaymsg -t get_binding_state -r | grep -q psl-shell || [ $i -ge 120 ]; do i=$((i+1)); sleep 0.5; done; sleep 2"""
 
 
+WRITING = ("pkill", "-USR1", "-f", "^python3 .*probe.py")  # tells the probe that it is a field for text, or no longer
+TEXT = "你好"
+
+
 def plain(nodes):
     return {k: {"p": n.p, "q": n.q, "mpdp": n.mpdp, "w": n.w, "h": n.h} for k, n in nodes.items()}
 
@@ -79,14 +83,16 @@ class Tour:
         self.step("wait", 4)
         self.step("carry", 14, effector="hand_right", to=list(HAND))
 
-    def stop(self, name, wait=(), shot=False, then=(), seen=None, drawn=None):
+    def stop(self, name, wait=(), shot=False, then=(), seen=None, drawn=None, around=None, view=False):
         """The recording stands still here. wait: conditions for run_tour.py; shot: a picture is taken; then: commands
         that are run before it goes on. In the middle of an animation: seen: how much is seen of the nodes, id -> (least,
-        most); drawn: where they are drawn, when that is not where the rules have them."""
+        most); drawn: where they are drawn, when that is not where the rules have them. around: the surroundings (6.6):
+        (name, yaw of the front, immersion); view: psl-spaced writes its own picture of the view, too (8.8)."""
         self.step("wait", 3)
         self.stops.append({
             "name": name, "frame": self.frames + 1, "wait": [list(w) for w in wait], "shot": shot, "then": [list(c) for c in then],
             "head": {"p": HEAD, "yaw_deg": self.head_yaw}, "nodes": plain(self.nodes), "seen": seen or {}, "drawn": plain(drawn or {}),
+            "around": around, "view": view,
         })
         self.step("wait", 3)
 
@@ -213,7 +219,7 @@ def build():
     t.look(AWAY)
     t.put_window(PROBE, front)
     t.step("wait", 26)  # which is back within 0.30 s
-    t.stop("two", [], shot=True)
+    t.stop("two", [], shot=True, view=True)
 
     # A window in the hand lets through what is behind it (3.11). It goes back to where it was.
     held, by = t.nodes["bar:" + FILES].point(*g.BAR_MOVE), (0.03, 0.02, 0.0)
@@ -288,7 +294,41 @@ def build():
     t.look(AWAY)
     t.stop("closed", [("gone", FILES), ("gone", "bar:" + FILES)])
     t.step("wait", 26)
-    t.stop("closed-still", [], shot=True)
+    t.stop("closed-still", [], shot=True, then=[WRITING])
+
+    # 15. The cursor is in a field for text now: the keyboard comes by itself (9.8). Chinese is chosen, the pinyin is
+    # spelled, and the word above the keys is taken.
+    t.put("keyboard", g.keyboard(HEAD, t.nodes[PROBE], t.nodes["bar:" + PROBE]))
+    t.stop("keyboard", [("shown", "keyboard")])
+    t.step("wait", 26)
+    t.stop("keyboard-still", [], shot=True)
+    for k in ("language", *"nihao"):
+        t.click("keyboard", "key", *g.key(k))
+    t.look_at("keyboard", *g.FIRST_WORD)
+    t.stop("words", [("hot", "keyboard", "key")], shot=True)  # psl-pinyin has been started for this
+    t.press("keyboard", "key", "click")
+    t.grip(1.0)
+    t.step("wait", 4)
+    t.grip(0.0)
+    t.look(AWAY)
+    t.stop("typed", [("typed", TEXT)], shot=True, then=[WRITING])
+    t.take("keyboard")
+    t.stop("keyboard-away", [("hidden", "keyboard")])
+    t.step("wait", 20)
+    t.stop("written", [], shot=True, then=[("psl-spacectl", "shell", "set environment lake")])
+
+    # 16. Other surroundings: they open half way in front of the user, wherever that is (6.6), then all around.
+    t.stop("scenery", [("around", "lake", 0.5)], shot=True, view=True, around=("lake", t.head_yaw, 0.5), then=[("psl-spacectl", "crown", "0.5")])
+    front = t.head_yaw
+    t.head_yaw += 45  # past the window, so that it stays in sight
+    t.step("turn", 40, yaw_deg=t.head_yaw)
+    t.stop("scenery-around", [("around", "lake", 1), ("hidden", "immersion")])  # the dial of the crown goes after 3 s
+    t.step("wait", 26)
+    t.stop("scenery-full", [], shot=True, around=("lake", front, 1),
+           then=[("psl-spacectl", "shell", "set environment none"), ("psl-spacectl", "crown", "-1")])
+    t.head_yaw = front  # what starts again after this puts the dock in front of the head
+    t.step("turn", 40, yaw_deg=front)
+    t.stop("end", [("around", "none", 0)])
     return t
 
 
@@ -308,7 +348,7 @@ def main():
     t = build()
     scenario = {"name": "shell-tour", "rate_hz": RATE, "start": {"pos": [HEAD[0], HEAD[2]], "height": HEAD[1]}, "controllers": False,
                 "tail": 0.2, "steps": t.steps}
-    plan = {"rate_hz": RATE, "head": HEAD, "stops": t.stops, "presses": t.presses}
+    plan = {"rate_hz": RATE, "head": HEAD, "stops": t.stops, "presses": t.presses, "text": TEXT}
     for name, what in (("shell-tour.json", scenario), ("shell-tour-plan.json", plan)):
         with open(os.path.join(sys.argv[1], name), "w") as f:
             json.dump(what, f, indent=1)

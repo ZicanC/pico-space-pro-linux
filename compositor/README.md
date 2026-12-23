@@ -232,6 +232,21 @@ MR 关闭时不生效）。测试图案 `psl-xr-bars --pattern mrquads` 是透�
 场景 `swapchain-lease` 用 MR 的双倍宽帧（因为它慢，一定超时），`psl-xr-bars --late-swapchain 3` 在提交 3 帧后再建一个交换链，
 默认等待和放宽等待各跑一次。这个问题该报给上游；本项目没有往外发任何东西。
 
+### 3.11 图层的颜色缩放和 equirect2（`desktop/logs/check-container-layers.log`）
+
+桌面外壳要让窗口淡入淡出、变暗，还要把一张环境的图铺在四周（`desktop/docs/05-shell.md` 3.11、6.6），用到两个 OpenXR 扩展。上游 Monado 25.1 在图形管线里都做得不对：
+
+| 扩展 | 上游 | `25.1.0-22` 的 `layer-color-scale-bias.patch` |
+|---|---|---|
+| `XR_KHR_composition_layer_color_scale_bias` | 状态跟踪器认得，默认不编进去，合成器收到值也不用 | 编进去；四种图层（四边形、柱面、equirect2、投影）都照规范算：先除掉预乘的 Alpha，乘 scale 加 bias，限制在 0 到 1，再乘新的 Alpha，都在线性光里。单个投影图层带着它时不走快速路径 |
+| `XR_KHR_composition_layer_equirect2` | 上下范围不对称时画面上下颠倒，所以只铺一部分高度的图是错的 | `upperVerticalAngle` 是图的上边，π/2 是正上方。两极附近的精度和接缝处漏掉的一个像素也修了 |
+
+不用这两个扩展的应用，画面和以前一样。计算着色器的合成路径（`XRT_COMPOSITOR_COMPUTE=1`）没有接，`psl-xr-env` 固定用图形管线。
+
+验证是桌面的步骤 `container-layers`：9 个场景、共 29 个图层，截屏里约 65000 个点的颜色和按规范文字另外算出来的比，每通道差不超过 5（满 255）。
+拿没有这个补丁的 `25.1.0-21` 跑同一个测试（临时不要求颜色缩放的扩展），9 个场景只过 1 个：只铺上半边的图画到了地平线下面，带颜色缩放的图层都按原样画。
+两个版本都有的行为由 §3 的场景守着。
+
 ### 3.6 构建和静态检查（`logs/run-all.summary` 里各一行）
 
 `静态检查`（`logs/static-checks.log`：脚本语法、`packages.*.txt` 的每个包都在本目录或 stageA 的锁里、stageA 钉住的本目录包文件存在且哈希相符、
@@ -265,7 +280,8 @@ MR 关闭时不生效）。测试图案 `psl-xr-bars --pattern mrquads` 是透�
 **2026-12-12 待办：`monado-pico` 和 `psl-compositor` 要重新冻结**（已约定等 M2、M3 的包稳定后统一做一次）。
 2026-12-15：M2、M3 已在模拟环境通过；stageA 的 `local-packages.txt` 仍钉着 `monado-pico-25.1.0-4`、`psl-compositor-0.1.0-4`，这项还没做。
 
-- `monado-pico` 现在是 `25.1.0-21`：帧号标记带（§3.7）、DFS 编码（§3.8）、MR 的 Alpha 载体、多图层的 Alpha 和 `xrLocateViews` 的修正（§3.9）、交换链出错路径的修补（§3.10）。
+- `monado-pico` 现在是 `25.1.0-22`：帧号标记带（§3.7）、DFS 编码（§3.8）、MR 的 Alpha 载体、多图层的 Alpha 和 `xrLocateViews` 的修正（§3.9）、交换链出错路径的修补（§3.10）、
+  图层的颜色缩放和 equirect2 的修正（§3.11）。
   -13 到 -20 是别处用过的号，跳过了。-5、-8、-9、-10、-11、-12 是中间版本，文件已被替换；-6、-7 是 devtools 用过的号，本目录跳过了。
 - `psl-compositor` 现在是 `0.1.0-5`：多三个配置文件（`hmd-dpu-dfs`、`hmd-bypass-mr`、`hmd-dpu-mr`），`docs/05-hmd-output.md` §4 和
   `profiles/hmd-dpu.env` 的注释改对了，`compositor.conf` 的注释列出了新配置。脚本和单元没有变。

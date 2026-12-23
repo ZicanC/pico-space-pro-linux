@@ -135,6 +135,14 @@ def bar(win, head_distance, k=K_WINDOW["large"], w=300, h=104):
     return Node(add(win.p, mul(down, win.h / 2 * win.mpdp + h / 2 * m)), win.q, m, w, h)
 
 
+def keyboard(head, win, win_bar):
+    """3.8: in front of the window with the focus, below its bar. That is the place of the keys: the row of words (9.8) is
+    above them."""
+    yaw, low = direction(head, win.p)[0], direction(head, win_bar.point(win_bar.w / 2, win_bar.h))[1]
+    keys = panel("keyboard", head, yaw, max(-45, min(-30, low - 13.2)), 0.45, 744, 400)
+    return Node(add(keys.p, qrot(keys.q, (0.0, 32 * keys.mpdp, 0.0))), keys.q, keys.mpdp, 744, 464)
+
+
 def ease(x):
     """3.11: the curve of all animations, cubic-bezier(0.3, 0, 0.2, 1)"""
     lo, hi = 0.0, 1.0
@@ -208,3 +216,14 @@ def dock_item(i, items, separators=0, after_separator=False):
 
 
 BAR_MOVE, BAR_CLOSE, BAR_MIN = (150, 52), (86, 52), (214, 52)
+FIRST_WORD = (48, 40)
+
+
+def key(c):
+    """Middle of a letter or digit of the keyboard, or of the key that changes the language"""
+    if c == "language":
+        return 138, 364
+    for row, (left, keys) in enumerate(((72, "1234567890"), (72, "qwertyuiop"), (105, "asdfghjkl"), (138, "zxcvbnm"))):
+        if c in keys:
+            return left + 66 * keys.index(c) + 33, 108 + 64 * row
+    raise ValueError(c)

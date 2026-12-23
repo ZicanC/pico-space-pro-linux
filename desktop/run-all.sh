@@ -10,20 +10,20 @@
 # 资源：同一时间只起一个重的容器 / 一个 QEMU；每个重步骤前负载高于 MAX_LOAD（默认 14）就等。
 # 后端（M5.8，PSL_BUILD_BACKEND）：builder（默认）= 包、rootfs 和容器回归在 Builder VM 的 SDK 根里（psl builder sdk-run），
 # QEMU 场景、检查器、录制生成直接在 Mac 上运行（Homebrew qemu-system-aarch64，TCG）；docker = 原来的容器路径。判据相同。
-# 步骤：shell-unit、container-parts、container-shell 是外壳的（docs/05-shell.md）；其余到 qemu-replay 是第一、二阶段的，
+# 步骤：shell-unit、container-parts、container-around、container-shell 是外壳的（docs/05-shell.md）；其余到 qemu-replay 是第一、二阶段的，
 # container-mr、qemu-replay-lease、qemu-mr、qemu-mr-lease 是第三阶段加的。
 # 两个 MR 的 QEMU 场景和租约上的回放很慢（软件渲染下一帧几十秒到一分多钟），整轮要两个小时左右。
 source "$(dirname "$0")/env.sh"
 FORCE=; LIST=0
 for a in "$@"; do case "$a" in --force) FORCE=--force;; --list) LIST=1;; *) die "未知参数 $a";; esac; done
-ALL="static selftest shell-unit pkgs rootfs recordings container container-replay container-mr container-layers container-parts container-shell qemu-window qemu-lease qemu-replay qemu-shell qemu-replay-lease qemu-mr qemu-mr-lease"
+ALL="static selftest shell-unit pkgs rootfs recordings container container-replay container-mr container-layers container-parts container-around container-shell qemu-window qemu-lease qemu-replay qemu-shell qemu-replay-lease qemu-mr qemu-mr-lease"
 title() {
   case "$1" in
     static) echo "静态检查" ;;
     selftest) echo "检查器自测（投影检查能判错）" ;;
     shell-unit) echo "外壳的单元测试（规则、协议、演练）" ;;
     pkgs) echo "软件包（psl-desktop、psl-desktop-tests）" ;;
-    recordings) echo "录制（psl-sim 生成 desk-drag 和改动过的）" ;;
+    recordings) echo "录制（psl-sim 生成 desk-drag、shell-tour、walk-away）" ;;
     container-replay) echo "容器回放（录制驱动头、注视、手、手柄）" ;;
     qemu-replay) echo "QEMU：desktop-replay（回放，窗口上屏）" ;;
     qemu-shell) echo "QEMU：desktop-shell（外壳，窗口上屏）" ;;
@@ -31,6 +31,7 @@ title() {
     container-mr) echo "容器 MR 桌面（双倍宽链路帧，Alpha 混合）" ;;
     container-layers) echo "容器里的图层（运行时画的和规范比）" ;;
     container-parts) echo "外壳的面板（离线画图，替身驱动）" ;;
+    container-around) echo "容器里的环境和安全圈（透视输出，人走开）" ;;
     container-shell) echo "容器外壳场景（看和捏）" ;;
     qemu-mr) echo "QEMU：desktop-mr（MR 桌面，窗口上屏）" ;;
     qemu-mr-lease) echo "QEMU：desktop-mr-lease（MR 桌面，DRM 租约）" ;;
@@ -111,6 +112,7 @@ run() {
     container-mr) step "$(title "$1")" run-container-mr.log "$DESK_DIR/tests/run-container.sh" mr ;;
     container-layers) step "$(title "$1")" run-container-layers.log "$DESK_DIR/tests/run-container.sh" layers ;;
     container-parts) step "$(title "$1")" run-container-parts.log "$DESK_DIR/tests/run-container.sh" parts ;;
+    container-around) step "$(title "$1")" run-container-around.log "$DESK_DIR/tests/run-container.sh" around ;;
     container-shell) step "$(title "$1")" run-container-shell.log "$DESK_DIR/tests/run-container.sh" shell ;;
     qemu-mr) step "$(title "$1")" run-qemu-desktop-mr.log "$DESK_DIR/tests/run-qemu.sh" desktop-mr ;;
     qemu-mr-lease) step "$(title "$1")" run-qemu-desktop-mr-lease.log "$DESK_DIR/tests/run-qemu.sh" desktop-mr-lease ;;
@@ -121,7 +123,7 @@ run() {
 for s in ${STEPS:-$ALL}; do title "$s" >/dev/null; run "$s"; done
 {
   echo "---"
-  for sc in container container-replay container-mr container-layers container-parts container-shell desktop-window desktop-lease desktop-replay desktop-shell desktop-replay-lease desktop-mr desktop-mr-lease; do
+  for sc in container container-replay container-mr container-layers container-parts container-around container-shell desktop-window desktop-lease desktop-replay desktop-shell desktop-replay-lease desktop-mr desktop-mr-lease; do
     tail -n1 "$LOG_DIR/check-$sc.log" 2>/dev/null || echo "RESULT $sc 没有运行"
   done
   tail -n1 "$LOG_DIR/checker-selftest.log" 2>/dev/null || true   # 只跑其中几步时可能还没有

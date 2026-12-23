@@ -100,11 +100,44 @@ def in_corner(node, x, y):
     return None if abs(d) < 3 else d > 0
 
 
-class Scene:
-    """What one eye should see: the nodes of the plan with their pictures."""
+class Around:
+    """6.6: the picture around the user, from the whole of it (scenery.c), where its front is and how much is drawn of it."""
+    W, H = 1024, 512
 
-    def __init__(self, view, head, nodes, kinds, refs, seen=None):
-        self.v, self.nodes, self.kinds, self.refs, self.much = view, nodes, kinds, refs, seen or {}
+    def __init__(self, name, yaw_deg, value):
+        with open(os.path.join(os.environ.get("REC_DIR", "/rec"), "shell-tour", name + ".bgra"), "rb") as f:
+            self.px = f.read()
+        assert len(self.px) == self.W * self.H * 4
+        self.q = g.euler(-yaw_deg, 0)
+        self.half = math.radians(99 * value if value <= 0.9 else 89.1 + 909 * (value - 0.9))
+        self.edge = math.radians(12) if value < 1 else 0
+
+    def light(self, d):
+        """What is seen of it in a direction of the room: linear light that is multiplied with the second value, how much of
+        what is behind it hides; None when it cannot be told"""
+        x, y, z = g.qrot(self.q, g.mul(d, 1 / g.norm(d)))
+        angle = math.acos(max(-1.0, min(1.0, -z)))
+        a = 1.0
+        if self.edge:
+            s = min(1.0, max(0.0, (self.half - angle) / self.edge))
+            a = s * s * (3 - 2 * s)
+        if a == 0:
+            return [0.0, 0.0, 0.0], 0.0
+        # A row is an angle from the front, the middle column is above it, then it goes on to the right (environment.h).
+        col, row = int((math.atan2(x, y) / (2 * math.pi) + 0.5) * self.W), int(angle / math.pi * self.H)
+        near = [self.px[i:i + 3] for r in range(max(0, row - 1), min(self.H, row + 2)) for i in
+                (4 * (r * self.W + (col + c) % self.W) for c in (-1, 0, 1))]
+        if max(max(p[k] for p in near) - min(p[k] for p in near) for k in range(3)) > FLAT:
+            return None
+        return [a * sum(LIN[p[k]] for p in near) / len(near) for k in (2, 1, 0)], a
+
+
+class Scene:
+    """What one eye should see: the nodes of the plan with their pictures. around: an Around, or None; room: behind all of it
+    there is something that the plan does not know."""
+
+    def __init__(self, view, head, nodes, kinds, refs, seen=None, around=None, room=False):
+        self.v, self.nodes, self.kinds, self.refs, self.much, self.around, self.room = view, nodes, kinds, refs, seen or {}, around, room
         self.right = view.rot == "right"
         self.w, self.h = (view.rect[3], view.rect[2]) if self.right else (view.rect[2], view.rect[3])
         self.eye = g.add(head[0], g.qrot(head[1], view.pos))
@@ -127,7 +160,9 @@ class Scene:
         """-> ((r, g, b), id of the topmost node that shows there or None), or None when it cannot be told"""
         v = self.v
         d = g.qrot(self.q, (v.tl + (x + 0.5) / self.w * (v.tr - v.tl), v.tu - (y + 0.5) / self.h * (v.tu - v.td), -1.0))
-        out, top, unsure = [0.0, 0.0, 0.0], None, False
+        behind = self.around.light(d) if self.around else ([0.0, 0.0, 0.0], 0.0)
+        out, top, unsure = behind[0] if behind else None, None, behind is None or self.room and behind[1] < 1
+        out = out or [0.0, 0.0, 0.0]
         for name in self.order:
             n, (ax, ay, az) = self.nodes[name], self.axes[name]
             c = g.dot(az, d)
@@ -174,9 +209,8 @@ class Scene:
         return got and got[0]
 
 
-def predict(img, views, head, nodes, kinds, refs, step=STEP, seen=None):
-    """Compares a picture with what the plan says. nodes: id -> geometry.Node; head: (position, quaternion); seen: id -> how
-    much is seen of a node, 0 ... 1 (3.11).
+def predict(img, views, head, nodes, kinds, refs, step=STEP, **more):
+    """Compares a picture with what the plan says. nodes: id -> geometry.Node; head: (position, quaternion); more: for Scene.
     -> {"per": {(id, eye): [right, compared]}, "edge": the same for points just inside and outside of the edges,
         "empty": [right, compared], "worst": [...]}"""
     res = {"per": {(n, e): [0, 0] for n in nodes for e in range(len(views))}, "edge": {(n, e): [0, 0] for n in nodes for e in range(len(views))},
@@ -199,7 +233,7 @@ def predict(img, views, head, nodes, kinds, refs, step=STEP, seen=None):
         if not ok and len(res["worst"]) < 400:
             res["worst"].append((edge_of or top, ei, x, y, [round(c) for c in want], [round(c) for c in got]))
     for ei, view in enumerate(views):
-        scene = Scene(view, head, nodes, kinds, refs, seen)
+        scene = Scene(view, head, nodes, kinds, refs, **more)
         for y in range(step // 2, scene.h, step):
             for x in range(step // 2, scene.w, step):
                 compare(scene, ei, x, y)
@@ -215,8 +249,8 @@ def predict(img, views, head, nodes, kinds, refs, step=STEP, seen=None):
     return res
 
 
-def judge(res, nodes, need):
-    """-> (ok, reasons). need: id -> least number of compared points over both eyes."""
+def judge(res, nodes, need, empty=200):
+    """-> (ok, reasons). need: id -> least number of compared points over both eyes; empty: of those where no node is."""
     why = []
 
     def add(what, name):
@@ -230,16 +264,16 @@ def judge(res, nodes, need):
         right, total = add("edge", n)
         if right < 0.93 * total:
             why.append("%s 的边只有 %d / %d 个点颜色对" % (n, right, total))
-    if res["empty"][1] < 200:
+    if res["empty"][1] < empty:
         why.append("空白处只有 %d 个点可比" % res["empty"][1])
     elif res["empty"][0] < 0.995 * res["empty"][1]:
-        why.append("空白处有 %d / %d 个点不是黑的" % (res["empty"][1] - res["empty"][0], res["empty"][1]))
+        why.append("空白处有 %d / %d 个点颜色不对" % (res["empty"][1] - res["empty"][0], res["empty"][1]))
     return not why, why
 
 
-def need_points(nodes, kinds):
+def need_points(nodes, kinds, eyes=2):
     """How many points of a node have to be comparable: big ones many, small ones a few."""
-    return {n: {"window": 300, "library": 40, "control": 100, "dock": 20, "bar": 0}.get(kinds[n], 1) for n in nodes}
+    return {n: {"window": 150, "library": 20, "control": 50, "dock": 10, "bar": 0}.get(kinds[n], 0.5) * eyes for n in nodes}
 
 
 # ---------- 事件 ----------
@@ -326,9 +360,13 @@ def read(d, name):
         return ""
 
 
-def picture_check(rep, d, tag, stop, views, label, expect=True, change=None, more=0):
-    """The picture of a stop against the plan. change: a function that spoils the nodes, for the cases that have to fail; more:
-    is added to how much is seen of them."""
+VIEW = (2048, 1536)     # 8.8
+
+
+def picture_check(rep, d, tag, stop, views, label, expect=True, change=None, more=0, turned=0):
+    """The picture of a stop against the plan; views None: the one that psl-spaced has made itself (8.8). change: a function that
+    spoils the nodes, for the cases that have to fail; more: is added to how much is seen of them; turned: degrees that are
+    added to the front of the surroundings."""
     import checks
     got = {n["id"]: n for n in jsonl(read(d, "%s%s-nodes.jsonl" % (tag, stop["name"])))}
     nodes = {n: from_plan(w) for n, w in (stop["drawn"] or stop["nodes"]).items()}
@@ -346,16 +384,21 @@ def picture_check(rep, d, tag, stop, views, label, expect=True, change=None, mor
             refs[n] = Picture(os.path.join(d, "%s%s-ref-%s.pam" % (tag, stop["name"], n.replace(":", "."))))
         except (OSError, ValueError):
             pass
+    own = views is None
+    if own:     # one eye between the two, 90 degrees from left to right
+        up = math.atan(VIEW[1] / VIEW[0])
+        views = [checks.View((0, 0, 0), (0, 0, 0, 1), (-math.pi / 4, math.pi / 4, up, -up), (0, 0, *VIEW))]
     try:
-        img = checks.Image(os.path.join(d, "%s%s.ppm" % (tag, stop["name"])))
+        img = checks.Image(os.path.join(d, "%s%s%s.ppm" % (tag, stop["name"], "-view" if own else "")))
     except (OSError, ValueError) as e:
         return rep.check(False, label, str(e))
     if (img.w, img.h) != (sum(v.rect[2] for v in views), views[0].rect[3]):
         return rep.check(False, label, "截屏是 %dx%d" % (img.w, img.h))
     # How far an animation has come: from psl-spaced, within what the plan allows (scenario()).
     seen = {n: min(1.0, max(0.0, got[n]["a"] + more)) for n in nodes if n in got} if stop["seen"] else {}
-    res = predict(img, views, head, nodes, kinds, refs, seen=seen)
-    ok, why = judge(res, nodes, need_points(nodes, kinds))
+    around = stop["around"] and Around(stop["around"][0], stop["around"][1] + turned, stop["around"][2])
+    res = predict(img, views, head, nodes, kinds, refs, seen=seen, around=around, room=own)
+    ok, why = judge(res, nodes, need_points(nodes, kinds, len(views)), 0 if own and not around else 200)
     parts = []
     for n in nodes:
         c = [sum(res["per"][(n, e)][i] for e in range(len(views))) for i in (0, 1)]
@@ -448,6 +491,8 @@ def scenario(rep, d, sc):
               " ".join("%d:%d,%d%s" % (e["button"], e["x"], e["y"], "按" if e["down"] else "松") for e in button))
     wheel = [e["button"] for e in mouse if e["button"] >= 64]
     rep.check(wheel.count(65) >= 2 and not wheel.count(64), "手往上拖时它收到的全是向下滚", "向下 %d 次，向上 %d 次" % (wheel.count(65), wheel.count(64)))
+    keys = b"".join(e["bytes"].encode("latin-1") for e in probe if e["type"] == "key").decode("utf-8", "replace")
+    rep.check(keys == plan["text"], "看着字母捏出拼音，再捏上面的第一个词：终端里的程序收到的正好是这个词", "“%s”，应是“%s”" % (keys, plan["text"]))
     plain = [e for e in mouse if e["button"] == 35]
     rep.check(len(plain) <= 4, "只看着的时候应用什么都收不到（没有按键的移动只在点按的那一刻有）", "%d 次移动" % len(plain))
     scroll = sum(e.get("dy", 0) for e in events if e.get("type") == "pointer" and e.get("do") == "scroll")
@@ -465,10 +510,15 @@ def scenario(rep, d, sc):
     for s in plan["stops"]:
         if s["shot"]:
             picture_check(rep, d, tag, s, views, "[%s] 头显画面 = 按计划的位姿把窗口和面板画出来应有的样子" % s["name"])
+        if s["view"]:
+            picture_check(rep, d, tag, s, None, "[%s] 整个视野的画面（dump view）= 同一个计划画出来应有的样子" % s["name"])
+    picture_check(rep, d, tag, stops["scenery"], views, "反向：把环境的正面多算 3°，画面的检查判失败", expect=False, turned=3)
     picture_check(rep, d, tag, stops["two"], views, "反向：计划里把一个窗口右移 3 厘米，画面的检查判失败", expect=False, change=moved_by("thunar", (0.03, 0, 0)))
     picture_check(rep, d, tag, stops["carried"], views, "反向：把不透明度多算 0.15，画面的检查判失败", expect=False, more=0.15)
     picture_check(rep, d, tag, stops["start"], views, "反向：计划里把主页上移 3 厘米，画面的检查判失败", expect=False, change=moved_by("library", (0, 0.03, 0)))
     for s in plan["stops"]:
+        if s["view"]:
+            keep_thumbnail(d, tag + s["name"] + "-view")
         if s["shot"]:
             keep_thumbnail(d, tag + s["name"])
 
