@@ -272,21 +272,23 @@ def verdict(ev, wins, nviews=2):
 
 def fit(img, refs, wins, views, t_lo, t_hi, coarse=0.02):
     """在 [t_lo, t_hi] 里找使投影最吻合的时刻。返回 (t*, 完整采样点的计数)。"""
-    best = (-1.0, t_lo)
+    def best(times, points):
+        """分数最高的那些时刻。"""
+        s = [score(evaluate(img, refs, wins, views, trajectory(t), points)) for t in times]
+        return [t for t, x in zip(times, s) if x >= max(s) - 1e-9]
+    def middle(times, step):
+        """第一段连着的时刻的中间。"""
+        n = 1
+        while n < len(times) and times[n] - times[n - 1] < 1.5 * step:
+            n += 1
+        return (times[0] + times[n - 1]) / 2
     n = max(1, int((t_hi - t_lo) / coarse))
-    for i in range(n + 1):
-        t = t_lo + (t_hi - t_lo) * i / n
-        s = score(evaluate(img, refs, wins, views, trajectory(t), COARSE_POINTS))
-        if s > best[0]:
-            best = (s, t)
-    # 在粗搜索的最优点两侧各一格里细分
-    t0 = best[1]; fine = (-1.0, t0)
-    for i in range(-10, 11):
-        t = t0 + coarse * i / 10
-        s = score(evaluate(img, refs, wins, views, trajectory(t), FULL_POINTS))
-        if s > fine[0]:
-            fine = (s, t)
-    return fine[1], evaluate(img, refs, wins, views, trajectory(fine[1]), FULL_POINTS)
+    # 头摆到头、快停下来的时候，前后零点几秒里粗的点都符合，而时刻差零点几秒，窗口就偏几个像素。所以这些时刻全都用完整的点再比，
+    # 还是一样好的取中间，最后在它两侧各一格里细分。
+    some = best([t_lo + (t_hi - t_lo) * i / n for i in range(n + 1)], COARSE_POINTS)
+    t0 = middle(best(some, FULL_POINTS), coarse)
+    t = middle(best([t0 + coarse * i / 10 for i in range(-10, 11)], FULL_POINTS), coarse / 10)
+    return t, evaluate(img, refs, wins, views, trajectory(t), FULL_POINTS)
 
 
 # ---------- MR：链路帧右半的 Alpha 图 ----------
@@ -1440,6 +1442,10 @@ def selftest():
             "meta": {"mono_before": "%.2f" % (t_true + 1.0), "mono_after": "%.2f" % (t_true + 1.2), "lag": "6"}}
     ok, t = check_projection(rep, shot, views, label="正确的画面：投影检查通过")
     rep.check(ok and t is not None and abs(t - t_true) < 0.08, "找到的时刻就是渲染用的时刻", "t*=%.3f，实际 %.3f" % (t or 0, t_true))
+    # 偏航摆到头、快停下来的时候，前后零点几秒的画面差不多。找到的要在中间，不在最早的那一头
+    t_end = 109.956
+    t = fit(synth_frame(list(wins.values()), refs, views, trajectory(t_end)), refs, list(wins.values()), views, t_end - 3, t_end + 0.6)[0]
+    rep.check(abs(t - t_end) < 0.08, "头摆到头的时候，找到的时刻也是渲染用的时刻", "t*=%.3f，实际 %.3f" % (t, t_end))
     def variant(label, **changes):
         w2 = dict(wins)
         for wid, ch in changes.items():
