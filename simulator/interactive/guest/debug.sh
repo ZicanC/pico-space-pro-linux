@@ -85,7 +85,7 @@ k open psl-spacectl shell keyboard
 i open psl-spacectl shell typing
 w open psl-spacectl shell close-window
 Down open psl-spacectl shell minimise
-r open psl-spacectl recenter
+r open psl-spacectl key crown down; sleep 0.6; psl-spacectl key crown up
 s open psl-spacectl shell screenshot view
 Up open psl-spacectl shell toggle spaces
 Left open psl-spacectl shell space previous

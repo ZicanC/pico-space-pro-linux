@@ -617,9 +617,11 @@ class GuestScriptTest(unittest.TestCase):
             self.assertIn(when, ("open", "always", "hold"), key)
             self.assertIn("psl-spacectl ", what, key)
             self.assertNotIn('"', what, "the command stands in quotes")
-        # without them nobody gets out of the lock or through the first use; everything of the headset itself works there
+        # without them nobody gets out of the lock or through the first use; everything of the headset itself works there, but
+        # for holding the crown (05-shell.md 6.8), which is what the last lesson asks for (6.10)
+        self.assertIn(("r", "open", "psl-spacectl key crown down; sleep 0.6; psl-spacectl key crown up"), keys)
         for key, when, what in keys:
-            if any(w in what for w in (" key ", " crown ", " room ", " worn ", " view ")) and " shell " not in what:
+            if any(w in what for w in (" key ", " crown ", " room ", " worn ", " view ")) and " shell " not in what and key != "r":
                 self.assertNotEqual(when, "open", key)
         # a press is one step of the first use (05-shell.md 6.8): a twentieth of a turn
         self.assertEqual([w for k, _, w in keys if k.startswith("bracket")], ["psl-spacectl crown -0.05", "psl-spacectl crown 0.05"])
