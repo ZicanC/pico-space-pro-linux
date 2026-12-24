@@ -366,7 +366,7 @@ class Rules(Alone):
         time.sleep(0.4)
         before, there, file = self.places(), told(), kept()
         stands = [line for line in file if line[0] == "stand"]
-        self.assertEqual([len(line) for line in stands], [10, 10])
+        self.assertEqual([len(line) for line in stands], [11, 11])
         self.assertIn(20, [round(abs(float(line[6]))) for line in stands])
         for how in signal.SIGTERM, signal.SIGKILL:
             written = os.stat(path).st_ino

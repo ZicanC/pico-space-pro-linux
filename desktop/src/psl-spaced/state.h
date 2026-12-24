@@ -8,8 +8,8 @@
  *
  *     around NAME IMMERSION               what is around the user (6.6): with it at once, its front is not taken anew
  *     space N                             the space the user is in; 0: psl-shell has not said its number yet
- *     stand N X Y Z YAW FRONT [X Y Z]     a space: the place its windows are arranged for (6.4), the front of the other
- *                                         surroundings there (6.6), where the head was when the user left
+ *     stand N X Y Z YAW FRONT [X Y Z YAW] a space: the place its windows are arranged for (6.4), the front of the other
+ *                                         surroundings there (6.6), where the head was when the user left, and its yaw
  *     window ID OUTPUT X Y Z QX QY QZ QW WIDTH W H MIN LOCKED SPACE
  *                                         the one used last at the end. WIDTH: metres it would have at k = 1 (2.2), so that it
  *                                         does not matter which window size is set when it is read; 0: it has not come up yet
@@ -240,7 +240,8 @@ sh_state_now(struct sh_state *s)
 		b->front = i == c->space ? c->front : a->front;
 		b->left = a->left;
 		if (a->left) {
-			memcpy(b->left_p, a->left_p, sizeof(b->left_p));
+			memcpy(b->left_at, a->left_p, sizeof(a->left_p));
+			b->left_at[3] = a->left_yaw;
 		}
 	}
 }
@@ -266,7 +267,7 @@ sh_state_save(void)
 		const struct sh_stand *s = &now.stands[i];
 		if (s->known) {
 			fprintf(f, "stand %d %.9g %.9g %.9g %.9g %.9g", i, s->p[0], s->p[1], s->p[2], s->yaw, s->front);
-			fprintf(f, s->left ? " %.9g %.9g %.9g\n" : "\n", s->left_p[0], s->left_p[1], s->left_p[2]);
+			fprintf(f, s->left ? " %.9g %.9g %.9g %.9g\n" : "\n", s->left_at[0], s->left_at[1], s->left_at[2], s->left_at[3]);
 		}
 	}
 	for (int i = 0; f && i < now.nwindows; i++) {
@@ -311,10 +312,10 @@ sh_state_line(const char *line)
 		return;
 	}
 	n = 0;
-	int count = sscanf(line, "stand %d %lf %lf %lf %lf %lf %lf %lf %lf", &n, &s.p[0], &s.p[1], &s.p[2], &s.yaw, &s.front, &s.left_p[0],
-	                   &s.left_p[1], &s.left_p[2]);
-	if (count == 6 || count == 9) {
-		sc_set_stand(&sh.core, n, s.p, s.yaw, s.front, count == 9 ? s.left_p : NULL);
+	int count = sscanf(line, "stand %d %lf %lf %lf %lf %lf %lf %lf %lf %lf", &n, &s.p[0], &s.p[1], &s.p[2], &s.yaw, &s.front,
+	                   &s.left_at[0], &s.left_at[1], &s.left_at[2], &s.left_at[3]);
+	if (count == 6 || count == 10) {
+		sc_set_stand(&sh.core, n, s.p, s.yaw, s.front, count == 10 ? s.left_at : NULL);
 		return;
 	}
 	if (sh.nrestore < MAX_WINDOWS &&

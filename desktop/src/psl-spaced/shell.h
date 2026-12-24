@@ -159,7 +159,7 @@ struct sh_place // one window in the state file
 struct sh_stand // a space there: sc_stand, but for the row
 {
 	bool known, left;
-	double p[3], yaw, front, left_p[3];
+	double p[3], yaw, front, left_at[4]; // left_at: x, y, z, yaw
 };
 
 struct sh_state // all of it (8.9)

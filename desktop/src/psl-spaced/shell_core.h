@@ -424,8 +424,8 @@ struct sc_stand
 	bool known;
 	struct sc_pose origin; // the position of the head, and its yaw only
 	double front;          // of other surroundings there (6.6), while the user is not there
-	bool left;             // the user has been there and has gone, with the head at left_p
-	double left_p[3];
+	bool left;             // the user has been there and has gone, with the head at left_p, looking towards left_yaw
+	double left_p[3], left_yaw;
 	bool row_valid;        // the row of windows of 3.1
 	double row_dir[3], row_pos[3];
 };
@@ -570,8 +570,8 @@ void sc_toast_always(struct sc *c, int n, bool always); // see sc_node; false to
 void sc_window_place(struct sc *c, int n, int from);
 void sc_window_set(struct sc *c, int n, const struct sc_pose *pose, double width_m);
 // What the last run knew of a space (6.4): the place its windows were arranged for, where the front of other surroundings is
-// (6.6), and where the head was when the user left it, or NULL. yaw, front: degrees
-void sc_set_stand(struct sc *c, int space, const double p[3], double yaw, double front, const double left[3]);
+// (6.6), and where the head was when the user left it and its yaw (x, y, z, yaw), or NULL. yaw, front: degrees
+void sc_set_stand(struct sc *c, int space, const double p[3], double yaw, double front, const double left[4]);
 void sc_window_min(struct sc *c, int n, bool min); // false: the same as sc_window_raise(c, n, -1)
 void sc_window_lock(struct sc *c, int n, bool locked);
 // Visible again, focused, and where it can be seen (3.1). from: as for sc_window_place(), when it has to be placed again.

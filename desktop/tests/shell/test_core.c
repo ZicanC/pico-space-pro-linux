@@ -8139,6 +8139,68 @@ test_space_fixed(void)
 	OK(dist(c.nodes[win].pose.p, other.p) > 0.5);
 }
 
+// Such a window does not tell where the user is: they come to it, not it to them. But when they look the same way as when they left,
+// they have been looking at it all the time, and then the others are not brought in front of it.
+static void
+test_space_looked_at(void)
+{
+	static const struct {
+		double fixed, loose, left, back; // yaws: the windows, the head when leaving and when it is back
+		bool along;
+	} t[] = {{0, -46, 0, 0, false}, {20, -46, 0, 39.9, false}, {20, -46, 0, 40.1, true}, {0, -46, 20, 39.9, false}, {0, -46, 20, 40.1, true},
+	         {60, -46, 0, 0, true}, {60, -39.9, 0, 0, false}, {180, 100, 170, -170, false}};
+	enum {SPACE, SHUT, LAST_RUN, MINIMISED, ONLY, NEVER, NO_YAW, WAYS};
+	for (int i = 0; i < COUNT(t) * WAYS; i++) {
+		int way = i / COUNT(t), k = i % COUNT(t);
+		bool counts = way < MINIMISED; // else it is not to be seen there, or nobody knows how the user has looked at it
+		scene(true);
+		int fixed = add_window("fixed");
+		set_window(fixed, 0, 0, 1.6);
+		DO(sc_window_raise(&c, fixed, -1));
+		set_window(fixed, t[k].fixed, 5, 1.5);
+		DO(sc_window_lock(&c, fixed, true));
+		if (way == MINIMISED) {
+			DO(sc_window_min(&c, fixed, true));
+		} else if (way == ONLY) {
+			DO(sc_window_only(&c, win));
+		}
+		set_window(win, t[k].loose, 0, 1.75);
+		head(0, 1.6, 0, t[k].left, 0);
+		frames(1);
+		struct sc_pose is = c.nodes[fixed].pose, other = c.nodes[win].pose;
+		unsigned long brought = c.brought;
+		bool shut = way == SHUT || way == ONLY;
+		if (shut) {
+			DO(sc_set_mode(&c, SC_MODE_SHUT));
+		} else {
+			DO(sc_space(&c, 2));
+		}
+		head(0, 1.6, 0, -100, 0); // meanwhile they look somewhere else
+		frames(1);
+		const double left[4] = {0, 1.6, 0, way == NO_YAW ? NAN : t[k].left};
+		if (way == LAST_RUN || way == NEVER || way == NO_YAW) {
+			DO(sc_set_stand(&c, 1, left, 0, 0, way == NEVER ? NULL : left));
+		}
+		head(0, 1.6, 0, t[k].back, 0);
+		frames(1);
+		if (shut) {
+			DO(sc_set_mode(&c, SC_MODE_OPEN));
+		} else {
+			DO(sc_space(&c, 1));
+		}
+		bool along = counts ? t[k].along : t[k].loose != -39.9;
+		OK(c.brought == brought + along);
+		NEAR3(c.nodes[fixed].pose.p, is.p, 0);
+		if (!along) {
+			NEAR3(c.nodes[win].pose.p, other.p, 0);
+		} else if (counts) { // the one with the focus is fixed, so nothing more happens to the other
+			double want[3];
+			taken_along(left, t[k].back, left, other.p, want);
+			NEAR3(c.nodes[win].pose.p, want, 1e-9);
+		}
+	}
+}
+
 // What goes away when the space changes, and what does not.
 static void
 test_space_changes(void)
@@ -8470,7 +8532,7 @@ test_space_restart(void)
 		head(1, 1.6, 0, 30, 0);
 		frames(1);
 		DO(sc_space(&c, 2));
-		DO(sc_set_stand(&c, 1, one, 0, 0, left ? in.head.p : NULL));
+		DO(sc_set_stand(&c, 1, one, 0, 0, left ? (const double[4]){1, 1.6, 0, 30} : NULL));
 		DO(sc_space(&c, 1));
 		OK((dist(c.nodes[win].pose.p, ((const double[3]){0, 1.6, -1.7})) < 1e-9) == left);
 	}
@@ -11302,8 +11364,8 @@ static struct
 	int focused;                // the same: the window with the focus, and where it stands
 	double focused_p[3];
 	bool called[SC_MAX_NODES];  // 3.1: while nobody could tell whether the user sees it
-	bool left[SC_MAX_SPACE + 1]; // 3.12: the user has gone from this space, with the head at left_p
-	double left_p[SC_MAX_SPACE + 1][3];
+	bool left[SC_MAX_SPACE + 1]; // 3.12: the user has gone from this space, with the head at left_p, looking towards left_yaw
+	double left_p[SC_MAX_SPACE + 1][3], left_yaw[SC_MAX_SPACE + 1];
 } told;
 
 static struct // how often
@@ -12056,6 +12118,7 @@ heed(const char *call)
 	if (told.mode == SC_MODE_OPEN && (c.mode != told.mode || c.space != told.space)) { // the user does not see the windows any more
 		told.left[told.space] = c.have_head;
 		memcpy(told.left_p[told.space], c.head.p, sizeof(told.left_p[0]));
+		told.left_yaw[told.space] = sc_yaw_deg(c.head.q);
 	}
 	times.spaces += c.space != told.space;
 	told.dead = c.press.active && c.press.dead;
@@ -12559,7 +12622,8 @@ static bool
 has_moved(int space)
 {
 	const struct sc_stand *s = &c.stand[space];
-	bool any = false;
+	double now = sc_yaw_deg(c.head.q);
+	bool any = false, same_way = told.left[space] && fabs(remainder(now - told.left_yaw[space], 360)) <= 40 + 1e-9;
 	if (!c.have_head) {
 		return false;
 	}
@@ -12570,12 +12634,12 @@ has_moved(int space)
 		const struct sc_node *n = &c.nodes[i];
 		double yaw, elev;
 		bool hidden = space == c.space && c.only >= 0 && !sc_together(&c, i, c.only); // the focus view goes on
-		if (n->used && n->kind == SC_WINDOW && n->placed && !n->min && !n->locked && n->space == space && !hidden) {
+		if (n->used && n->kind == SC_WINDOW && n->placed && !n->min && n->space == space && !hidden) {
 			seen_at(n->pose.p, &yaw, &elev);
-			if (fabs(remainder(yaw - sc_yaw_deg(c.head.q), 360)) <= 40 + 1e-9) {
+			if ((!n->locked || same_way) && fabs(remainder(yaw - now, 360)) <= 40 + 1e-9) {
 				return false;
 			}
-			any = true;
+			any = any || !n->locked;
 		}
 	}
 	return any;
@@ -12744,23 +12808,27 @@ some_new_call(int i)
 			}
 			int old = c.space;
 			bool left = told.left[old];
+			double left_yaw = told.left_yaw[old];
 			memcpy(p, told.left_p[old], sizeof(told.left_p[old]));
 			CALL(sc_space_name(&c, space));
 			if (c.space != old) { // it is the same one
 				told.left[old] = false;
 				told.left[c.space] = left;
 				memcpy(told.left_p[c.space], p, sizeof(told.left_p[old]));
+				told.left_yaw[c.space] = left_yaw;
 			}
 		}
 		break;
 	default: {
 		int space = once_in(10) ? upto(130) - 10 : 1 + upto(5);
 		double front = some(-180, 180);
-		DO(sc_set_stand(&c, space, in.head.p, some(-180, 180), front, once_in(2) ? in.head.p : NULL));
+		const double left[4] = {in.head.p[0], in.head.p[1], in.head.p[2], some(-180, 180)};
+		DO(sc_set_stand(&c, space, in.head.p, some(-180, 180), front, once_in(2) ? left : NULL));
 		told.front = space == c.space ? front : told.front;
 		if (space >= 1 && space <= SC_MAX_SPACE) {
 			told.left[space] = c.stand[space].left;
 			memcpy(told.left_p[space], c.stand[space].left_p, sizeof(told.left_p[space]));
+			told.left_yaw[space] = c.stand[space].left_yaw;
 		}
 		heed("sc_set_stand");
 		break;
@@ -13296,6 +13364,7 @@ static const struct
     {"3.12 back in a space, somewhere else", test_space_moved},
     {"3.12 what has the focus is in view", test_space_in_view},
     {"3.12 what is fixed in the room", test_space_fixed},
+    {"3.12 what the user was looking at", test_space_looked_at},
     {"3.12 what goes when the space changes", test_space_changes},
     {"3.12 a window comes up somewhere else", test_space_new_window},
     {"3.12 what does not count", test_space_counts},

@@ -2013,15 +2013,16 @@ is_space(int space)
 }
 
 void
-sc_set_stand(struct sc *c, int space, const double p[3], double yaw, double front, const double left[3])
+sc_set_stand(struct sc *c, int space, const double p[3], double yaw, double front, const double left[4])
 {
 	if (is_space(space) && sane(p, 3) && isfinite(yaw) && isfinite(front)) {
 		struct sc_stand *s = &c->stand[space];
-		*s = (struct sc_stand){.known = true, .front = front, .left = left && sane(left, 3)};
+		*s = (struct sc_stand){.known = true, .front = front, .left = left && sane(left, 3) && isfinite(left[3])};
 		memcpy(s->origin.p, p, sizeof(s->origin.p));
 		yaw_pitch(yaw, 0, s->origin.q);
 		if (s->left) {
 			memcpy(s->left_p, left, sizeof(s->left_p));
+			s->left_yaw = left[3];
 		}
 		c->front = space == c->space ? front : c->front;
 	}
@@ -3568,30 +3569,33 @@ leave(struct sc *c)
 	if (c->mode == SC_MODE_OPEN) { // else they have left it before, and since then the headset may lie on a table
 		s->left = c->have_head;
 		memcpy(s->left_p, c->head.p, sizeof(s->left_p));
+		s->left_yaw = sc_yaw_deg(c->head.q);
 	}
 }
 
 // Whether the user is somewhere else than when looking at the windows of this space last: has walked on, or has turned away from
 // all of them. Whoever reads the window beside the first one has only turned the head, and whoever has gone up to one before
 // leaving finds it as near as it was. (When the headset is locked it may lie on a table by then, so that place
-// alone does not count.)
+// alone does not count.) A window that is fixed in the room says nothing about where the user is, unless they look the same way as
+// when they left: then it is what they were looking at.
 static bool
 moved_on(const struct sc *c)
 {
 	const struct sc_stand *s = &c->stand[c->space];
-	bool any = false;
+	double yaw = sc_yaw_deg(c->head.q);
+	bool turned = !s->left || turn(s->left_yaw, yaw) > 40 + EPS, any = false;
 	if (distance(c->head.p, s->origin.p) > MOVED_ON && !(s->left && distance(c->head.p, s->left_p) <= MOVED_ON)) {
 		return true;
 	}
 	for (int i = 0; i < SC_MAX_NODES; i++) {
 		const struct sc_node *n = &c->nodes[i];
-		if (!is_kind(c, i, SC_WINDOW) || !shows(c, i) || n->locked) {
+		if (!is_kind(c, i, SC_WINDOW) || !shows(c, i) || (n->locked && turned)) {
 			continue;
 		}
-		if (turn(yaw_to(c->head.p, n->pose.p), sc_yaw_deg(c->head.q)) <= 40 + EPS) {
+		if (turn(yaw_to(c->head.p, n->pose.p), yaw) <= 40 + EPS) {
 			return false;
 		}
-		any = true;
+		any = any || !n->locked;
 	}
 	return any;
 }
