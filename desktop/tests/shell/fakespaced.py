@@ -107,6 +107,7 @@ class Shell:
         self.env.update(env or {})
         self.panels = {}
         self.windows = {}  # id -> dict of the keys of "window"
+        self.past = {}  # id of a window that is no more -> since when
         self.used = []  # their names, the one that had the focus last at the end
         self.log = []  # every message psl-shell sent: (verb, {key: value}), without commit, regions
         self.when = {}  # (verb, id) -> the time of the last message of this kind
@@ -403,6 +404,8 @@ class Shell:
     def _on_win(self, m, pairs, fds):
         """What can be done with a window: as the real one, but without places and pictures"""
         w, do = self.windows.get(m["id"]), m["do"]
+        if not w and time.monotonic() - self.past.get(m["id"], -9) < 1:
+            return  # psl-shell had not heard yet that it is gone
         if not w:
             self._error("win about an unknown window: %r" % m)
         if do in ("raise", "restore"):
@@ -560,6 +563,7 @@ class Shell:
         """A window is no more. The others of its group stay together; the left one takes the place of the main window, in a
         column the lowest one"""
         w = self.windows.pop(id)
+        self.past[id] = time.monotonic()
         rest = sorted((o for o in self._group(w) if o is not w), key=lambda o: o["seat"])
         main = next((o for o in rest if o["host"] == o["id"]), rest[-1 if w["stacked"] else 0] if rest else None)
         for o in rest:
