@@ -194,7 +194,7 @@ python3 simulator/interactive/launch.py start --gui --fake --out 目录 [--mode 
 - 约 1.2 秒走完 `preparing → booting → ready`。在 `--out` 目录写同样格式的 `session.json` 和 `live.json`（`fake` 为 `true`），数字是合成的。
 - 提供同样的 `ctl.sock`，和一个小的 QMP（`qmp-tools.sock`）：
   - 先要 `qmp_capabilities`；回复之后发一个 `RESUME` 事件，检验前端会跳过事件。
-  - `input-send-event`：每次调用追加一行到 `目录/inputs.jsonl`，并作用到假的输入桥：F1 切换视角 / 应用，`rel` 转头（每个计数 0.12°），W/A/S/D 走动，R 回到起点，F2 换 `points`（手柄，或者眼睛和手）。头显的键（H、J、[、]、-、=）只记进文件，不起作用。
+  - `input-send-event`：每次调用追加一行到 `目录/inputs.jsonl`，并作用到假的输入桥：F1 切换视角 / 应用，`rel` 转头（每个计数 0.12°），W/A/S/D 走动，R 回到起点，F2 换 `points`（手柄，或者眼睛和手）。头显的键和外壳的快捷键（H、J、[、]、-、=、V、X、←、→）只记进文件，不起作用。
   - `screendump`：按 `--size` 写一张 P6，颜色随预览视图变，竖条随偏航、横条随俯仰、色块随输入次数变。快速模式带 `device` 会报 `DeviceNotFound`。
   - `qom-*` 一律拒绝，并记到 `目录/forbidden.jsonl`。
   - 一次只服务一个客户端。
