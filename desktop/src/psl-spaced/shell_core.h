@@ -148,7 +148,7 @@ struct sc_node
 	double centre[3]; // the group is arranged around this point: where the head was when the user did that last
 
 	int from;         // the node it is to be placed from once the head is known, or -1
-	bool called;      // windows: it was called to the front while nobody could tell whether it is in view (3.1)
+	bool called;      // windows: it was called to the front, or has come up, while nobody could tell whether it is in view (3.1, 3.12)
 	double since;     // time of the last change of visible
 	double calm_t;    // headed nodes: since when the head has been calm and the node out of the middle, or -1
 };

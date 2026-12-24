@@ -231,7 +231,7 @@ class Rules(Alone):
         self.assertIn("99", self.c.hear("error")["text"])
 
     def test_20_another_space(self):
-        """3.12: the windows of the other spaces are not there, and are as they were when the user comes back"""
+        """3.12: the windows of the other spaces are not there, and are as they were when the user comes back, unless one has come up there"""
         before = self.places("one")
         self.c.panel("dock", "dock", 420, 148, (40, 40, 40, 255))
         self.c.panel("control", "control", 740, 592, (40, 60, 40, 255))
@@ -254,7 +254,15 @@ class Rules(Alone):
         self.c.say("space", ("id", 3))
         self.there("one", "two")
         self.assertEqual(self.c.hear("window", id="one", visible=1)["focus"], "1")
-        self.assertSame(before, self.places("one"), 1e-6)
+        # The one that was called last is in front of the one that has come up meanwhile, which would hide it (3.1)
+        got = self.places("one", "two")
+        self.assertNear(got["two"], before["one"], 1e-6, "two")
+        self.assertNear(got["one"][:7], [0, HEAD[1], -1.685] + before["one"][3:7], 1e-6, "one")
+        self.c.say("space", ("id", 1))
+        self.there("three")
+        self.c.say("space", ("id", 3))
+        self.there("one", "two")
+        self.assertSame(got, self.places("one", "two"), 1e-6)
 
     def test_21_to_another_space(self):
         """... at the same place in front of the user, and minimised or not as before"""

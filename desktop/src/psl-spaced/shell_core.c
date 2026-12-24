@@ -1836,7 +1836,8 @@ still_there(const struct sc *c, int from)
 }
 
 // 3.12: a window comes up in another space than the one the user is in: as if they stood where that one is arranged for and
-// looked straight ahead. from: a window of that space it goes next to, or -1.
+// looked straight ahead. They may look somewhere else when they come there: then it is called to the front, unless it goes
+// with another one. from: a window of that space it goes next to, or -1.
 static void
 place_elsewhere(struct sc *c, int i, int from)
 {
@@ -1850,8 +1851,10 @@ place_elsewhere(struct sc *c, int i, int from)
 	c->head = s->origin;
 	c->space = n->space;
 	c->only = -1;
-	place_window(c, i, still_there(c, from));
+	from = still_there(c, from);
+	place_window(c, i, from);
 	step_in_front(c, i);
+	n->called = from < 0;
 	c->head = head;
 	c->space = space;
 	c->only = only;
@@ -3576,8 +3579,8 @@ leave(struct sc *c)
 // Whether the user is somewhere else than when looking at the windows of this space last: has walked on, or has turned away from
 // all of them. Whoever reads the window beside the first one has only turned the head, and whoever has gone up to one before
 // leaving finds it as near as it was. (When the headset is locked it may lie on a table by then, so that place
-// alone does not count.) A window that is fixed in the room says nothing about where the user is, unless they look the same way as
-// when they left: then it is what they were looking at.
+// alone does not count.) A window that is fixed in the room says nothing about where the user is. It counts like the others when
+// they look about the same way as when they left: they have not turned away from anything then.
 static bool
 moved_on(const struct sc *c)
 {
