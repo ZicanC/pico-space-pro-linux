@@ -381,7 +381,7 @@ func describe(_ e: InputEvent) -> String { describe(e.json) }
         #expect(try await until(5) { m.frameImage?.width == 640 && (m.frameStats?.frames ?? 0) >= 2 })
         #expect(SessionHandle.pollScheduler(try #require(m.current)).period < 0.1)      // more often than in the other modes
         #expect(try await until(10) { m.frameStats?.periodMs == 1000 }, "but not while the picture stands still")
-        for k in S.debugKeys { #expect(qkeyCodes.contains(k.qcode), "\(k.qcode)") }
+        for k in S.debugKeys + S.shellKeys { #expect(qkeyCodes.contains(k.qcode), "\(k.qcode)") }
         var n = m.frameStats?.frames ?? 0
         #expect(try await until(5) { (m.frameStats?.frames ?? 0) > n })                 // now the next one is a second away
         n = m.frameStats?.frames ?? 0
@@ -441,15 +441,22 @@ func describe(_ e: InputEvent) -> String { describe(e.json) }
         #expect(!f.captured && !f.canRelease && f.canCapture)
     }
 
-    /// Every ⌃⌥ key the app offers is one the guest binds (guest/debug.sh), and the other way round.
+    /// Every ⌃⌥ key the app offers is one the guest binds (the list in guest/debug.sh), and the other way round.
     @Test func keysAreTheGuests() throws {
         let sh = try String(contentsOf: TestPaths.interactive.appendingPathComponent("guest/debug.sh"), encoding: .utf8)
-        let bound = sh.split(separator: "\n").compactMap { l -> String? in
-            guard l.contains("bindsym "), let r = l.range(of: "Ctrl+Mod1+") else { return nil }
-            let key = String(l[r.upperBound...].prefix { $0 != " " }).lowercased()
-            return ["bracketleft": "bracket_left", "bracketright": "bracket_right"][key] ?? key     // sway's name -> QEMU's
+        let from = try #require(sh.range(of: "\nkeys() {\n  cat <<'E'\n"))
+        let to = try #require(sh.range(of: "\nE\n", range: from.upperBound..<sh.endIndex))
+        let bound = sh[from.upperBound..<to.lowerBound].split(separator: "\n").map { l -> String in
+            let key = String(l.prefix { $0 != " " }).lowercased()
+            return ["bracketleft": "bracket_left", "bracketright": "bracket_right", "return": "ret"][key] ?? key  // sway's name -> QEMU's
         }
         #expect(Set(bound) == Set(S.debugKeys.map(\.qcode)) && bound.count == S.debugKeys.count, "\(bound)")
+    }
+
+    /// The buttons for the shell in the other modes are keys the input bridge knows.
+    @Test func shellKeysAreTheBridges() throws {
+        let c = try String(contentsOf: TestPaths.interactive.appendingPathComponent("psl-simdrive.c"), encoding: .utf8)
+        for k in S.shellKeys.map(\.qcode) + ["h", "j"] { #expect(c.contains("KEY_\(k.uppercased())"), "\(k)") }
     }
 }
 

@@ -6,6 +6,8 @@
 >
 > **调试模式（2026-12-22）：** `tools/workspace.py psl simulator debug` 只启动 Arch 和用户空间，直接看界面，改了代码自动换上，见[调试模式](#调试模式)。
 >
+> **首次设置、锁屏、平行空间（2026-12-23）：** `--setup` 从首次设置开始，窗口里和调试模式里都多了几个键，见[怎么试](#首次设置锁屏和平行空间)。下面写的走法都用真的程序试过，按键和选项也有测试，但是还没有在 QEMU 里整个走过。
+>
 > **现状（2026-12-15）：** 宿主已升到 macOS 27.3。`start`、`smoke` 的客体渲染仍是 Lavapipe，启动器没有 Venus 开关。Apple GPU（M5.10 的 Venus 路线）只在 `simulator/gpu/venus/profile-gpu.py --gpu venus` 和 `psl displaytest --gpu venus` 里用。M5.11 做了五轮模型优化，第五轮时 Venus 上双眼帧对每秒 bypass 约 71、dpu 约 60、mr 约 28（`profile`，4 个 vCPU；[M5.11 结果](../../docs/simulator/m511-results.md) 第 12 节）。图形前端 PSLSim（M5.12）见 [macos-app](../macos-app/README.md)，2026-12-17 实际点过一遍，几项键鼠释放没实测。
 >
 > **状态（2026-12-12）：快速模式和完整模式都能用，验收的四步在这台 Mac（Apple M4，10 核，16 GB，macOS 26.5.1）上做了。** 等级是合成测试：输入、位姿、注视都是模拟器自己的构造，不是原厂机制。窗口里的抓取和释放鼠标（Cocoa）只有 QEMU 自己的行为，自测都是无窗口的（输入经 QMP 注入）。
@@ -28,7 +30,7 @@ tools/workspace.py psl simulator debug
 
 | 子命令 | 作用 |
 |---|---|
-| `start [--mode fast\|full\|debug] [--link bypass\|dpu\|mr] [--no-tap] [--display cocoa\|none] [--size 1280x720] [--smp 6] [--mem 6144] [--accel hvf\|tcg] [--frame-hash] [--frame-dump N] [--ready-timeout 600] [--shell\|--classic] [--gui [--fake --out 目录]]` | 开窗口进入空间桌面。关窗口或在终端按 Ctrl+C 结束：客体关机，QEMU 退出，可以马上再启动 |
+| `start [--mode fast\|full\|debug] [--link bypass\|dpu\|mr] [--no-tap] [--display cocoa\|none] [--size 1280x720] [--smp 6] [--mem 6144] [--accel hvf\|tcg] [--frame-hash] [--frame-dump N] [--ready-timeout 600] [--shell\|--classic] [--setup] [--gui [--fake --out 目录]]` | 开窗口进入空间桌面。关窗口或在终端按 Ctrl+C 结束：客体关机，QEMU 退出，可以马上再启动 |
 | `debug …` | 只有 `psl simulator` 有，就是 `start --mode debug …`：[调试模式](#调试模式)。`--size`、`--smp`、`--mem` 的默认值是 1920x1200、4、3072 |
 | `smoke [--mode …] [--link …] [--no-tap] [--seconds 20]` | 无窗口自测：启动，经 QMP 注入鼠标键盘，量启动用时、帧率、延迟、丢帧。报告在构建副本的 `simulator/out/interactive/smoke*/report.json` |
 | `profile --link bypass\|dpu\|mr [--smp 4] [--mem 4096] [--seconds 60] [--min-pairs 120] [--max-seconds 600] [--warmup 20] [--inputs 10] [--input-dx 150] [--env K=V] [--prop K=V] [--qemu 路径] [--tag 名字]` | 完整模式的分段计时（M5.11）：无窗口启动，打开模型的 `frame-timing` 和 Monado 的指标文件，预热后在稳态窗口里量各段耗时、帧率、丢帧，再注入几次鼠标位移量输入到画面的延迟。每次一个目录 `simulator/out/interactive/profile/<时间>-<链路>[-名字]/`（不覆盖），里面有原始记录和 `report.md`；`segtiming.py <目录>` 可以从原始记录重算报告。`--qemu` 换一份 Vivian QEMU 做对照。方法和结果见 [M5.11 结果](../../docs/simulator/m511-results.md) |
@@ -83,17 +85,26 @@ QEMU 的窗口和画面一样大，不能拉小。没写 `--size` 时先看屏�
 | ⌃⌥K | 屏幕键盘 |
 | ⌃⌥I | 打中文，或者打英文 |
 | ⌃⌥W、⌃⌥↓ | 关窗口、最小化 |
+| ⌃⌥←、⌃⌥→、⌃⌥↑ | 上一个平行空间、下一个，平行空间的面板 |
 | ⌃⌥R | 窗口归位 |
-| ⌃⌥L | 看房间，再按一次回来（⌃⌥H 也行） |
-| ⌃⌥[、⌃⌥] | 转旋钮：环境收起一点、张开一点，按住就一直转。环境在控制中心里选 |
 | ⌃⌥S | 截图，整个视野。图片在客体的 `~/Pictures` 里 |
+| ⌃⌥X | 锁定。要先设好密码 |
+| ⌃⌥回车 | 按一下旋钮：平时是主页，锁着和首次设置时是按下亮着的键 |
+| ⌃⌥[、⌃⌥] | 转旋钮：环境收起一点、张开一点，按住就一直转。环境在控制中心里选。首次设置时按一次是换一个按钮 |
+| ⌃⌥J、⌃⌥E | 功能键按一下（控制中心）、按四下（用头指，再来一次是用眼睛） |
+| ⌃⌥-、⌃⌥= | 音量减、音量加 |
+| ⌃⌥L | 看房间，再按一次回来（⌃⌥H 也行） |
+| ⌃⌥V | 摘下头显，再按一次是戴上 |
+| ⌃⌥Y、⌃⌥U、⌃⌥B | 眼睛偏了（看到的比鼠标指着的偏左 3°、偏下 2°）、又准了、丢了 |
 | ⌃⌥M | 鼠标代表手，或者手柄 |
 | ⌃⌥P | 抬起左手、手心朝自己，出现手心按钮；再按一次放下。鼠标代表手的时候才有 |
 | ⌃⌥O | 能捏的地方都画上框 |
 | ⌃⌥Z | 放大三倍，对准鼠标指着的地方；再按一次回来 |
 | ⌃⌥0 | 头转回正前方 |
 
-⌃⌥ 是 Ctrl+Option。这些键在 [`guest/debug.sh`](guest/debug.sh) 里。
+⌃⌥ 是 Ctrl+Option。锁着的时候和首次设置里，有用的是从“⌃⌥回车”起往下的那些，⌃⌥J 和 ⌃⌥P 除外；首次设置里 ⌃⌥L 也没有用。
+
+这些键在 [`guest/debug.sh`](guest/debug.sh) 的一张表里，要加一个，在那里加一行，测试会说还有哪几处要跟着改。有几个不能用：⌃⌥1 到 ⌃⌥9 和 ⌃⌥G 是 QEMU 的窗口自己的，⌃⌥空格是 macOS 换输入法的。Mac 开着旁白（VoiceOver）时，⌃⌥ 整个归它，要先按 ⌘F5 关掉。
 
 **改代码。** 开着它直接改 `desktop/src` 和 `desktop/pkgs/psl-desktop` 里的文件：
 
@@ -140,6 +151,35 @@ tools/workspace.py psl simulator start
 - 两种模式都能用。`smoke` 和 `profile` 总是用旧规则，它们要量那三个窗口；`replay` 用录的时候那一套（记录里 `meta.json` 的 `desktop`，以前的记录没有这一项，按旧规则）。
 - 环境（湖边、云海、夜空、摄影棚）在这里也画。客体的 Vulkan 是 CPU 做的，真机上这时不画，这里用 `PSL_SPACED_ENVIRONMENT=1` 打开，图也小一些。画它要时间：快速模式 `--size 1920x1080`，开着一个窗口，没有环境时 Monado 每秒合成 10 到 12 帧，张开一半时 6.4 帧，张开到头 7.7 帧（2026-12-22，每种取 25 秒的中位数）。
 - 换默认值：改 `launch.py` 开头的 `DESKTOP = "shell"`，还有 PSLSim 的 `LaunchOptions.swift`（两边的默认值要一样，测试会查）。PSLSim 左边的「桌面」里也能选。
+- 客体的磁盘是快照，每次启动都像第一次开机。镜像里的设置要先走一遍首次设置，这里平时不走：脚本在用户自己的 `~/.config/psl-desktop/shell.conf` 里写 `setup=0`。要看首次设置就加 `--setup`，PSLSim 里勾上「先走首次设置」。设过的密码、改过的设置，关掉以后也都没有了。
+
+### 首次设置、锁屏和平行空间
+
+**首次设置**（[外壳 6.10](../../desktop/docs/05-shell.md)）。三种模式都可以，每次启动都从头走一遍：
+
+```bash
+tools/workspace.py psl simulator debug --setup
+```
+
+校准眼睛以前用头指，画面里有一个光标。用头指的时候，鼠标怎么用和平时不一样：
+
+- **调试模式。** 点哪个按钮，头就先转过去，按钮来到画面中间，然后才捏。所以点完以后画面会挪一下，下一个按钮要重新找。滚轮也一样，在能拉的东西上转时头先转过去。平时按 ⌃⌥E 换成用头指以后也是这样。
+  量眼睛的圆点时头不动，鼠标就是眼睛：移到圆点上，停半秒，再点。点早了不要紧，它等鼠标停够半秒才捏，这时别再动鼠标。
+  想看校准有没有用：先按 ⌃⌥Y 让眼睛偏了，再校准。校准好以后，指着的和亮起来的又对上了；没有校准时，亮起来的是旁边的东西。
+- **快速模式。** 不按 F2 就能从头走到尾：转头让光标落在按钮上，按左键。手柄的射线就是视线，眼睛也总是看着那里。量圆点时没有光标，把圆点转到光标平时在的地方，停半秒再按。
+  要用眼睛和手走，按一下 F2：按住右键移动鼠标是转头，让光标落在按钮上，松开右键，左键捏。到了圆点那几页，画面上看不出目光在哪里，所以先按一下 F2 换回手柄，量完再按一下。校准好以后用眼睛指，后面练习捏合和滚动就用鼠标看着它捏。
+- **完整模式。** 只有手柄，没有眼睛也没有手。转头让光标落在按钮上，按左键。校准那一页会说看不到你的眼睛，选“先用头指”。
+
+三种模式都可以不用鼠标：转旋钮换一个按钮，按一下旋钮是选它。快速模式和完整模式是 `[`、`]` 和 H，调试模式是 ⌃⌥[、⌃⌥] 和 ⌃⌥回车。
+
+**锁屏**（[外壳 6.9](../../desktop/docs/05-shell.md)）。没有密码就没有锁屏，所以先在控制中心里点「锁定」，设一个四位的密码。以后：
+
+- 马上锁：再点「锁定」，或者按 X（调试模式是 ⌃⌥X）。
+- 摘下头显，过 5 秒自己锁：按 V（⌃⌥V），等一会儿，再按一次戴上，面前就是数字盘。几秒在设置里改。
+- 开锁：指着数字盘上的数字捏四下。键盘接到桌面时（调试模式，或者按 F1 到了应用模式）直接打数字也行。
+- 忘了密码：在构建副本的 `simulator/out/interactive/share/cmd/` 里放一个脚本，里面写 `psl-desktopctl passcode remove`，写好再改名成 `名字.sh`。锁马上就开。真机上从电脑连进去运行同一条命令。
+
+**平行空间**（[外壳 3.12](../../desktop/docs/05-shell.md)）。← 和 → 换到上一个、下一个，调试模式是 ⌃⌥← 和 ⌃⌥→，⌃⌥↑ 打开它的面板。
 
 ### 窗口里的操作
 
@@ -174,6 +214,9 @@ Mac 键盘上的 F1、F2 平时是亮度键，要和 fn 一起按。
 | J | 功能键。外壳里按一下是控制中心 |
 | [ / ] | 转旋钮，每下二十分之一圈，按住就一直转。外壳里是沉浸度 |
 | - / = | 音量减、音量加 |
+| V | 摘下头显，再按一次是戴上。设了密码的话，摘下 5 秒以后锁 |
+| X | 锁定。要先设好密码 |
+| ← / → | 上一个、下一个平行空间 |
 
 头显的键按下和松开都原样送进桌面，长按、连按、组合键都由桌面判断（[外壳 6.2](../../desktop/docs/05-shell.md)）。旧规则的桌面不认这些键，按了没有反应。
 
@@ -215,11 +258,11 @@ Mac：launch.py ── macOS 版阶段 B QEMU（HVF，GICv3 + ITS，Cocoa）
       ── 模型的预览控制台 ── Mac 窗口
 ```
 
-- **输入桥**（`psl-simdrive.c`）：客体里的 C 程序，只用内核头文件。快速模式写 copro-sim 的数据报套接字，完整模式写 virtio-serial 口。头部位姿按偏航、俯仰算四元数（OpenXR 坐标，+Y 向上，−Z 向前）。用手柄时右手柄和头同位姿，注视朝正前方；用眼睛和手时送目光和右手（捏合点、方向、捏合的程度），捏着的时候手按目光转过的角度移动。再短的一下点按也至少送 0.06 秒，免得落在桌面的两帧之间。状态每秒写 10 次到共享目录；`--record` 把读到的每个键鼠事件记下来（时间戳是客体的 CLOCK_MONOTONIC）。`--control` 是 `psl-spaced` 的控制套接字，头显的键从这里送进去（和 `psl-spacectl key`、`crown` 一样）；测试内核没有 uinput，做不成真的按键事件。
+- **输入桥**（`psl-simdrive.c`）：客体里的 C 程序，只用内核头文件。快速模式写 copro-sim 的数据报套接字，完整模式写 virtio-serial 口。头部位姿按偏航、俯仰算四元数（OpenXR 坐标，+Y 向上，−Z 向前）。用手柄时右手柄和头同位姿，注视朝正前方；用眼睛和手时送目光和右手（捏合点、方向、捏合的程度），捏着的时候手按目光转过的角度移动。再短的一下点按也至少送 0.06 秒，免得落在桌面的两帧之间。状态每秒写 10 次到共享目录；`--record` 把读到的每个键鼠事件记下来（时间戳是客体的 CLOCK_MONOTONIC）。`--control` 是 `psl-spaced` 的控制套接字，头显的键从这里送进去（和 `psl-spacectl key`、`crown` 一样）；测试内核没有 uinput，做不成真的按键事件。锁定、摘下、戴上、换平行空间也从这里走，因为视角模式里桌面收不到键盘。
 - **copro-sim 的实时输入**（`monado/pico-swan/sim/sim.c`，`COPRO_SIM_LIVE`）：收到 `struct sim_live` 后，头部和注视换成最新的状态，`flags` 说这一次是右手柄还是右手（26 个关节由捏合点、方向和捏合的程度算出）；没有说到的手柄和手都算没在追踪。不设这个变量时 copro-sim 的行为不变。
 - **Vivian 模型的实时输入**（`vivian-ep` 的 `sim-live=<chardev>`）：同样的记录，按 `slam-rate-hz` 经回放模块的写入函数（和录制回放同一套换算，`vendor/psl_replay.h`）写进 SlamDataQueue、ConDataQueue 和 SimCtrlInput。它只看 `flags` 里的头和右手柄，不写眼动和手势的队列，左手柄一直算在追踪；完整模式要有目光和手，得改这里。见 [`qtest-vivian-live.py`](../../stages/stageB/qemu/test/qtest-vivian-live.py)。
 - **模型的预览控制台**（`frame-preview=on`）：模型自己的图形控制台，把取到的 AP 帧或眼后端输出的左右眼缩到 `frame-preview-size` 显示；hook `preview ap|left|right|sbs|status`。所选的来源一秒没有新帧就显示“无输出”画面。
-- **客体脚本**（`guest/run.sh`）：用 compositor 测试包的钩子（内核命令行 `psl.comptest=interactive-fast|interactive-full`）运行。完整模式下装阶段 B 的模块树、按 `modules-b8.list` 加载驱动栈、等 `/dev/lq`，按链路换合成器的 PROFILE，发开屏请求。Monado 用 `PICO_SWAN_SOURCE=sim`，但不加垫片，读的还是真的设备节点（[qemu-vivian](../docs/qemu-vivian.md) 里的 `sim` 一行）：驱动只在这个数据源下才读 SimCtrlInput。2026-12-22 以前用的是 `device`，完整模式里鼠标左右键因此一直没有传到桌面。桌面用哪一套规则看内核命令行有没有 `psl.simshell`（`--shell`），脚本据此改 `desktop.env`；磁盘是快照，镜像不变。外壳接管了电源键（按了只打开关机面板），所以结束时启动器除了按电源键，还让脚本执行 `systemctl poweroff`。两种模式都打开 Monado 的帧号标记，把每帧一行的日志写到 `results/marks.txt`。
+- **客体脚本**（`guest/run.sh`）：用 compositor 测试包的钩子（内核命令行 `psl.comptest=interactive-fast|interactive-full`）运行。完整模式下装阶段 B 的模块树、按 `modules-b8.list` 加载驱动栈、等 `/dev/lq`，按链路换合成器的 PROFILE，发开屏请求。Monado 用 `PICO_SWAN_SOURCE=sim`，但不加垫片，读的还是真的设备节点（[qemu-vivian](../docs/qemu-vivian.md) 里的 `sim` 一行）：驱动只在这个数据源下才读 SimCtrlInput。2026-12-22 以前用的是 `device`，完整模式里鼠标左右键因此一直没有传到桌面。桌面用哪一套规则看内核命令行有没有 `psl.simshell`（`--shell`），脚本据此改 `desktop.env`；要不要走首次设置看 `psl.simsetup`（`--setup`），写进用户的 `shell.conf`。磁盘是快照，镜像不变。外壳接管了电源键（按了只打开关机面板），所以结束时启动器除了按电源键，还让脚本执行 `systemctl poweroff`。两种模式都打开 Monado 的帧号标记，把每帧一行的日志写到 `results/marks.txt`。
 - **宿主启动器**（`launch.py`）：完整模式的模型属性、内核、开屏参数、Monado 环境取自 `psl displaytest` 的后端描述（`devtools/local/emu/backends/vivian-qemu-frames[-dpu|-mr|-notap].json`），改动只有：去掉固定轨迹（`pose-producer`）和落盘（`frame-dir`），加上 `sim-live`、预览和 `frame-hash=off`，Monado 的数据源换成 `sim`（见上一条）。initrd 前面拼上 `psl emu` 同样生成的伪 vendor_boot ramdisk（阶段 B 内核的 `virtio_blk` 是模块）。
 
 快速模式用的是普通显示器的路径：Monado 在 sway 里开全屏窗口，按 bypass 的链路尺寸（3552×3840）渲染；启动器把 Virtual-1 换成 `--size` 的模式，再用输出缩放（`--size` 的高 / 3840）把整张链路帧缩进去。所以快速模式的窗口里看到的是 Monado 合成好的双眼画面，不经过 Vivian 显示模型。

@@ -1,7 +1,7 @@
 // pslsim: the headless CLI over PSLSimCore (M5.12). Used by the tests, by regress and by hand.
 //
 //   pslsim start [--fake --out DIR] [--mode fast|full|debug] [--link L] [--no-tap] [--size WxH] [--smp N] [--mem MB]
-//                [--accel hvf|tcg] [--display cocoa|none] [--ready-timeout S] [--shell|--classic]
+//                [--accel hvf|tcg] [--display cocoa|none] [--ready-timeout S] [--shell|--classic] [--setup]
 //                runs in the foreground until the launcher exits; Ctrl+C runs the stop escalation
 //   pslsim status [--wait ready [--pid N]] [--timeout S]   session.json + live.json (+ stale) as JSON
 //   pslsim view ap|left|right|sbs                    ctl view, then waits for live.json model.view
@@ -45,7 +45,7 @@ struct Args {
     var positional: [String] = []
     var opts: [String: String] = [:]
     var flags: Set<String> = []
-    static let flagNames: Set<String> = ["--fake", "--real", "--no-tap", "--keep", "--no-embed", "--poll", "--shell", "--classic"]
+    static let flagNames: Set<String> = ["--fake", "--real", "--no-tap", "--keep", "--no-embed", "--poll", "--shell", "--classic", "--setup"]
 
     init(_ argv: ArraySlice<String>) {
         var it = argv.makeIterator()
@@ -126,6 +126,7 @@ func options() -> LaunchOptions {
     if args.flags.contains("--shell") && args.flags.contains("--classic") { die("--shell 和 --classic 只能写一个", 2) }
     if args.flags.contains("--shell") { o.desktop = .shell }
     if args.flags.contains("--classic") { o.desktop = .classic }
+    o.setup = args.flags.contains("--setup")
     o.noTap = args.flags.contains("--no-tap")
     if let s = args.opts["--size"] { o.size = s }
     if let n = args.int("--smp") { o.smp = n }
@@ -372,6 +373,7 @@ case "profile", "report":
 case "selftest" where args.flags.contains("--real"):
     // the app's core path against real QEMU; --launcher PATH runs that launch.py directly (no workspace sync)
     var o = options()
+    if o.setup { die("自测要点程序坞上的按钮，不能从首次设置开始", 2) }
     if args.opts["--display"] == nil { o.display = .none }
     if args.opts["--ready-timeout"] == nil { o.readyTimeout = 300 }
     let r = repo()

@@ -1,9 +1,11 @@
 #!/bin/bash
 # psl-sdk 容器或 Builder VM 的 SDK 根里（psl 用户，没有 systemd）：外壳场景 container-shell。
 # 一个人站着不动，只用看和捏，把外壳的操作走一遍：主页点图标开应用、点按和滚动送进应用、用条移动、拉角改大小、
-# 手心按钮回主页、开第二个应用、最小化再从程序坞叫回来、控制中心、转身重置视图、用条关掉、用屏幕键盘打一个中文词、打开环境。
+# 手心按钮回主页、开第二个应用、最小化再从程序坞叫回来、控制中心、换到另一个平行空间再回来、把两个窗口组合起来一起移动再拆开、
+# 锁上再捏出密码、转身重置视图、用条关掉、用屏幕键盘打一个中文词、打开环境。
 # 头、眼、手来自一段录制（/rec/shell-tour，由 tests/shell/tour.py 的场景生成），按帧推进；录制在计划里的帧上停下来等应用和面板，
-# 截屏，再往前走（tests/shell/run_tour.py，挂在 /ts）。然后杀掉 psl-shell 和 psl-spaced，看它们各自重新起来以后东西还在原处。
+# 截屏，再往前走（tests/shell/run_tour.py，挂在 /ts）。然后杀掉 psl-shell 和 psl-spaced，看它们各自重新起来以后东西还在原处；
+# 锁着的时候 psl-shell 没了，看窗口不会露出来。
 # 判定见 tests/shell/shell_checks.py。会话的启动和 container-replay.sh 相同，差别是外壳模式：PSL_SPACED_SHELL=1，
 # 由 psl-shell 画面板，不自动开应用。
 # SCENARIO=around（container-around）：同样的会话，头显换成透视输出（链路帧 7104x3840），录制换成一个人走开 0.95 米（walk-away）。
@@ -124,7 +126,17 @@ psl-spacectl nodes > $RES/r-noshell-nodes.jsonl
 start_shell t2; wait_until 30 "dock-back" visible dock; wait_until 30 "bar-back" visible bar:psl-probe
 sleep 1; psl-spacectl nodes > $RES/r-shell-nodes.jsonl
 
-say "3. 杀掉 psl-spaced：应用不受影响；再起来以后窗口和面板回到原处"
+say "3. 锁着的时候杀掉 psl-shell：窗口不露出来，再起来以后还锁着；去掉密码，锁就开了"
+psl-spacectl shell lock; wait_until 20 "locked" visible pin   # 密码是走一遍的时候放好的
+pkill -KILL -x psl-shell; wait_until 20 "pad-gone" absent pin
+psl-spacectl nodes > $RES/r-dead-nodes.jsonl
+start_shell t3; wait_until 30 "pad-back" visible pin
+psl-spacectl nodes > $RES/r-pad-nodes.jsonl
+psl-desktopctl passcode remove; wait_until 30 "open" visible bar:psl-probe
+psl-spacectl nodes > $RES/r-open-nodes.jsonl
+ls -A $HOME/.config/psl-desktop > $RES/r-files.txt
+
+say "4. 杀掉 psl-spaced：应用不受影响；再起来以后窗口和面板回到原处"
 app=$(pgrep -x foot | head -n1)
 pkill -KILL -x psl-spaced; wait_until 20 "spaced-killed" sh -c '! pgrep -x psl-spaced'
 unset PSL_SPACED_EVENTS   # 不设就不写事件记录（8.6）
@@ -133,7 +145,7 @@ wait_until 60 "window-back" visible psl-probe; wait_until 30 "dock-back-2" visib
 sleep 1; psl-spacectl nodes > $RES/r-spaced-nodes.jsonl
 { echo "app_before=$app"; echo "app_after=$(pgrep -x foot | head -n1)"; } > $RES/recover.txt
 
-say "4. 停下来"
+say "5. 停下来"
 end_session
 { echo "input=recording"; echo "timeouts=$TIMEOUTS"; } > $RES/steps.txt
 say "done, timeouts=$TIMEOUTS"

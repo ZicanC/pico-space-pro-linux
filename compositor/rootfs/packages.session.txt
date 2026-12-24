@@ -19,7 +19,7 @@ grim
 
 # —— 刻意不装 ——
 # xorg-xwayland：基础层没有 X11 程序（sway.conf 里 xwayland disable）；以后的桌面层按需装
-# swaybg / swaylock / swayidle：背景用纯色（output * bg），头显不需要锁屏
+# swaybg / swaylock / swayidle：背景用纯色（output * bg），锁屏由桌面的外壳自己做（desktop/docs/05-shell.md 6.9）
 # greetd / 显示管理器：会话由 systemd 用户单元 + linger 启动，不需要登录
 # xdg-desktop-portal*、pipewire：等 2D 窗口变 XR 图层那一步（overlay 应用抓屏）再定
 # gamescope：XR 出口只有 OpenVR，对接不了 Monado（docs/01 §2）

@@ -36,8 +36,9 @@ class Core:
         new = [e for e in out if "event" in e]
         for e in new:
             e["type"], e["frame"] = e.pop("event"), self.frame
-            # The keys are written without their names (8.6).
-            e["region"] = "key" if e["region"].startswith("key:") else e["region"] or None
+            # The keys are written without their names (8.6); FakeShell needs them.
+            e["key"] = e["region"][4:] if e["region"].startswith("key:") else None
+            e["region"] = "key" if e["key"] else e["region"] or None
             e["corner"] = e["corner"] if e["corner"] >= 0 else None
         self.events += new
         return [e for e in out if "type" not in e], new
@@ -64,6 +65,7 @@ class FakeShell:
     def __init__(self, core):
         self.core, self.todo = core, []
         ask = core.ask
+        ask("space", 1)
         ask("add", "palm", "palm", 96, 72)
         ask("region", "palm", "home", "button", 26, 30, 44, 36)
         w = g.dock_width(1 + tour.PINNED)
@@ -72,24 +74,31 @@ class FakeShell:
         for i, name in enumerate(("library", "app:" + tour.PROBE, "app:" + tour.FILES)):
             x, y = g.dock_item(i, 1 + tour.PINNED)
             ask("region", "dock", name, "button", x - 38, y - 38, 76, 76)
-        ask("region", "dock", "status", "button", w / 2 - 80, 96, 160, 48)
+        for name, x, wide in (("spaces", 0, 56), ("tasks", 56, 56), ("status", 112, 160), ("notes", 272, 56)):
+            ask("region", "dock", name, "button", w / 2 - 164 + x, 96, wide, 48)
         ask("add", "library", "library", *g.LIBRARY)
         ask("region", "library", "grid", "scroll", 168, 229, 792, 440)
         for i, name in enumerate((tour.PROBE, tour.FILES)):
             x, y = g.library_icon(i)
             ask("region", "library", "app:" + name, "button", x - 60, y - 44, 120, 134)
-        ask("add", "control", "control", 740, 520)
-        ask("region", "control", "plate", "area", 0, 0, 740, 388)
-        ask("region", "control", "close", "button", 338, 448, 64, 56)
+        ask("add", "control", "control", 740, 592)
+        ask("region", "control", "plate", "area", 40, 0, 660, 420)
+        ask("region", "control", "home", "button", 338, 456, 64, 56)
+        ask("region", "control", "close", "button", 338, 520, 64, 56)
         ask("add", "keyboard", "keyboard", 744, 464)
         ask("region", "keyboard", "plate", "area", 0, 64, 744, 400)
         for name in ("language", *"nihao"):
             x, y = g.key(name)
             ask("region", "keyboard", "key:" + name, "button", x - 33, y - 32, 66, 64)
         ask("region", "keyboard", "key:word-0", "button", 12, 0, 80, 64)
+        ask("add", "pin", "pin", 420, 508)
+        for i, name in enumerate((*"123456789", "cancel", "0", "back")):
+            if name != "cancel":  # it is not there while it is locked
+                ask("region", "pin", "key:" + name, "button", 32 + 124 * (i % 3), 172 + 80 * (i // 3), 108, 64)
         ask("show", "dock")
         ask("show", "library")
         self.writing = False
+        self.locks, self.pin = False, ""  # whether there is a PIN; what has been typed
 
     def window(self, name, source):
         self.core.ask("add", name, "window", 1280, 800)
@@ -99,6 +108,15 @@ class FakeShell:
         self.core.ask("attach", "bar:" + name, name, 0, 0, "below", 0)
         self.core.ask("show", "bar:" + name)
         self.core.ask("place", name, source)
+
+    def menu(self, bar):
+        """That of two windows in a group; there is no third one that could join them (9.6)."""
+        self.core.ask("add", "menu", "menu", 300, 8 + 7 * 56 + 8)
+        self.core.ask("region", "menu", "plate", "area", 0, 0, 300, 8 + 7 * 56 + 8)
+        for i in range(7):
+            self.core.ask("region", "menu", "item:%d" % i, "button", 8, 8 + 56 * i, 284, 56)
+        self.core.ask("attach", "menu", bar, 150, 80, "below", 20)
+        self.core.ask("show", "menu", bar)
 
     def write(self):
         """The cursor goes into a field for text, or leaves it."""
@@ -120,6 +138,13 @@ class FakeShell:
                 self.core.ask("raise", region[4:])
             elif what == "control" and region == "close":
                 self.core.ask("hide", "control")
+            elif what.startswith("bar:") and region == "move":
+                self.todo.append(lambda w=what: self.menu(w))
+            elif what == "menu" and region == "item:3":
+                self.core.ask("remove", "menu")
+                self.core.ask("split", tour.PROBE)
+            elif what == "pin":
+                self.pin += e["key"]
             elif what.startswith("bar:") and region == "min":
                 self.core.ask("min", what[4:], 1)
             elif what.startswith("bar:") and region == "close":
@@ -130,6 +155,27 @@ class FakeShell:
         for f in self.todo:
             f()
         self.todo = []
+        if self.pin == tour.PIN:
+            self.mode("open")
+
+    def mode(self, name):
+        """As psl-shell does, the pad is there as long as it is locked."""
+        self.pin = ""
+        self.core.ask("mode", name)
+        self.core.ask("show" if name == "shut" else "hide", "pin")
+
+    def command(self, words):
+        """What the plan says between two stops, as far as it means something here"""
+        if words[:2] == ["psl-spacectl", "key"]:
+            self.core.ask("key", *words[2:], self.now)
+        elif words == list(tour.SET_PIN):
+            self.locks = True
+        elif words == ["psl-spacectl", "shell", "lock"] and self.locks:
+            self.mode("shut")
+        elif words[:2] == ["psl-spacectl", "shell"] and words[2].startswith("space "):
+            self.core.ask(*words[2].split())
+        elif words == list(tour.WRITING):
+            self.write()
 
 
 def main():
@@ -156,11 +202,9 @@ def main():
             why, dp, da = shell_checks.compare_nodes(stop["nodes"], core.nodes())
             failed += bool(why)
             print("%s  %-16s %s" % ("FAIL" if why else "PASS", stop["name"], "；".join(why) if why else "%d nodes, %.2f mm, %.3f°" % (len(stop["nodes"]), dp * 1000, da)))
+            shell.now = t
             for c in stop["then"]:
-                if c[1] == "key":
-                    core.ask("key", c[2], c[3], t)
-                elif c == list(tour.WRITING):
-                    shell.write()
+                shell.command(c)
     got, want = shell_checks.presses(core.events), walk.presses
     first = next((k for k, (a, b) in enumerate(zip(got, want)) if not shell_checks.same_press(a, b)), None)
     ok = first is None and len(got) == len(want)
@@ -169,7 +213,7 @@ def main():
         len(got), len(want), got[first] if first is not None else "", want[first] if first is not None else "")))
     if verbose:
         for e in core.events:
-            print({k: v for k, v in e.items() if v not in (0, None, "", "none")})
+            print({k: v for k, v in e.items() if k != "key" and v not in (0, None, "", "none")})
     print("RESULT tour %s" % ("FAIL" if failed else "PASS"))
     return 1 if failed else 0
 

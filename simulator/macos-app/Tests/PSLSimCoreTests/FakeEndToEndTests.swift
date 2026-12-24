@@ -58,6 +58,25 @@ import Testing
         let d = SessionHandle(dir: out, lockFile: nil).session()
         #expect(d?.isFull == true)
         #expect(d?.desktop == rules)
+        #expect(d?.setup == false)
+    }
+
+    /// The same for --setup, and the launcher takes it.
+    @Test(.enabled(if: TestPaths.hasPython), arguments: [true, false]) func setupIsASwitch(_ last: Bool) throws {
+        let out = TestPaths.tempDir("fake-setup")
+        defer { try? FileManager.default.removeItem(at: out) }
+        let p = Process()
+        p.executableURL = TestPaths.tool
+        p.arguments = ["start", "--fake", "--out", out.path, "--launcher", TestPaths.launcher.path, "--python", TestPaths.python]
+            + (last ? ["--mode", "debug", "--setup"] : ["--setup", "--mode", "debug"])
+        p.environment = ProcessInfo.processInfo.environment.merging(["PSL_SIMFAKE_FAIL": "die"]) { $1 }   // it ends by itself
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try p.run()
+        p.waitUntilExit()
+        let d = SessionHandle(dir: out, lockFile: nil).session()
+        #expect(d?.isDebug == true && d?.desktop == "shell")
+        #expect(d?.setup == true)
     }
 
     /// PSL_SIMFAKE_FAIL plays failures: the errors[] kinds and exit codes the app shows.

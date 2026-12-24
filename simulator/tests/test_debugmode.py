@@ -114,15 +114,25 @@ class OptionsTest(Dir):
         self.assertEqual(self.args("start", "--mode", "debug").desktop, "shell")
         self.assertEqual(self.args("start", "--mode", "debug", "--classic").desktop, "shell")
 
+    def test_the_first_use(self):
+        """Only where somebody has asked for it, in every mode, and only with the shell."""
+        for mode in L.DEFAULTS:
+            self.assertIs(self.args("start", "--mode", mode).setup, False, mode)
+            self.assertIs(self.args("start", "--mode", mode, "--setup").setup, True, mode)
+        self.assertEqual(self.args("start", "--mode", "debug", "--classic", "--setup").desktop, "shell")
+        for argv in (("start", "--classic", "--setup"), ("start", "--mode", "full", "--setup", "--classic"), ("smoke", "--setup")):
+            with self.assertRaises(SystemExit):
+                self.args(*argv)
+
     def test_nothing_to_measure(self):
         with self.assertRaises(SystemExit):
             self.args("profile", "--mode", "debug")
 
     def test_qemu(self):
-        def argv(mode, display):
+        def argv(mode, display, setup=False):
             s = L.Session.__new__(L.Session)
             s.args = SimpleNamespace(cmd="start", mode=mode, size="1920x1200", smp=4, mem=3072, desktop="shell", link="bypass",
-                                     accel="hvf", no_tap=False, frame_hash=False, frame_dump=0)
+                                     accel="hvf", no_tap=False, frame_hash=False, frame_dump=0, setup=setup)
             s.full, s.debug, s.work, s.out, s.tmp = False, mode == "debug", self.dir, self.dir, self.dir
             s.share, s.serial, s.qmp_path = self.dir / "share", self.dir / "serial.log", self.dir / "qmp.sock"
             s.art = {"kernel": "Image", "initrd": "initrd", "rootfs": "rootfs"}
@@ -133,6 +143,9 @@ class OptionsTest(Dir):
         self.assertIn("virtio-tablet-pci", a)
         self.assertNotIn("virtio-mouse-pci", a)
         self.assertIn("psl.comptest=interactive-debug", a[a.index("-append") + 1].split())
+        self.assertNotIn("psl.simsetup", a[a.index("-append") + 1].split())
+        asked = argv("debug", "cocoa", setup=True)
+        self.assertIn("psl.simsetup", asked[asked.index("-append") + 1].split())
         self.assertIn("virtio-gpu-pci,xres=1920,yres=1200", a)
         self.assertEqual(a[a.index("-display") + 1], "cocoa")       # a pixel is a pixel, nothing is grabbed
         fast = argv("fast", "cocoa")
@@ -579,10 +592,119 @@ class GuestScriptTest(unittest.TestCase):
         run = (HERE / "guest" / "run.sh").read_text()
         self.assertIn(L.SCENARIO["debug"], run)
 
-    def function(self, name):
-        sh = (HERE / "guest" / "debug.sh").read_text()
-        start = sh.index(name + "() {")
-        return sh[start:sh.index("\n}\n", start) + 3]
+    def function(self, name, script="debug.sh"):
+        sh = (HERE / "guest" / script).read_text()
+        start = sh.index("\n" + name + "() {") + 1
+        end = sh.index("\n", start)                # on one line, or up to the brace that stands alone
+        return sh[start:end + 1 if sh[end - 1] == "}" else sh.index("\n}\n", start) + 3]
+
+    def bash(self, *lines, stdin=""):
+        return subprocess.run(["bash", "-c", "\n".join(lines)], input=stdin, stdout=subprocess.PIPE, universal_newlines=True,
+                              check=True).stdout
+
+    def keys(self):
+        """The list of the keys: [(what sway calls it, when it is of use, what it does)]."""
+        return [tuple(l.split(" ", 2)) for l in self.bash(self.function("keys"), "keys").splitlines()]
+
+    def test_the_keys(self):
+        keys = self.keys()
+        names = [k.lower() for k, _, _ in keys]
+        self.assertGreater(len(keys), 25)
+        self.assertEqual(len(set(names)), len(names), "a key is taken twice")
+        # QEMU's window keeps Ctrl+Option with 1 to 9 and G for itself, macOS the space bar
+        self.assertEqual(set(names) & set("123456789g") | {n for n in names if "space" in n}, set())
+        for key, when, what in keys:
+            self.assertIn(when, ("open", "always", "hold"), key)
+            self.assertIn("psl-spacectl ", what, key)
+            self.assertNotIn('"', what, "the command stands in quotes")
+        # without them nobody gets out of the lock or through the first use; everything of the headset itself works there
+        for key, when, what in keys:
+            if any(w in what for w in (" key ", " crown ", " room ", " worn ", " view ")) and " shell " not in what:
+                self.assertNotEqual(when, "open", key)
+        # a press is one step of the first use (05-shell.md 6.8): a twentieth of a turn
+        self.assertEqual([w for k, _, w in keys if k.startswith("bracket")], ["psl-spacectl crown -0.05", "psl-spacectl crown 0.05"])
+
+    def test_the_two_modes_of_sway(self):
+        """All keys while the desktop is open. While it is locked, and in the first use, those that are of use there."""
+        blocks, keys = {}, self.keys()
+        for line in self.bash(self.function("keys"), self.function("key_modes"), "key_modes").splitlines():
+            if line.startswith("mode "):
+                block = blocks.setdefault(line.split('"')[1], [])
+            elif line != "}":
+                block.append(line.strip())
+        self.assertEqual(list(blocks), ["psl-shell", "psl-shut"])
+        for mode, lines in blocks.items():
+            there = [k for k in keys if mode == "psl-shell" or k[1] != "open"]
+            self.assertEqual(lines, ['bindsym %sCtrl+Mod1+%s exec "%s"' % ("" if when == "hold" else "--no-repeat ", key, what)
+                                     for key, when, what in there], mode)
+        self.assertLess(len(blocks["psl-shut"]), len(blocks["psl-shell"]))
+
+    def test_the_keys_are_told(self):
+        """What is said at the start and the table of the README name the same keys as the list. PSLSim has a test of its own."""
+        self.assertEqual([name for name, _, _ in D.KEYS], [key for key, _, _ in self.keys()])
+        said = D.keys_text()
+        for _, label, what in D.KEYS:
+            self.assertIn("%s %s" % (label, what), said)
+        readme = (HERE / "README.md").read_text()
+        rows = [l.split("|")[1] for l in readme.splitlines() if l.startswith("| ⌃⌥")]
+        self.assertEqual(sorted(k.strip().replace("⌃⌥", "") for r in rows for k in r.split("、")), sorted(label for _, label, _ in D.KEYS))
+        # the ones of the two modes are not mixed: from this row on, the README says, they work while it is locked too
+        at = next(i for i, r in enumerate(rows) if "⌃⌥回车" in r)
+        when = {label: w for (_, label, _), (_, w, _) in zip(D.KEYS, self.keys())}
+        for i, r in enumerate(rows):
+            for k in r.split("、"):
+                self.assertEqual(when[k.strip().replace("⌃⌥", "")] == "open", i < at, r)
+
+    def test_the_headset_is_taken_off_and_put_on(self):
+        """One key for both: it looks at what psl-spaced says of the sensor (05-shell.md 8.5)."""
+        what = next(w for k, _, w in self.keys() if k == "v")
+        status = "shell connected=1 scale=1 nodes=10 swapchains=3/32 room=0 immersion=0.500 layers=5 mode=open space=1 worn=%s measuring=0"
+        for worn, want in (("1", "worn off"), ("none", "worn off"), ("0", "worn on")):
+            self.assertEqual(self.bash('psl-spacectl() { if [ "$1" = status ]; then echo "%s"; else echo "$*"; fi; }' % (status % worn),
+                                       what).strip(), want)
+
+    def test_a_setting_of_the_user(self):
+        """What a simulated session begins with stands in the user's own file, and nothing else there changes."""
+        install = 'install() { case "$1" in -d) mkdir -p "${@: -1}" ;; *) cat > "${@: -1}" ;; esac; }'    # there is no user psl here
+        with tempfile.TemporaryDirectory() as t:
+            conf = Path(t) / "psl-desktop" / "shell.conf"
+
+            def setting(key, value):
+                self.bash(install, "CONF='%s'" % conf, self.function("setting", "run.sh"), "setting %s %s" % (key, value))
+                return conf.read_text()
+            self.assertEqual(setting("setup", 0), "setup=0\n", "no file yet")
+            self.assertEqual(setting("setup", 1), "setup=1\n")
+            conf.write_text("# mine\nhand=left\nsetup=1\nlanguage=en\nsetup_page=2\n")
+            self.assertEqual(setting("setup", 0), "# mine\nhand=left\nlanguage=en\nsetup_page=2\nsetup=0\n")
+            self.assertEqual(setting("keyboard", "asked"), "# mine\nhand=left\nlanguage=en\nsetup_page=2\nsetup=0\nkeyboard=asked\n")
+
+    def test_no_automatic_session_begins_with_the_first_use(self):
+        """Both scripts turn it off before the shell starts, unless psl.simsetup stands on the kernel command line."""
+        for script, start in (("run.sh", "uctl start --no-block psl-desktop.target"), ("debug.sh", "uctl start --no-block psl-desktop.target")):
+            sh = (HERE / "guest" / script).read_text()
+            self.assertLess(sh.index('setting setup "$SETUP"'), sh.index(start), script)
+        run = (HERE / "guest" / "run.sh").read_text()
+        line = next(l for l in run.splitlines() if l.startswith("SETUP="))
+        with tempfile.TemporaryDirectory() as t:
+            for words, want in (("quiet psl.simshell", "0"), ("quiet psl.simshell psl.simsetup", "1"), ("psl.simsetups", "0")):
+                cmdline = Path(t) / "cmdline"
+                cmdline.write_text(words + " psl.simsize=1280x720\n")
+                self.assertEqual(self.bash(line.replace("/proc/cmdline", str(cmdline)), 'echo "$SETUP"').strip(), want)
+
+    def test_when_the_shell_is_there(self):
+        """The dock, or the first use, or the pad: whichever stands in front (05-shell.md 8.5)."""
+        def ask(nodes, setup, what):
+            node = '{"id":"%s","kind":"%s","visible":%s,"wanted":true,"a":1}'
+            text = "\n".join(node % (n, n, str(v).lower()) for n, v in nodes.items())
+            return self.bash("ctl() { cat; }; say() { echo \"$*\"; }; SETUP=%d" % setup, self.function("shown", "run.sh"),
+                             self.function("shell_ready", "run.sh"), self.function("check_setup", "run.sh"), what, stdin=text)
+        ready = "if shell_ready; then echo yes; else echo no; fi"
+        for nodes, want in (({}, "no"), ({"dock": False, "library": True}, "no"), ({"dock": True}, "yes"), ({"setup": True}, "yes"),
+                            ({"pin": True, "dock": False}, "yes"), ({"setup": False, "docks": True}, "no")):
+            self.assertEqual(ask(nodes, 0, ready).strip(), want, nodes)
+        self.assertEqual(ask({"dock": True}, 0, "check_setup"), "", "nobody has asked")
+        self.assertEqual(ask({"setup": True, "dock": False}, 1, "check_setup"), "")
+        self.assertIn("no first use", ask({"dock": True}, 1, "check_setup"), "the image has an older shell")
 
     def test_who_starts_again(self):
         """After an exchange: what has read the files that are different, and nothing else."""

@@ -53,6 +53,7 @@ import Testing
         #expect((py["desktops"] as? [String])?.sorted() == SimDesktop.allCases.map(\.rawValue).sorted())
         #expect(start["--shell"]?["default"] as? String == d.desktop.rawValue)
         #expect(start["--classic"]?["default"] as? String == d.desktop.rawValue)
+        #expect(start["--setup"]?["default"] as? Bool == d.setup && !d.setup)
         let defaults = py["defaults"] as! [String: [Any]]
         for m in SimMode.allCases {
             let s = LaunchOptions.defaults[m]!, p = defaults[m.rawValue]!
@@ -100,10 +101,21 @@ import Testing
         var b = LaunchOptions()
         b.desktop = .classic
         b.setMode(.debug)
-        for a in [b.startArgs(), b.fakeArgs(out: "/tmp/x")] {
-            #expect(!a.contains("--classic") && !a.contains("--shell") && !a.contains("--link") && !a.contains("--accel"))
-            let p = try python(Array(a.dropFirst()))["parsed"] as! [String: Any]
-            #expect(p["mode"] as? String == "debug" && p["size"] as? String == "1920x1200")
+        for setup in [false, true] {
+            b.setup = setup
+            for a in [b.startArgs(), b.fakeArgs(out: "/tmp/x")] {
+                #expect(!a.contains("--classic") && !a.contains("--shell") && !a.contains("--link") && !a.contains("--accel"))
+                let p = try python(Array(a.dropFirst()))["parsed"] as! [String: Any]
+                #expect(p["mode"] as? String == "debug" && p["size"] as? String == "1920x1200")
+                #expect(p["setup"] as? Bool == setup)
+            }
+        }
+        // the first use belongs to the shell: with the old rules it is left out, launch.py would not take it
+        for (k, there) in [(SimDesktop.shell, true), (.classic, false)] {
+            var f = LaunchOptions()
+            (f.desktop, f.setup) = (k, true)
+            #expect(f.setupApplies == there)
+            #expect(f.startArgs().contains("--setup") == there && f.fakeArgs(out: "/tmp/x").contains("--setup") == there)
         }
         // no-tap only with full + bypass; link/accel left out in fast mode
         o.link = .bypass
@@ -126,11 +138,14 @@ import Testing
         o.link = .mr
         o.smp = 8
         o.desktop = .classic
+        o.setup = true
         let data = try JSONEncoder().encode(o)
         #expect(try JSONDecoder().decode(LaunchOptions.self, from: data) == o)
         var saved = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         saved["desktop"] = nil
+        saved["setup"] = nil
         o.desktop = LaunchOptions().desktop
+        o.setup = LaunchOptions().setup
         #expect(try JSONDecoder().decode(LaunchOptions.self, from: JSONSerialization.data(withJSONObject: saved)) == o)
         saved["mode"] = "sideways"
         #expect(throws: (any Error).self) { try JSONDecoder().decode(LaunchOptions.self, from: JSONSerialization.data(withJSONObject: saved)) }

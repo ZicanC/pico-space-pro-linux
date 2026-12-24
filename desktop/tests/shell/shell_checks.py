@@ -20,7 +20,7 @@ MARK = (512, 8)     # 左下角帧号标记带的宽和高（像素），不比
 FLAT = 20           # 参考图里一个点周围的通道极差不超过它才比
 POS_TOL = 0.004     # 节点位置（米）
 ANG_TOL = 0.25      # 节点朝向（度）
-EXTRA = ("tip", "corner", "cursor")     # 可以看得见而不在计划里的节点
+EXTRA = ("tip", "corner", "cursor", "toast")    # 可以看得见而不在计划里的节点；短提示按自己的钟走，到那一站还在不在说不准
 CORNER_DP = 24      # 窗口圆角的半径
 SHADE = 0.45        # 主页开着时窗口的亮度（3.4）
 
@@ -77,8 +77,9 @@ def from_plan(d):
 
 def drawing_order(nodes, kinds, head):
     """3.10: ids from first to last drawn. nodes: id -> geometry.Node"""
-    after = {"dock": 1, "library": 2, "control": 2, "tasks": 2, "notes": 2, "menu": 3, "tip": 3.5, "keyboard": 4, "dialog": 5, "power": 5,
-             "popup": 6, "toast": 6, "volume": 6, "immersion": 6, "palm": 7, "cursor": 8}
+    after = {"dock": 1, "library": 2, "control": 2, "tasks": 2, "notes": 2, "spaces": 2, "menu": 3, "tip": 3.5, "keyboard": 4,
+             "dialog": 5, "power": 5, "pin": 5, "setup": 5, "popup": 6, "lesson": 6, "toast": 6, "volume": 6, "immersion": 6,
+             "palm": 7, "cursor": 8}
 
     def key(name):
         kind = kinds[name]
@@ -273,7 +274,7 @@ def judge(res, nodes, need, empty=200):
 
 def need_points(nodes, kinds, eyes=2):
     """How many points of a node have to be comparable: big ones many, small ones a few."""
-    return {n: {"window": 150, "library": 20, "control": 50, "dock": 10, "bar": 0}.get(kinds[n], 0.5) * eyes for n in nodes}
+    return {n: {"window": 150, "library": 20, "control": 50, "pin": 50, "dock": 10, "bar": 0}.get(kinds[n], 0.5) * eyes for n in nodes}
 
 
 # ---------- 事件 ----------
@@ -337,8 +338,9 @@ def compare_nodes(want, got, corners_dp=4):
             why.append("%s 的位置差 %.1f 毫米" % (name, p * 1000))
         if a > ANG_TOL:
             why.append("%s 的朝向差 %.2f°" % (name, a))
-        if abs(n["w"] - w["w"]) > corners_dp or abs(n["h"] - w["h"]) > corners_dp:
-            why.append("%s 的大小是 %gx%g，应是 %gx%g" % (name, n["w"], n["h"], w["w"], w["h"]))
+        wide = w["w"] or n["w"]  # how wide a menu is depends on its words
+        if abs(n["w"] - wide) > corners_dp or abs(n["h"] - w["h"]) > corners_dp:
+            why.append("%s 的大小是 %gx%g，应是 %gx%g" % (name, n["w"], n["h"], wide, w["h"]))
         elif abs(n["w_m"] / n["w"] / w["mpdp"] - 1) > 0.003:
             why.append("%s 的每 dp 米数是 %.6f，应是 %.6f" % (name, n["w_m"] / n["w"], w["mpdp"]))
     for name, n in got.items():
@@ -475,6 +477,12 @@ def scenario(rep, d, sc):
     rep.check([(e["action"], e.get("by")) for e in home] == [("home", "palm"), ("recenter", "key")], "动作只有手心按钮的主页和旋钮的重置视图",
               " ".join("%s/%s" % (e["action"], e.get("by")) for e in home))
 
+    joins = [(e["object"], e.get("with")) for e in events if e.get("type") == "join" and e.get("on")]
+    rep.check(joins == [("thunar", "psl-probe")], "拿着一个窗口的条在另一个的条旁边待 0.75 秒，说一次松手就组合", str(joins))
+    keys = [e for e in events if (e.get("region") or "").startswith("key")]
+    told = [e for e in keys if e["region"] != "key" or "x" in e or "y" in e]
+    rep.check({e["object"] for e in keys} == {"keyboard", "pin"} and not told, "事件记录里看不出按的是哪个键（打的字和密码）", str(told[:3]))
+
     late = re.findall(r"(?:made|failed) for (\S+): a swapchain of (\S+) while frames are made", read(d, "spaced-t1.log"))
     rep.check(not late, "走一遍的过程中没有在两帧之间建交换链（开始时建的够用）", " ".join("%s:%s" % x for x in late))
 
@@ -539,7 +547,7 @@ def scenario(rep, d, sc):
     # —— 6. 外壳或 psl-spaced 自己重启
     def table(name):
         return {n["id"]: n for n in jsonl(read(d, "r-%s-nodes.jsonl" % name)) if n["visible"]}
-    before, alone, again, spaced = (table(n) for n in ("before", "noshell", "shell", "spaced"))
+    before, alone, again, pad, opened, spaced = (table(n) for n in ("before", "noshell", "shell", "pad", "open", "spaced"))
 
     def same(want, got):
         return compare_nodes({n: {"p": w["p"], "q": w["q"], "mpdp": w["w_m"] / w["w"], "w": w["w"], "h": w["h"]} for n, w in want.items()}, got)[0]
@@ -552,6 +560,14 @@ def scenario(rep, d, sc):
     for got, label in ((again, "psl-shell 重新起来以后，面板回到原处"), (spaced, "psl-spaced 重新起来以后，窗口和面板回到原处")):
         why = same(before, got)
         rep.check(len(before) >= 3 and not why, label, "；".join(why) or " ".join(sorted(got)))
+    dead = jsonl(read(d, "r-dead-nodes.jsonl"))
+    rep.check(any(n["kind"] == "window" for n in dead) and not any(n["visible"] for n in dead),
+              "锁着的时候 psl-shell 没了：窗口还在，可是什么都看不见", " ".join(n["id"] for n in dead if n["visible"]))
+    rep.check(list(pad) == ["pin"], "它重新起来以后还锁着，看得见的只有数字盘", " ".join(sorted(pad)))
+    why = same(again, opened)
+    rep.check(len(again) >= 3 and not why, "psl-desktopctl passcode remove：锁马上开了，窗口和面板在原处", "；".join(why) or " ".join(sorted(opened)))
+    files = read(d, "r-files.txt").split()
+    rep.check(not {"pin", "pin-tries"} & set(files), "密码和记着错过几次的文件也没有了", " ".join(files))
     if not sc.startswith("desktop-"):
         status = read(d, "r-status.txt")
         rep.check(re.search(r" events=-$", status, re.M) is not None, "没有设 PSL_SPACED_EVENTS 时不写事件记录", status[:200] if " events=-" not in status else "")

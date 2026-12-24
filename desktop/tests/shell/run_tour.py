@@ -13,6 +13,7 @@ display; without it half a second is waited), PSL_TOUR_SLOW (factor for all time
 """
 import json, os, re, subprocess, sys, time
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 plan, results, prefix = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3]
 probe_file, events_file = os.environ["PSL_TOUR_PROBE"], os.environ["PSL_SPACED_EVENTS"]
 shot_by, slow = os.environ.get("PSL_TOUR_SHOT", "grim:HEADLESS-1"), float(os.environ.get("PSL_TOUR_SLOW", "1"))
@@ -24,7 +25,7 @@ def say(text):
 
 
 def run(*argv):
-    r = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    r = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=HERE)
     return r.stdout
 
 
@@ -98,10 +99,12 @@ def met(cond):
         return probe_count(args[0]) >= args[1]
     if kind == "typed":
         return typed() == args[0]
-    if kind == "around":  # the picture args[0], or none, open as far as immersion args[1] says (6.6), to a row of it
+    if kind in ("loaded", "around"):  # the picture args[0], or none
         m = re.search(r"^surroundings can=yes scenery=(\S+) ready=1 half=([0-9.]+) seen=([0-9.]+) ", ctl("status"), re.M)
-        half = 180 if args[1] >= 1 else 99 * args[1]
-        return bool(m) and m[1] == args[0] and abs(float(m[2]) - half) < 0.2 and float(m[3]) == (args[0] != "none")
+        if kind == "loaded" or not m:
+            return bool(m) and m[1] == args[0]
+        half = 180 if args[1] >= 1 else 99 * args[1]  # open as far as immersion args[1] says (6.6), to a row of the picture
+        return m[1] == args[0] and abs(float(m[2]) - half) < 0.2 and float(m[3]) == (args[0] != "none")
     raise ValueError("unknown condition %r" % (cond,))
 
 
@@ -137,6 +140,8 @@ def mono():
 def shot(name, view):
     global timeouts
     settle()
+    # A notice (9.7) stays for 3 s by a clock of its own: it must not go away between its picture and that of everything.
+    wait("no toast at %s" % name, lambda: not nodes().get("toast", {"visible": False})["visible"], 15)
     full = prefix + name
     listing = ctl("list")
     keep(name + "-list.txt", listing)

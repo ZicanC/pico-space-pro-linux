@@ -39,9 +39,9 @@ def law(d, k):
 
 
 K_WINDOW = {"large": 0.839, "medium": 0.943, "small": 1.0}
-K_WIDE = 0.79  # library, control, tasks, notes
+K_WIDE = 0.79  # library, control, tasks, notes, spaces
 K_OTHER = 0.839
-EXCLUSIVE = ("library", "control", "tasks", "notes")
+EXCLUSIVE = ("library", "control", "tasks", "notes", "spaces")
 
 
 def direction(head, p):
@@ -135,6 +135,37 @@ def bar(win, head_distance, k=K_WINDOW["large"], w=300, h=104):
     return Node(add(win.p, mul(down, win.h / 2 * win.mpdp + h / 2 * m)), win.q, m, w, h)
 
 
+def beside(head, main, other, side):
+    """3.13: a window that is grouped with main, at its right (1) or left (-1). It is main turned about an axis through the
+    head that goes the way main stands, so far that 5 degrees are between their edges."""
+    d = dist(head, main.p)
+    m = law(d, K_WINDOW["large"])
+    half = [math.degrees(math.atan(w / 2 * k / d)) for w, k in ((main.w, main.mpdp), (other.w, m))]
+    a = -side * math.radians(sum(half) + 5) / 2
+    turn = (*mul(qrot(main.q, (0.0, 1.0, 0.0)), math.sin(a)), math.cos(a))
+    return Node(add(head, qrot(turn, sub(main.p, head))), qmul(turn, main.q), m, other.w, other.h)
+
+
+def bars_apart(head, held, other):
+    """3.13: how far one bar is from another as the head sees them; up to 1 is near enough to join their windows. That is 150
+    dp to a side and 100 up or down, 21 to a degree."""
+    (yaw0, elev0), (yaw1, elev1) = direction(head, held.p), direction(head, other.p)
+    return max(abs(yaw0 - yaw1) * math.cos(math.radians(elev1)) * 21 / 150, abs(elev0 - elev1) * 21 / 100)
+
+
+def menu(win_bar, items):
+    """3.6, 9.7: the menu of a bar hangs from it, 20 dp in front of it. How wide it is depends on the words in it; its middle
+    does not."""
+    h = 8 + MENU_ROW * items + 8
+    p = add(win_bar.point(win_bar.w / 2, 80 + h / 2), qrot(win_bar.q, (0.0, 0.0, 20 * win_bar.mpdp)))
+    return Node(p, win_bar.q, win_bar.mpdp, 300, h)
+
+
+def pad(head, yaw):
+    """3.7, for a head that is not raised: where the PIN is typed"""
+    return Node(at(head, yaw, -10, 0.45), euler(yaw, -10), law(0.45, K_OTHER), 420, 508)
+
+
 def keyboard(head, win, win_bar):
     """3.8: in front of the window with the focus, below its bar. That is the place of the keys: the row of words (9.8) is
     above them."""
@@ -215,8 +246,26 @@ def dock_item(i, items, separators=0, after_separator=False):
     return left + 76 * i + 38 + (20 if after_separator else 0), 48
 
 
+def dock_status(width):
+    """Middle of the capsule with the time: two buttons are at its left, one is at its right"""
+    return width / 2 - 164 + 2 * 56 + 80, 120
+
+
+CONTROL, CONTROL_CLOSE = (740, 592), (370, 548)
 BAR_MOVE, BAR_CLOSE, BAR_MIN = (150, 52), (86, 52), (214, 52)
 FIRST_WORD = (48, 40)
+MENU_ROW = 56
+
+
+def menu_item(node, i):
+    """Middle of a line of a menu"""
+    return node.w / 2, 8 + MENU_ROW * i + MENU_ROW / 2
+
+
+def pad_key(c):
+    """Middle of a digit of the pad: three columns, the 0 is in the middle of the last row"""
+    i = "123456789 0".index(c)
+    return 32 + 124 * (i % 3) + 54, 172 + 80 * (i // 3) + 32
 
 
 def key(c):

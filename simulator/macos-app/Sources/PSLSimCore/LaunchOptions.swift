@@ -31,6 +31,8 @@ public struct OptionError: Error, Equatable, CustomStringConvertible {
 public struct LaunchOptions: Codable, Equatable, Sendable {
     public var mode: SimMode = .fast
     public var desktop: SimDesktop = .shell
+    /// Begin with the first use (05-shell.md 6.10): the languages, the eyes, a pinch.
+    public var setup = false
     public var link: SimLink = .bypass
     public var noTap = false
     public var accel: SimAccel = .hvf
@@ -54,6 +56,7 @@ public struct LaunchOptions: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         mode = try c.decodeIfPresent(SimMode.self, forKey: .mode) ?? mode
         desktop = try c.decodeIfPresent(SimDesktop.self, forKey: .desktop) ?? desktop
+        setup = try c.decodeIfPresent(Bool.self, forKey: .setup) ?? setup
         link = try c.decodeIfPresent(SimLink.self, forKey: .link) ?? link
         noTap = try c.decodeIfPresent(Bool.self, forKey: .noTap) ?? noTap
         accel = try c.decodeIfPresent(SimAccel.self, forKey: .accel) ?? accel
@@ -117,6 +120,7 @@ public struct LaunchOptions: Codable, Equatable, Sendable {
     public var linkApplies: Bool { mode == .full }
     public var accelApplies: Bool { mode == .full }       // the others always use HVF
     public var desktopApplies: Bool { mode != .debug }    // the flat picture shows the shell
+    public var setupApplies: Bool { !desktopApplies || desktop == .shell }
     public var noTapApplies: Bool { mode == .full && link == .bypass }
     public var viewsApply: Bool { mode == .full }
 
@@ -140,6 +144,7 @@ public struct LaunchOptions: Codable, Equatable, Sendable {
         if accelApplies { a += ["--accel", accel.rawValue] }
         a += ["--size", size, "--smp", String(smp), "--mem", String(mem), "--ready-timeout", String(readyTimeout),
               "--display", display.rawValue]
+        if setupApplies && setup { a.append("--setup") }
         if desktopApplies { a.append("--" + desktop.rawValue) }
         return a
     }
@@ -150,6 +155,7 @@ public struct LaunchOptions: Codable, Equatable, Sendable {
         if linkApplies { a += ["--link", link.rawValue] }
         if noTapApplies && noTap { a.append("--no-tap") }
         a += ["--size", size, "--ready-timeout", String(readyTimeout), "--display", display.rawValue]
+        if setupApplies && setup { a.append("--setup") }
         if desktopApplies { a.append("--" + desktop.rawValue) }
         return a
     }

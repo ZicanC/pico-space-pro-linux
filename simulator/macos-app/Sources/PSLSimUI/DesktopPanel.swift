@@ -62,6 +62,10 @@ public struct DesktopPanel: View {
                 }
                 .disabled(!model.ready || live?.input.mode == "app")
                 if model.current?.desktop == "shell" {
+                    HStack(spacing: 12) {
+                        ForEach(S.shellKeys, id: \.qcode) { k in Button(k.text) { model.tap(k.qcode) } }
+                    }
+                    .disabled(!model.ready || live?.input.mode == "app")
                     Text(S.shellHint).font(.caption).foregroundStyle(.secondary)
                 }
                 Text(S.desktopHint).font(.caption).foregroundStyle(.secondary)

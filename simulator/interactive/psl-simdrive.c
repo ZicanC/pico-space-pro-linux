@@ -20,7 +20,8 @@
  *             With --serial there is neither gaze nor hand (the Vivian model takes only the head
  *             and the controllers out of a record): the ray of the right controller stands in for
  *             the gaze, the left button is its trigger.
- *         H: the crown, J: the function key, - and =: volume, [ and ]: turn the crown (--control).
+ *         H: the crown, J: the function key, - and =: volume, [ and ]: turn the crown, V: the headset
+ *         is taken off, and put on again; X: lock, left and right: the space before, and after (--control).
  *   app   nothing is grabbed: the desktop (sway) gets the keyboard and mouse as usual, the head
  *         stays where it was.
  * The head starts in view mode at the start pose. Releasing the mouse to macOS is QEMU's
@@ -36,7 +37,8 @@
  * launcher replays such a file through QMP to repeat a session (launch.py replay).
  * --control: psl-spaced's control socket (desktop/docs/05-shell.md 8.5). The keys that stand for
  * the headset's own go there, one command per connection as psl-spacectl sends them. No test kernel
- * has uinput, so they cannot be key events.
+ * has uinput, so they cannot be key events. The same for shortcuts of the desktop, which gets no key
+ * in view mode.
  * Status (rewritten about 10 times a second): one line "mode=… seq=… head=x,y,z yaw=… pitch=…
  * trigger=… squeeze=… keyboards=… mice=… events=… switches=… last_input_ns=…" (CLOCK_MONOTONIC of the last
  * mouse motion applied to the head or the eyes) "… points=controller|hand eyes=yaw,pitch pinch=…"
@@ -101,11 +103,16 @@ static const double CROWN_STEP = 0.05;  /* turns per press of [ or ] */
 static const double CROWN_WAIT_S = 0.3, CROWN_NEXT_S = 0.1;     /* held: the first and the further repeats */
 static const double REPLY_S = 10.0;     /* how long the desktop may take to answer: it does so between two frames */
 
-/* Keys of the headset, by their names in psl-spacectl. */
-static const struct { int code; const char *name; } HEADSET_KEYS[] = {
-    { KEY_H, "crown" }, { KEY_J, "function" }, { KEY_MINUS, "volume_down" }, { KEY_EQUAL, "volume_up" },
+/* Keys of the headset, as psl-spacectl calls them. */
+static const struct { int code; const char *what; } HEADSET_KEYS[] = {
+    { KEY_H, "key crown" }, { KEY_J, "key function" }, { KEY_MINUS, "key volume_down" }, { KEY_EQUAL, "key volume_up" },
 };
 #define HEADSET_KEY_COUNT (sizeof HEADSET_KEYS / sizeof HEADSET_KEYS[0])
+/* Shortcuts of the desktop. */
+static const struct { int code; const char *what, *how; } SHORTCUTS[] = {
+    { KEY_X, "shell", "lock" }, { KEY_LEFT, "shell space", "previous" }, { KEY_RIGHT, "shell space", "next" },
+};
+#define SHORTCUT_COUNT (sizeof SHORTCUTS / sizeof SHORTCUTS[0])
 
 struct dev { int fd; char path[300]; char name[96]; int keyboard, mouse, grabbed; };
 static struct dev g_dev[MAX_DEV];
@@ -129,7 +136,7 @@ static long long g_last_input_ns;       /* CLOCK_MONOTONIC of the last event tha
 static FILE *g_rec;                     /* --record */
 static uint64_t g_recorded;
 
-struct command { const char *key; int down; double turns; };    /* key NULL: the crown turns */
+struct command { const char *what, *how; double turns; };       /* what NULL: the crown turns */
 static const char *g_control;           /* --control */
 static struct command g_queue[32];      /* waiting to be sent, one at a time so that they stay in order */
 static int g_queued;
@@ -137,6 +144,7 @@ static int g_ctl = -1;                  /* connection that waits for its reply *
 static double g_ctl_t;                  /* since when */
 static int g_ctl_bad;                   /* the last command failed (and that has been said) */
 static double g_crown_s;                /* how long [ or ] has been held, less the repeats made */
+static int g_off;                       /* V: the headset has been taken off */
 
 static void on_stop(int s) { (void)s; g_stop = 1; }
 
@@ -270,15 +278,15 @@ static void control_result(const char *error)
     g_ctl_bad = error != NULL;
 }
 
-static void queue_command(const char *key, int down, double turns)
+static void queue_command(const char *what, const char *how, double turns)
 {
     struct command *last = g_queued ? &g_queue[g_queued - 1] : NULL;
     if (!g_control)
         return;
-    if (!key && last && !last->key)
+    if (!what && last && !last->what)
         last->turns += turns;           /* has not been sent yet: one longer turn */
     else if (g_queued < (int)(sizeof g_queue / sizeof g_queue[0]))
-        g_queue[g_queued++] = (struct command){ key, down, turns };
+        g_queue[g_queued++] = (struct command){ what, how, turns };
 }
 
 /* Take the reply of the command that is under way, then send the next one. Never waits. */
@@ -300,8 +308,8 @@ static void step_control(double t)
     const struct command c = g_queue[0];
     memmove(g_queue, g_queue + 1, (size_t)--g_queued * sizeof c);
     char line[64];
-    const int len = c.key ? snprintf(line, sizeof line, "key %s %s\n", c.key, c.down ? "down" : "up")
-                          : snprintf(line, sizeof line, "crown %.2f\n", c.turns);
+    const int len = c.what ? snprintf(line, sizeof line, "%s %s\n", c.what, c.how)
+                           : snprintf(line, sizeof line, "crown %.2f\n", c.turns);
     struct sockaddr_un sa = { .sun_family = AF_UNIX };
     snprintf(sa.sun_path, sizeof sa.sun_path, "%s", g_control);
     g_ctl = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
@@ -316,14 +324,21 @@ static void step_control(double t)
     g_queued = 0;                       /* nobody there: what waits is lost as well */
 }
 
-/* A key that stands for one of the headset went down or up. */
+/* A key that stands for one of the headset, or for a shortcut, went down or up. */
 static void headset_key(int code, int down)
 {
     for (size_t i = 0; i < HEADSET_KEY_COUNT; i++)
         if (HEADSET_KEYS[i].code == code)
-            queue_command(HEADSET_KEYS[i].name, down, 0.0);
+            queue_command(HEADSET_KEYS[i].what, down ? "down" : "up", 0.0);
+    for (size_t i = 0; i < SHORTCUT_COUNT; i++)
+        if (down && SHORTCUTS[i].code == code)
+            queue_command(SHORTCUTS[i].what, SHORTCUTS[i].how, 0.0);
+    if (down && code == KEY_V) {
+        g_off = !g_off;
+        queue_command("worn", g_off ? "off" : "on", 0.0);
+    }
     if (down && (code == KEY_LEFTBRACE || code == KEY_RIGHTBRACE)) {
-        queue_command(NULL, 0, code == KEY_RIGHTBRACE ? CROWN_STEP : -CROWN_STEP);
+        queue_command(NULL, NULL, code == KEY_RIGHTBRACE ? CROWN_STEP : -CROWN_STEP);
         g_crown_s = 0.0;
     }
 }
@@ -336,7 +351,7 @@ static void step_crown(double dt)
         return;
     g_crown_s += dt;
     for (; g_crown_s >= CROWN_WAIT_S; g_crown_s -= CROWN_NEXT_S)
-        queue_command(NULL, 0, dir * CROWN_STEP);
+        queue_command(NULL, NULL, dir * CROWN_STEP);
 }
 
 static void grab_all(int on)

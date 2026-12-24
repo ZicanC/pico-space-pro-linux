@@ -2,7 +2,7 @@
 """Interactive simulator launcher (M5.5): boot the spatial desktop on the Mac and drive it.
 
     launch.py start [--mode fast] [--display cocoa|none] [--size 1280x720] [--smp N] [--mem MB]
-                    [--shell|--classic]
+                    [--shell|--classic] [--setup]
     launch.py start --mode debug         only Arch and the desktop, for working on the desktop: one flat picture, the
                                           mouse is the user; builds again when a source changes (debugmode.py)
     launch.py smoke [--seconds N]        headless self-test: boot, inject input over QMP, measure
@@ -387,6 +387,11 @@ class Session:
     def wants_shell(self):
         return getattr(self.args, "desktop", "classic") == "shell"
 
+    def wants_setup(self):
+        """The first use (05-shell.md 6.10). The disk is a snapshot, so every start is the first one: guest/run.sh and
+        guest/debug.sh turn it off unless this is asked for."""
+        return getattr(self.args, "setup", False)
+
     def has_shell(self):
         """What the guest started: it falls back to the classic desktop when its image has no psl-shell."""
         f = self.share / "results" / "desktop.txt"
@@ -438,6 +443,8 @@ class Session:
             cmdline.append("psl.simsmoke")
         if self.wants_shell():
             cmdline.append("psl.simshell")
+        if self.wants_setup():
+            cmdline.append("psl.simsetup")
         mem = self.fc.get("memory") or self.be.get("memory") or a.mem
         accel = ["-cpu", "host", "-accel", "hvf"] if a.accel == "hvf" else \
             ["-cpu", "max,pauth-impdef=on", "-accel", "tcg,thread=multi"]
@@ -482,6 +489,8 @@ class Session:
             append += " psl.simsmoke"           # the guest also keeps a frame log for the latency check
         if self.wants_shell():
             append += " psl.simshell"
+        if self.wants_setup():
+            append += " psl.simsetup"
         append += " psl.simsize=%s" % self.args.size   # preview resolution of the headset connector
         argv = ["qemu-system-aarch64", "-name", "PICO Space Simulator (%s)" % self.args.mode,
                 "-M", "virt", "-cpu", "host", "-accel", "hvf", "-smp", str(self.args.smp), "-m", str(self.args.mem),
@@ -575,7 +584,8 @@ class Session:
                 shutil.copy2(r / n, d / n)
         (d / "meta.json").write_text(json.dumps({"cmd": self.args.cmd, "mode": self.args.mode, "size": self.args.size,
                                                  "smp": self.args.smp, "mem": self.args.mem,
-                                                 "desktop": "shell" if self.has_shell() else "classic"}, indent=1) + "\n")
+                                                 "desktop": "shell" if self.has_shell() else "classic",
+                                                 "setup": self.wants_setup()}, indent=1) + "\n")
         latest = self.out / "recordings" / "latest"
         try:
             if latest.is_symlink() or latest.exists():
@@ -1194,6 +1204,7 @@ class GuiControl(Control):
             "accel": args.accel if self.full else "hvf",      # fast mode is always HVF
             "gpu": "lvp",                                     # the guest renders with Lavapipe (Venus: later)
             "desktop": getattr(args, "desktop", "classic"),   # asked for; from "ready" on what the guest has started
+            "setup": bool(getattr(args, "setup", False)),     # asked for
             "phase": "preparing", "started": round(self.t0, 3), "updated": round(self.t0, 3), "ready_s": None,
             "ctl": str(self.ctl_path), "qmp_tools": str(self.run_dir / "qmp-tools.sock"), "run_dir": str(self.run_dir),
             "out": str(self.out), "live": str(self.live_path), "share": str(self.out / "share"),
@@ -1514,6 +1525,29 @@ def cmd_start(args):
     sys.exit(code)
 
 
+def how_to(s):
+    """What is said once the guest is ready, line by line."""
+    if s.debug:
+        import debugmode
+        out = ["操作：鼠标指着哪里就是看着哪里，左键捏，右键长按，滚轮滚动（指着空的地方时转头）；键盘直接打进有焦点的应用。"
+               "改了 %s 里的源码会自动构建、换上；关窗口或 Ctrl+C 结束" % s.desktop.dir, debugmode.keys_text()]
+    else:
+        out = ["操作：在窗口里点一下抓住鼠标；F1 切换 视角/应用；视角模式下 鼠标转头、WASD 移动、E/Q 升降、"
+               "Shift 加速、左键抓窗口、R 回到起点；Ctrl+Option+G 把鼠标还给 macOS；关窗口或 Ctrl+C 结束"]
+        if s.has_shell():
+            out.append("外壳：F2 换成眼睛和手（鼠标移动目光，%s，按住右键转头时目光不动）；H 旋钮、J 功能键、[ 和 ] 转旋钮、"
+                       "- 和 = 音量、X 锁定、V 摘下或戴上头显、← 和 → 换平行空间" % ("左键是手柄的扳机" if s.full else "左键捏手指"))
+        elif s.wants_shell():
+            out.append("这个桌面镜像里没有外壳（psl-shell），启动的是旧规则的桌面")
+    if s.wants_setup() and s.has_shell():
+        out.append("首次设置：" + ("点哪个按钮，头就先转过去，再捏。量眼睛的圆点时，鼠标先在圆点上停半秒再点" if s.debug else
+                                "转头让光标落在按钮上，按左键。" + (
+                                    "这里没有眼睛，校准那一页选“先用头指”" if s.full else
+                                    "量眼睛的圆点时没有光标，把圆点转到光标平时在的地方，停半秒再按")) +
+                   "。不用鼠标也行：%s 换一个按钮，%s 按下" % (("⌃⌥[ 和 ⌃⌥]", "⌃⌥回车") if s.debug else ("[ 和 ]", "H")))
+    return out
+
+
 def start_session(args, work, ctl):
     """start's run: build, boot, watch, stop. Returns the --gui exit code (0, 5 ready timeout, 6 QEMU exited
     on its own); plain start ignores it (exit 0 as always)."""
@@ -1563,21 +1597,8 @@ def start_session(args, work, ctl):
                 return EXIT_QEMU
         else:
             log("就绪：启动用时 %.1f 秒" % (time.time() - s.t_start))
-            if s.debug:
-                log("操作：鼠标指着哪里就是看着哪里，左键捏，右键长按，滚轮滚动（指着空的地方时转头）；键盘直接打进有焦点的应用。"
-                    "⌃⌥ 加 H 主页、C 控制中心、N 通知、T 任务、K 屏幕键盘、I 换中英文、W 关窗口、↓ 最小化、R 窗口归位、"
-                    "L 看房间、[ 和 ] 转旋钮、S 截图、M 手/手柄、P 手心按钮、O 可以捏的地方画上框、Z 放大、0 头转回来；改了 %s 里的源码会自动构建、换上；关窗口或 Ctrl+C 结束"
-                    % s.desktop.dir)
-            else:
-                log("操作：在窗口里点一下抓住鼠标；F1 切换 视角/应用；视角模式下 鼠标转头、WASD 移动、E/Q 升降、"
-                    "Shift 加速、左键抓窗口、R 回到起点；Ctrl+Option+G 把鼠标还给 macOS；关窗口或 Ctrl+C 结束")
-            if s.debug:
-                pass
-            elif s.has_shell():
-                log("外壳：F2 换成眼睛和手（鼠标移动目光，%s，按住右键转头时目光不动）；H 旋钮、J 功能键、[ 和 ] 转旋钮、"
-                    "- 和 = 音量" % ("左键是手柄的扳机" if s.full else "左键捏手指"))
-            elif s.wants_shell():
-                log("这个桌面镜像里没有外壳（psl-shell），启动的是旧规则的桌面")
+            for line in how_to(s):
+                log(line)
             if s.full:
                 log("完整模式：窗口先显示设备模型的预览（双眼并排）；在这个终端输入 a / l / r / s 回车切换 "
                     "AP 输出 / 左眼 / 右眼 / 双眼并排。QEMU 窗口的 View 菜单里还有虚拟显卡本身的输出")
@@ -2382,7 +2403,7 @@ def cmd_replay(args):
         die("没有操作记录 %s/record.txt（先用 start 或 smoke 跑一次）" % src)
     meta = json.loads((src / "meta.json").read_text()) if (src / "meta.json").is_file() else {}
     args.size = meta.get("size", args.size)
-    args.desktop = meta.get("desktop", "classic")
+    args.desktop, args.setup = meta.get("desktop", "classic"), meta.get("setup", False)
     evs = load_record(src / "record.txt")
     try:
         ready_ns = float((src / "ready.txt").read_text().split()[0]) * 1e9
@@ -2522,6 +2543,7 @@ def main():
                             ("classic", "桌面用旧规则：开机打开三个应用，用射线抓窗口")):
                 g.add_argument("--" + d, dest="desktop", action="store_const", const=d, default=DESKTOP,
                                help=text + ("。默认" if d == DESKTOP else ""))
+            p.add_argument("--setup", action="store_true", help="外壳先走首次设置：语言、校准眼睛、练习捏合。不写就直接是桌面")
         elif name == "smoke":
             p.add_argument("--seconds", type=float, default=20, help="测帧率的时长")
         elif name == "profile":
@@ -2546,6 +2568,8 @@ def main():
         size, smp, mem = DEFAULTS[args.mode]
         if args.mode == "debug":
             args.desktop = "shell"        # the flat view is part of it
+        if args.cmd == "start" and args.setup and args.desktop != "shell":
+            ap.error("--setup 是外壳的首次设置，不能和 --classic 一起用")
         if args.cmd == "start" and args.mode != "full" and args.display == "cocoa" and not args.fake:
             import debugmode
             # QEMU's window has the size of the picture. The app always says --size: the usual one is no wish then

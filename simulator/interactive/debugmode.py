@@ -24,6 +24,19 @@ LOG_LINE = re.compile(r"^\w{3} +\d+ [\d:.]+ (?P<who>[^\s\[:]+)(?:\[\d+\])?: (?P<
 DULL = {"systemd": re.compile(r"^(Starting|Started|Stopping|Stopped|Reached|Finished|Listening|Created|Closed|Removed|Reload)"
                               r"|: (Deactivated successfully|Consumed |Failed to read pids\.max )"),
         "dbus-broker-launch": re.compile(r"^(Service file |Policy to allow |Ready$)")}
+# the keys of guest/debug.sh, all with Ctrl and Option: as sway calls them, as they are called here, what they do
+KEYS = (("h", "H", "主页"), ("c", "C", "控制中心"), ("n", "N", "通知"), ("t", "T", "任务"), ("k", "K", "屏幕键盘"),
+        ("i", "I", "换中英文"), ("w", "W", "关窗口"), ("Down", "↓", "最小化"), ("r", "R", "窗口归位"), ("s", "S", "截图"),
+        ("Up", "↑", "平行空间"), ("Left", "←", "上一个空间"), ("Right", "→", "下一个空间"), ("x", "X", "锁定"),
+        ("Return", "回车", "旋钮按一下"), ("bracketleft", "[", "旋钮往回转"), ("bracketright", "]", "转旋钮"),
+        ("j", "J", "功能键按一下"), ("e", "E", "功能键按四下"), ("minus", "-", "音量减"), ("equal", "=", "音量加"),
+        ("l", "L", "看房间"), ("v", "V", "摘下或戴上头显"), ("y", "Y", "眼睛偏了"), ("u", "U", "眼睛又准了"),
+        ("b", "B", "眼睛丢了"), ("m", "M", "手或手柄"), ("p", "P", "手心按钮"), ("o", "O", "能捏的地方画上框"),
+        ("z", "Z", "放大"), ("0", "0", "头转回来"))
+
+
+def keys_text():
+    return "⌃⌥ 加：" + "、".join("%s %s" % (key, what) for _, key, what in KEYS)
 
 
 # the largest picture a window can show whole on the screen, in pixels; 32: the title bar

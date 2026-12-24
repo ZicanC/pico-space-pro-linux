@@ -7,8 +7,8 @@
  *   frame T HEAD_VALID p3 q4 GAZE_VALID o3 d3, then twice (left, right): TRACKED PINCH p3 PALM_VALID p3 n3 f3 OPEN
  *   add ID KIND W H            remove ID          size ID W H         region ID NAME KIND X Y W H
  *   attach ID PARENT X Y below|above LIFT         show ID [FROM]      hide ID
- *   place ID [FROM]            min ID 0|1         raise ID            lock ID 0|1
- *   key NAME down|up T         nodes
+ *   place ID [FROM]            min ID 0|1         raise ID            lock ID 0|1       split ID
+ *   key NAME down|up T         space N            mode open|shut|setup                  nodes
  */
 #include "../../src/psl-spaced/shell_core.h"
 
@@ -17,6 +17,7 @@
 #include <string.h>
 
 static struct sc core;
+static bool named; // the space the user is in has its number (3.12)
 
 static const char *
 name_of(int n)
@@ -30,10 +31,13 @@ print_events(void)
 	struct sc_event e;
 	while (sc_event_next(&core, &e)) {
 		const char *region = e.node >= 0 && e.region >= 0 ? core.nodes[e.node].regions[e.region].name : "";
-		printf("{\"event\":\"%s\",\"t\":%.6f,\"object\":\"%s\",\"region\":\"%s\",\"corner\":%d,\"x\":%.3f,\"y\":%.3f,\"dx\":%.3f,\"dy\":%.3f,"
-		       "\"w\":%.3f,\"h\":%.3f,\"on\":%d,\"held\":%d,\"phase\":\"%s\",\"by\":\"%s\",\"why\":\"%s\",\"action\":\"%s\"}\n",
-		       sc_event_name(e.type), e.t, name_of(e.node), region, e.type == SC_EV_WINDOW_RESIZE ? e.corner : -1, e.x, e.y, e.dx, e.dy, e.w_dp, e.h_dp, e.flag, e.held,
-		       sc_phase_name(e.phase), sc_source_name(e.by), sc_reason_name(e.reason), sc_action_name(e.action));
+		const char *with = e.type == SC_EV_JOIN ? name_of(e.other) : "";
+		printf("{\"event\":\"%s\",\"t\":%.6f,\"object\":\"%s\",\"with\":\"%s\",\"region\":\"%s\",\"corner\":%d,\"x\":%.3f,\"y\":%.3f,"
+		       "\"dx\":%.3f,\"dy\":%.3f,\"w\":%.3f,\"h\":%.3f,\"on\":%d,\"held\":%d,\"phase\":\"%s\",\"by\":\"%s\",\"why\":\"%s\","
+		       "\"action\":\"%s\"}\n",
+		       sc_event_name(e.type), e.t, name_of(e.node), with, region, e.type == SC_EV_WINDOW_RESIZE ? e.corner : -1, e.x, e.y,
+		       e.dx, e.dy, e.w_dp, e.h_dp, e.flag, e.held, sc_phase_name(e.phase), sc_source_name(e.by), sc_reason_name(e.reason),
+		       sc_action_name(e.action));
 	}
 }
 
@@ -130,6 +134,15 @@ command(char *line)
 		sc_key(&core, (enum sc_key)sc_key_from_name(id), how && !strcmp(how, "down"), t);
 		return;
 	}
+	if (!strcmp(verb, "space")) { // as psl-spaced takes the message of psl-shell: at first it only gives the space a number
+		(named ? sc_space : sc_space_name)(&core, id ? atoi(id) : 0);
+		named = true;
+		return;
+	}
+	if (!strcmp(verb, "mode")) {
+		sc_set_mode(&core, (enum sc_mode)sc_mode_from_name(id));
+		return;
+	}
 	if (!strcmp(verb, "add")) {
 		int n = sc_node_add(&core, id, (enum sc_kind)sc_kind_from_name(strtok(NULL, " ")));
 		double w = num(), h = num();
@@ -174,6 +187,8 @@ command(char *line)
 		sc_window_raise(&core, n, -1);
 	} else if (!strcmp(verb, "lock")) {
 		sc_window_lock(&core, n, num() != 0.0);
+	} else if (!strcmp(verb, "split")) {
+		sc_window_split(&core, n);
 	} else {
 		fprintf(stderr, "tour_core: unknown command %s\n", verb);
 	}

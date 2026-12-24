@@ -52,6 +52,7 @@ public struct SessionDoc: Codable, Sendable, Equatable {
     public var accel: String?
     public var gpu: String?
     public var desktop: String?
+    public var setup: Bool?
     public var phase: Phase
     public var started: Double
     public var updated: Double?

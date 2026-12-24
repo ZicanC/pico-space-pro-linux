@@ -47,6 +47,11 @@ public struct ConfigSidebar: View {
                 Text(!model.options.desktopApplies ? S.desktopDebugOnly
                      : model.options.desktop == .shell ? S.desktopShellHelp : S.desktopClassicHelp)
                     .font(.caption).foregroundStyle(.secondary)
+                Toggle(S.setup, isOn: Binding(get: { model.options.setupApplies && model.options.setup },
+                                              set: { model.options.setup = $0 }))
+                    .disabled(!model.options.setupApplies)
+                Text(model.options.setupApplies ? S.setupHelp : S.setupOnlyShell)
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section(S.linkSection) {

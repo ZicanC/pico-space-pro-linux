@@ -4,7 +4,8 @@
 # psl-spaced、psl-shell、会话脚本由 systemd 的用户单元启动和重新拉起，应用各在自己的 scope 里，sway 在 DRM 上，
 # 截屏是宿主对 QEMU 的扫描输出截的。
 #   1  录制在计划里的帧上停下来，等应用和面板，截屏，再往前走
-#   2  杀掉 psl-shell，再杀掉 psl-spaced：各自由 systemd 拉起来，窗口和面板回到原处，应用没有重启
+#   2  杀掉 psl-shell，再杀掉 psl-spaced：各自由 systemd 拉起来，窗口和面板回到原处，应用没有重启；
+#      锁着的时候 psl-shell 没了，窗口不露出来
 #   3  停下图形会话
 # 判定在宿主侧：checks.py 的 desktop-shell 场景（tests/shell/shell_checks.py）。
 set -u
@@ -120,6 +121,14 @@ new=$(pgrep -x psl-shell)
 kill -KILL "$new"; wait_until 120 "shell-killed" gone "$new"
 wait_until 300 "dock-back" visible dock; wait_until 300 "bar-back" visible bar:psl-probe
 sleep 5; ctl nodes > "$RES/r-shell-nodes.jsonl"
+ctl shell lock; wait_until 300 "locked" visible pin   # 密码是走一遍的时候放好的
+uctl stop psl-shell.service; wait_until 120 "pad-gone" absent pin
+ctl nodes > "$RES/r-dead-nodes.jsonl"
+uctl start psl-shell.service; wait_until 300 "pad-back" visible pin
+ctl nodes > "$RES/r-pad-nodes.jsonl"
+as_psl psl-desktopctl passcode remove; wait_until 300 "open" visible bar:psl-probe
+ctl nodes > "$RES/r-open-nodes.jsonl"
+uenv ls -A /home/psl/.config/psl-desktop > "$RES/r-files.txt"
 spaced=$(pgrep -x psl-spaced)
 kill -KILL "$spaced"; wait_until 120 "spaced-killed" gone "$spaced"
 wait_until 900 "window-back" visible psl-probe; wait_until 300 "dock-back-2" visible dock; wait_until 300 "bar-back-2" visible bar:psl-probe

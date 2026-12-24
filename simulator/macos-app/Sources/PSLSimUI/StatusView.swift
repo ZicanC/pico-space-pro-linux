@@ -103,7 +103,9 @@ public struct StatusView: View {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
                 if let d {
                     row(S.modeSection, S.modeName(d.mode))
-                    if let k = d.desktop { row(S.desktopSection, k == "shell" ? S.desktopShell : S.desktopClassic) }
+                    if let k = d.desktop {
+                        row(S.desktopSection, (k == "shell" ? S.desktopShell : S.desktopClassic) + (d.setup == true ? S.setupOn : ""))
+                    }
                     if let l = d.link { row(S.linkSection, l) }
                     row(d.isFull ? S.sizeFull : S.sizeFast, d.size ?? "?")
                     row("\(S.smp) / \(S.mem)", "\(d.smp ?? 0) / \(d.mem ?? 0) MB")

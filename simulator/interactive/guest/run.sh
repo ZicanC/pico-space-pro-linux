@@ -24,6 +24,10 @@ FRAMES=/tmp/psl-desktop-frames.jsonl
 SMOKE=0; grep -qw psl.simsmoke /proc/cmdline && SMOKE=1        # 宿主的无窗口自测（launch.py smoke）
 # 桌面用哪一种规则：外壳（宿主 --shell，内核命令行 psl.simshell；desktop/docs/05-shell.md）还是旧规则
 DESK=classic; grep -qw psl.simshell /proc/cmdline && DESK=shell
+# 外壳要不要先走首次设置（05-shell.md 6.10）。镜像里的默认是要，用户自己的文件里写着才不走。这里的磁盘是快照，每次开机都是
+# 第一次，所以平时写 0；宿主 --setup（内核命令行 psl.simsetup）时写 1
+SETUP=0; grep -qw psl.simsetup /proc/cmdline && SETUP=1
+CONF=/home/psl/.config/psl-desktop/shell.conf
 # 预览分辨率（宿主 --size）：头显连接器（Virtual-1）从链路模式（bypass 3552x3840）改成这个，Monado 的全屏窗口跟着变小
 SIZE=$(sed -n 's/.*psl\.simsize=\([0-9]*x[0-9]*\).*/\1/p' /proc/cmdline)
 T0=$(cut -d' ' -f1 /proc/uptime)
@@ -58,7 +62,18 @@ diag() {
 }
 session_ready() { [ "$(uctl is-active psl-session.target)" = active ] && grep -q '^PSL_HMD_IS_OUTPUT=' $RT/psl-compositor/state.env; }
 windows_ready() { [ "$(ctl list 2>/dev/null | grep -c '^window .* output=HEADLESS-[0-9]* .* uploads=[1-9]')" -ge 3 ]; }
-shell_ready() { ctl nodes 2>/dev/null | grep -q '"id":"dock",.*"visible":true'; }
+shown() { ctl nodes 2>/dev/null | grep -qE "\"id\":\"($1)\",.*\"visible\":true"; }
+# 平时看得见程序坞；首次设置时只有它的页面，锁着时只有数字盘（05-shell.md 6.8）
+shell_ready() { shown 'dock|setup|pin'; }
+# 宿主 --setup 要首次设置，出来的却是程序坞：镜像里的外壳还没有它
+check_setup() { [ $SETUP = 0 ] || ! shown dock || say "no first use, the psl-shell in this image does not have it"; }
+# 用户设置里的一项换成 <键> <值>，别的行不动。外壳起来以前用：它起来以后自己写这个文件
+setting() {
+  local rest
+  rest=$(grep -v "^$1=" "$CONF" 2>/dev/null)
+  install -d -o psl -g psl /home/psl/.config "${CONF%/*}"
+  printf '%s\n' ${rest:+"$rest"} "$1=$2" | install -o psl -g psl -m 644 /dev/stdin "$CONF"
+}
 
 say "start $SC kernel=$(uname -r) uptime=${T0}s"
 # 调试模式：只有 Arch 和桌面，下面的都不用
@@ -185,10 +200,11 @@ if wait_until 600 "session" session_ready; then
   sed -i '/^PSL_SPACED_SHELL=/d' /etc/psl/desktop/desktop.env 2>/dev/null
   echo "PSL_SPACED_SHELL=$([ $DESK = shell ] && echo 1 || echo 0)" >> /etc/psl/desktop/desktop.env
   echo $DESK > "$RES/desktop.txt"
+  [ $DESK = classic ] || setting setup "$SETUP"
   uctl enable psl-desktop.target >/dev/null 2>&1
   uctl start --no-block psl-desktop.target
   if [ $DESK = shell ]; then
-    wait_until 600 "shell" shell_ready
+    wait_until 600 "shell" shell_ready && check_setup
     # 布局有变动时 sway 才把 Monado 的画面摆到输出的正中。旧规则下开应用就会变动；外壳起来时没有应用，所以把缩放再设一次
     [ -n "${sc:-}" ] && as_psl swaymsg -- output "$hmd" scale "$sc" >/dev/null 2>&1
   else

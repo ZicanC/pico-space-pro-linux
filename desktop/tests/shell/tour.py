@@ -29,10 +29,14 @@ until swaymsg -t get_binding_state -r | grep -q psl-shell || [ $i -ge 120 ]; do 
 
 WRITING = ("pkill", "-USR1", "-f", "^python3 .*probe.py")  # tells the probe that it is a field for text, or no longer
 TEXT = "你好"
+# The user sets a PIN: here it is the file that psl-shell would write (6.9). run_tour.py runs this where tour.pin is.
+SET_PIN = ("sh", "-c", 'install -D -m 600 tour.pin "$HOME/.config/psl-desktop/pin"')
+PIN = "2580"  # what tour.pin is made from
+BY_WORDS = ("menu",)  # how wide these are depends on the words in them (9.7)
 
 
 def plain(nodes):
-    return {k: {"p": n.p, "q": n.q, "mpdp": n.mpdp, "w": n.w, "h": n.h} for k, n in nodes.items()}
+    return {k: {"p": n.p, "q": n.q, "mpdp": n.mpdp, "w": None if k in BY_WORDS else n.w, "h": n.h} for k, n in nodes.items()}
 
 
 class Tour:
@@ -96,6 +100,12 @@ class Tour:
         })
         self.step("wait", 3)
 
+    def loaded(self, name, scenery, wait=()):
+        """A stop that waits for the picture of other surroundings. It is loaded in real time but fades in in that of the
+        recording (3.11, 6.6): if the recording stood still in the middle of that, it would stay half transparent."""
+        self.stop(name, [*wait, ("loaded", scenery)])
+        self.step("wait", 45)
+
     # ---- what is there
 
     def put(self, name, node):
@@ -142,7 +152,9 @@ def build():
     probe = g.window(HEAD, *g.direction(HEAD, library.p), g.row_distance(0), 1280, 800)
     t.take("library")
     t.put_window(PROBE, probe)
-    t.stop("opened", [("window", PROBE, 1280, 800), ("shown", "bar:" + PROBE), ("hidden", "library"), ("probe", "size", 1)])
+    # Until the probe has begun, the terminal is a field for text, and the keyboard may come by itself for a moment (9.8).
+    t.stop("opened", [("window", PROBE, 1280, 800), ("shown", "bar:" + PROBE), ("hidden", "library"), ("probe", "size", 1),
+                      ("hidden", "keyboard")])
     t.step("wait", 45)  # it comes within 0.48 s, and nobody knows when the application was ready
     t.stop("opened-still", [], shot=True)
 
@@ -247,9 +259,9 @@ def build():
     t.stop("restored", [("shown", FILES), ("shown", "bar:" + FILES)])
 
     # 12. The control centre comes from the dock.
-    t.click("dock", "status", dock.w / 2, 120)
+    t.click("dock", "status", *g.dock_status(dock.w))
     t.look(AWAY)
-    control = g.exclusive("control", HEAD, 0, 740, 520, dock)
+    control = g.exclusive("control", HEAD, 0, *g.CONTROL, dock)
     t.put("control", control)
     for name, node in ((PROBE, front), (FILES, files)):
         t.put(name, t.back(name))
@@ -257,14 +269,73 @@ def build():
     t.stop("control", [("shown", "control")])
     t.step("wait", 45)
     t.stop("control-still", [], shot=True)
-    t.click("control", "close", 370, 476)
+    t.click("control", "close", *g.CONTROL_CLOSE)
     t.take("control")
     t.put_window(PROBE, front)
     t.put_window(FILES, files)
     t.step("wait", 26)
-    t.stop("control-closed", [("hidden", "control")])
+    t.stop("control-closed", [("hidden", "control")], then=[("psl-spacectl", "shell", "space 2")])
 
-    # 13. The user turns round and holds the crown: everything comes along (6.4).
+    # 13. Another space (3.12): the dock and the surroundings of that space (9.11), no window. Back again they stand where they were.
+    here = dict(t.nodes)
+    t.nodes = {"dock": dock}
+    t.loaded("space", "studio", [("hidden", PROBE), ("hidden", FILES)])
+    t.stop("space-still", [("around", "studio", 1)], shot=True, around=("studio", 0, 1), then=[("psl-spacectl", "shell", "space 1")])
+    t.nodes = here
+    t.stop("space-back", [("shown", PROBE), ("shown", FILES)])
+
+    # 14. Two windows become one group (3.13): one of them is held with its bar beside the bar of the other one.
+    held, by = t.nodes["bar:" + FILES].point(*g.BAR_MOVE), (-0.15, 0.05, 0.0)
+    assert g.bars_apart(HEAD, t.nodes["bar:" + FILES], t.nodes["bar:" + PROBE]) > 1  # as long as it is there it does not count
+    t.look_at("bar:" + FILES, *g.BAR_MOVE)
+    t.press("bar:" + FILES, "move", "move")
+    t.grip(1.0)
+    t.step("wait", 4)
+    t.step("carry", 40, effector="hand_right", to=[round(a + b, 6) for a, b in zip(HAND, by)])
+    t.step("wait", 60)  # it takes 0.75 s
+    t.put_window(FILES, g.moved(files, HEAD, held, HAND, g.add(HAND, by)))
+    assert g.bars_apart(HEAD, t.nodes["bar:" + FILES], t.nodes["bar:" + PROBE]) < 0.5
+    t.stop("joining", [("around", "none", 0)], seen={FILES: [g.carried(HEAD, t.nodes[FILES])] * 2, PROBE: (1, 1), "dock": (1, 1)})
+    t.grip(0.0)
+    t.step("carry", 14, effector="hand_right", to=list(HAND))
+    t.take_window(FILES)
+    t.put(FILES, g.beside(HEAD, front, files, 1))  # it was at the right; there is one bar for both
+    t.stop("joined", [("hidden", "bar:" + FILES)])
+    t.step("wait", 45)  # it slides there within 0.66 s
+
+    # They move together.
+    held, by = t.nodes["bar:" + PROBE].point(*g.BAR_MOVE), (-0.07, 0.02, 0.03)
+    t.drag("bar:" + PROBE, "move", "move", *g.BAR_MOVE, by)
+    t.look(AWAY)
+    t.put_window(PROBE, g.moved(front, HEAD, held, HAND, g.add(HAND, by)))
+    t.put(FILES, g.beside(HEAD, t.nodes[PROBE], files, 1))
+    t.stop("together", [], shot=True)
+
+    # A click on the bar opens its menu (9.6). Taken apart they stay where they are, and each has its own bar again.
+    t.click("bar:" + PROBE, "move", *g.BAR_MOVE)
+    t.put("menu", g.menu(t.nodes["bar:" + PROBE], 7))
+    t.stop("menu", [("shown", "menu")])
+    t.click("menu", "item:3", *g.menu_item(t.nodes["menu"], 3))
+    t.take("menu")
+    t.put_window(FILES, t.nodes[FILES])
+    t.look(AWAY)
+    t.stop("split", [("hidden", "menu"), ("shown", "bar:" + FILES)], then=[SET_PIN, ("psl-spacectl", "shell", "lock")])
+
+    # 15. Locked: there is nothing but the pad (6.8). The PIN is pinched, and everything is where it was.
+    here = dict(t.nodes)
+    t.nodes = {"pin": g.pad(HEAD, 0)}
+    t.stop("locked", [("shown", "pin"), ("hidden", "dock"), ("hidden", PROBE), ("hidden", FILES)])
+    t.step("wait", 45)
+    t.stop("locked-still", [], shot=True)
+    for digit in PIN:
+        t.click("pin", "key", *g.pad_key(digit))
+    t.look(AWAY)
+    t.nodes = here
+    t.stop("unlocked", [("hidden", "pin"), ("shown", "dock"), ("shown", PROBE), ("shown", FILES)])
+    t.step("wait", 45)
+    t.stop("unlocked-still", [], shot=True)
+
+    # 16. The user turns round and holds the crown: everything comes along (6.4).
     t.step("turn", 40, yaw_deg=35)
     t.head_yaw = 35.0
     t.stop("turned", [], then=[("psl-spacectl", "key", "crown", "down")])
@@ -288,7 +359,7 @@ def build():
     t.stop("recentered", [], shot=True, then=[("psl-spacectl", "key", "crown", "up")])
     t.step("wait", 4)
 
-    # 14. Closed with the bar: the application ends, its display goes away.
+    # 17. Closed with the bar: the application ends, its display goes away.
     t.click("bar:" + FILES, "close", *g.BAR_CLOSE)
     t.take_window(FILES)
     t.look(AWAY)
@@ -296,7 +367,7 @@ def build():
     t.step("wait", 26)
     t.stop("closed-still", [], shot=True, then=[WRITING])
 
-    # 15. The cursor is in a field for text now: the keyboard comes by itself (9.8). Chinese is chosen, the pinyin is
+    # 18. The cursor is in a field for text now: the keyboard comes by itself (9.8). Chinese is chosen, the pinyin is
     # spelled, and the word above the keys is taken.
     t.put("keyboard", g.keyboard(HEAD, t.nodes[PROBE], t.nodes["bar:" + PROBE]))
     t.stop("keyboard", [("shown", "keyboard")])
@@ -317,7 +388,8 @@ def build():
     t.step("wait", 20)
     t.stop("written", [], shot=True, then=[("psl-spacectl", "shell", "set environment lake")])
 
-    # 16. Other surroundings: they open half way in front of the user, wherever that is (6.6), then all around.
+    # 19. Other surroundings: they open half way in front of the user, wherever that is (6.6), then all around.
+    t.loaded("scenery-loaded", "lake")
     t.stop("scenery", [("around", "lake", 0.5)], shot=True, view=True, around=("lake", t.head_yaw, 0.5), then=[("psl-spacectl", "crown", "0.5")])
     front = t.head_yaw
     t.head_yaw += 45  # past the window, so that it stays in sight

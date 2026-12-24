@@ -11,11 +11,12 @@
 ## 启动
 
 ```bash
-tools/workspace.py psl simulator start --gui [--mode fast|full|debug] [--link bypass|dpu|mr] [--display cocoa|none] [--size 1280x720] [--shell|--classic] …
+tools/workspace.py psl simulator start --gui [--mode fast|full|debug] [--link bypass|dpu|mr] [--display cocoa|none] [--size 1280x720] [--shell|--classic] [--setup] …
 ```
 
 - 其余选项和普通的 `start` 一样，见 [交互式模拟器](../../simulator/interactive/README.md)。
 - `--shell` 用[空间外壳](../../desktop/docs/05-shell.md)启动桌面，`--classic` 用旧规则。都不写时是外壳。PSLSim 总是写明其中一个。
+- `--setup` 让外壳先走[首次设置](../../desktop/docs/05-shell.md)。不写就直接是桌面。不能和 `--classic` 一起用。
 - `--mode debug` 是[调试模式](../../simulator/interactive/README.md#调试模式)：只有 Arch 和桌面。和另外两种的差别集中写在下面的[调试模式](#调试模式)一节。
 - `workspace.py`、`psl`、`launch.py` 一路用 execv 接力，前端拿到的进程号就是启动器自己。
 - 标准输入要接一根管道，并且一直开着。**标准输入关闭（EOF）就停止。** 前端崩溃时管道会关闭，QEMU 不会留下来。
@@ -73,6 +74,7 @@ tools/workspace.py psl simulator start --gui [--mode fast|full|debug] [--link by
 | `smp`、`mem`、`accel` | vCPU 数、内存 MB、加速（快速模式总是 `hvf`） |
 | `gpu` | 客体的 Vulkan：现在总是 `lvp`（Lavapipe） |
 | `desktop` | `shell`（空间外壳）或 `classic`（旧规则）。就绪以前是要求的，就绪以后是客体真的启动的：镜像里没有外壳时会退回旧规则 |
+| `setup` | 要不要先走首次设置（`--setup`）。`true` 时“就绪”是首次设置的页面出来了，不是程序坞 |
 | `phase` | 阶段，见下 |
 | `started`、`updated` | 启动器开始的时间、这次写文件的时间（Unix 秒） |
 | `ready_s` | QEMU 启动到客体就绪用了几秒，就绪前是 `null` |

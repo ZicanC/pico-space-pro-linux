@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# 调试模式（launch.py start --mode debug）的客体一侧。run.sh 引入它，用的是 run.sh 的 say、uctl、as_psl、ctl、wait_until。
+# 调试模式（launch.py start --mode debug）的客体一侧。run.sh 引入它，用的是 run.sh 的 say、uctl、as_psl、ctl、wait_until、setting。
 # 只有 Arch 和桌面：sway、psl-spaced、外壳、应用。没有协处理器的替身，没有 Monado，也没有头显的显示链：psl-spaced 自己把一只眼睛
 # 看到的画面画在一个占满屏幕的窗口里（desktop/src/psl-spaced/view.h），鼠标指着哪里就是看着哪里，按下就是捏住。
 #   1. 宿主把现在的源码构建好放在共享目录的 desktop-<n>/ 里，desktop-<n>.list 是和上一次不同的文件，文件 desktop 写着 n。把这些文件
@@ -71,33 +71,65 @@ mouse() {
   say "no mouse"
 }
 
-cat > /etc/psl/compositor/sway.d/70-psl-debug.conf <<'E'
-# 调试模式的按键：⌃⌥（Ctrl+Alt）加一个字母。Super 键的那些（60-psl-shell.conf）在 Mac 的窗口里到不了客体
-mode "psl-shell" {
-	bindsym --no-repeat Ctrl+Mod1+h exec psl-spacectl home
-	bindsym --no-repeat Ctrl+Mod1+c exec psl-spacectl shell toggle control
-	bindsym --no-repeat Ctrl+Mod1+n exec psl-spacectl shell toggle notes
-	bindsym --no-repeat Ctrl+Mod1+t exec psl-spacectl shell toggle tasks
-	bindsym --no-repeat Ctrl+Mod1+k exec psl-spacectl shell keyboard
-	bindsym --no-repeat Ctrl+Mod1+i exec psl-spacectl shell typing
-	bindsym --no-repeat Ctrl+Mod1+w exec psl-spacectl shell close-window
-	bindsym --no-repeat Ctrl+Mod1+Down exec psl-spacectl shell minimise
-	bindsym --no-repeat Ctrl+Mod1+r exec psl-spacectl recenter
-	bindsym --no-repeat Ctrl+Mod1+l exec psl-spacectl room toggle
-	bindsym Ctrl+Mod1+bracketleft exec psl-spacectl crown -0.1
-	bindsym Ctrl+Mod1+bracketright exec psl-spacectl crown 0.1
-	bindsym --no-repeat Ctrl+Mod1+s exec psl-spacectl shell screenshot view
-	bindsym --no-repeat Ctrl+Mod1+m exec psl-spacectl view type toggle
-	bindsym --no-repeat Ctrl+Mod1+p exec psl-spacectl view palm toggle
-	bindsym --no-repeat Ctrl+Mod1+o exec psl-spacectl view outline toggle
-	bindsym --no-repeat Ctrl+Mod1+z exec psl-spacectl view zoom toggle
-	bindsym --no-repeat Ctrl+Mod1+0 exec psl-spacectl view look 0 0
-}
+# 调试模式的按键：⌃⌥（Ctrl+Alt）加一个键。Super 键的那些（60-psl-shell.conf）在 Mac 的窗口里到不了客体。
+# 一行一个：键，什么时候有用，做什么。open 只在平时；always 在锁屏和首次设置里也有用（05-shell.md 6.8）；hold 和 always 一样，
+# 而且按住时一直来。⌃⌥1 到 ⌃⌥9 和 ⌃⌥G 是 QEMU 的窗口自己的，⌃⌥空格是 macOS 的：不能用。
+# 启动时的说明（debugmode.py 的 KEYS）、README 的表和 PSLSim 的按钮（Strings.swift）里也是这些键，测试会拿它们和这里比
+keys() {
+  cat <<'E'
+h open psl-spacectl home
+c open psl-spacectl shell toggle control
+n open psl-spacectl shell toggle notes
+t open psl-spacectl shell toggle tasks
+k open psl-spacectl shell keyboard
+i open psl-spacectl shell typing
+w open psl-spacectl shell close-window
+Down open psl-spacectl shell minimise
+r open psl-spacectl recenter
+s open psl-spacectl shell screenshot view
+Up open psl-spacectl shell toggle spaces
+Left open psl-spacectl shell space previous
+Right open psl-spacectl shell space next
+x open psl-spacectl shell lock
+Return always psl-spacectl key crown down; psl-spacectl key crown up
+bracketleft hold psl-spacectl crown -0.05
+bracketright hold psl-spacectl crown 0.05
+j always psl-spacectl key function down; psl-spacectl key function up
+e always for n in 1 2 3 4; do psl-spacectl key function down; psl-spacectl key function up; done
+minus always psl-spacectl key volume_down down; psl-spacectl key volume_down up
+equal always psl-spacectl key volume_up down; psl-spacectl key volume_up up
+l always psl-spacectl room toggle
+v always if psl-spacectl status | grep -q ' worn=0 '; then psl-spacectl worn on; else psl-spacectl worn off; fi
+y always psl-spacectl view eyes 3 0 0 -2 0 0
+u always psl-spacectl view eyes
+b always psl-spacectl view eyes off
+m always psl-spacectl view type toggle
+p always psl-spacectl view palm toggle
+o always psl-spacectl view outline toggle
+z always psl-spacectl view zoom toggle
+0 always psl-spacectl view look 0 0
 E
+}
+# sway 的两个绑定模式：平时的 psl-shell 有全部，锁屏和首次设置的 psl-shut 只有后两种。60-psl-shell.conf 里也有这两段，
+# 同名的加在一起。命令写在引号里：在引号外面，sway 会在分号处把一行切开
+key_modes() {
+  local mode key when what once
+  for mode in psl-shell psl-shut; do
+    echo "mode \"$mode\" {"
+    keys | while read -r key when what; do
+      [ "$mode $when" != "psl-shut open" ] || continue
+      once="--no-repeat "; [ "$when" != hold ] || once=""
+      echo "	bindsym ${once}Ctrl+Mod1+$key exec \"$what\""
+    done
+    echo "}"
+  done
+}
+
+key_modes > /etc/psl/compositor/sway.d/70-psl-debug.conf
 mouse
 # 这里总有一个真键盘：屏幕上的键盘只在叫它的时候出来
-install -d -o psl -g psl /home/psl/.config /home/psl/.config/psl-desktop
-[ -e /home/psl/.config/psl-desktop/shell.conf ] || install -o psl -g psl -m 644 /dev/stdin /home/psl/.config/psl-desktop/shell.conf <<< "keyboard=asked"
+[ -e "$CONF" ] || setting keyboard asked
+setting setup "$SETUP"
 # 正在写的程序卡住了，换上改好的时不等它（平时等 120 秒和 90 秒）。启动也不限次数：一启动就崩溃的 psl-spaced 每 2 秒重来一次，
 # 10 秒里满 5 次 systemd 就不再启动它，改好的也不启动
 # （psl-desktop-apps 要给应用 5 秒自己关，等得久一点）
@@ -116,7 +148,7 @@ if wait_until 600 "session" session_ready; then
   uctl start --no-block psl-desktop.target
   # 起不来的那个可能已经改好了，在共享目录里等着
   shell_or_newer() { shell_ready || [ "$(cat "$UPDATE" 2>/dev/null)" != "$DONE" ]; }
-  wait_until 60 "shell" shell_or_newer
+  wait_until 60 "shell" shell_or_newer && check_setup
 fi
 uptime_s > "$RES/ready.txt"
 say "ready uptime=$(uptime_s)s"
