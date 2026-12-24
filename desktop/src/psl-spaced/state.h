@@ -15,8 +15,8 @@
  *                                         does not matter which window size is set when it is read; 0: it has not come up yet
  *     group ID HOST SEAT STACKED X Y Z    this window belongs to the group of HOST (3.13), and what that is arranged around
  *
- *   shell-mode: who may see all that (6.8, 6.9). Written at once, before psl-shell is told. The scripts of the session read it as
- *   well: what the real keyboard may do goes by it.
+ *   shell-mode: who may see all that (6.8, 6.9). Written at once, before psl-shell is told; while that does not work there is
+ *   none. The scripts of the session read it as well: what the real keyboard may do goes by it.
  *
  *     mode none|open|shut|setup           none: nobody has said it yet in this session
  *     worn ON SINCE DUE                   whether the headset is worn, -1: nobody has ever said; since when it is not, ns of
@@ -44,7 +44,9 @@ sh_file_end(FILE *f, const char *path)
 {
 	char tmp[300];
 	snprintf(tmp, sizeof(tmp), "%s.tmp", path);
-	if (f && !ferror(f) && fclose(f) == 0 && rename(tmp, path) == 0) {
+	bool ok = f && !ferror(f);
+	ok = f && fclose(f) == 0 && ok;
+	if (ok && rename(tmp, path) == 0) {
 		return true;
 	}
 	logmsg("shell: cannot write %s: %s", path, strerror(errno));
@@ -64,6 +66,19 @@ sh_boot(void)
 	return ts_ns(ts);
 }
 
+// There is no room for a new file, but there is where the old one stands. What is locked now would be open after a restart
+// otherwise.
+static bool
+sh_mode_over(const char *text)
+{
+	FILE *f = fopen(sh.mode_path, "r+");
+	if (!f) {
+		return false;
+	}
+	fprintf(f, "session %ld\n%s%64s\n", sh.session, text, ""); // the blanks: the old text may have been longer
+	return fclose(f) == 0;
+}
+
 static void
 sh_mode_save(void) // what has not worked is tried again; until then the mode counts all the same
 {
@@ -71,14 +86,18 @@ sh_mode_save(void) // what has not worked is tried again; until then the mode co
 	if (!memcmp(w, &sh.watch_saved, sizeof(*w)) || sh_mono() < sh.watch_ns) {
 		return;
 	}
+	char text[128];
+	snprintf(text, sizeof(text), "mode %s\nworn %d %lld %d\nlock_after %d\n", w->said ? sc_mode_name(w->mode) : "none", w->worn,
+	         (long long)w->off_ns, w->due, w->lock_after);
 	FILE *f = sh_file_begin(sh.mode_path);
 	if (f) {
-		fprintf(f, "mode %s\nworn %d %lld %d\nlock_after %d\n", w->said ? sc_mode_name(w->mode) : "none", w->worn,
-		        (long long)w->off_ns, w->due, w->lock_after);
+		fputs(text, f);
 	}
-	if (sh_file_end(f, sh.mode_path)) {
+	if (sh_file_end(f, sh.mode_path) || sh_mode_over(text)) {
 		memcpy(&sh.watch_saved, w, sizeof(*w));
 	} else {
+		unlink(sh.mode_path); // it may say that it is open. Without it the next run begins as in a new session: with the PIN
+		memset(&sh.watch_saved, 0xff, sizeof(sh.watch_saved));
 		sh.watch_ns = sh_mono() + SH_MODE_AGAIN_MS * SH_MS;
 	}
 }
@@ -140,12 +159,14 @@ sh_mode_to(enum sc_mode mode)
 	sh_drain();
 }
 
-// Locks the headset when it has been off for long enough at this moment of sh_boot().
+// Locks the headset when it has been off for long enough at this moment of sh_boot(). Asked for now only when all that has been
+// said is heard: after a while without a frame it may have been put on again in time. While it is locked that stays due: the PIN
+// may be right and still being compared.
 static void
 sh_lock_when_due(int64_t at)
 {
 	struct sh_watch *w = &sh.watch;
-	if (w->due && w->lock_after >= 0 && at - w->off_ns >= w->lock_after * (1000 * SH_MS)) {
+	if (w->due && w->mode != SC_MODE_SHUT && w->lock_after >= 0 && at - w->off_ns >= w->lock_after * (1000 * SH_MS)) {
 		w->due = false;
 		sh_mode_to(SC_MODE_SHUT);
 		sh_mode_save();
@@ -166,7 +187,6 @@ sh_worn(bool on, int64_t at)
 		w->off_ns = before == 0 && w->off_ns < at ? w->off_ns : at;
 	}
 	w->worn = on;
-	sh_lock_when_due(sh_boot());
 	sh_mode_save();
 	if (sh.greeted && before != w->worn) {
 		sm_int(sh_msg("worn"), "on", on);
@@ -178,13 +198,6 @@ sh_worn(bool on, int64_t at)
  * The spaces and the windows.
  */
 
-static int
-sh_place_older(const void *a, const void *b)
-{
-	const struct sc_node *x = &sh.core.nodes[*(const int *)a], *y = &sh.core.nodes[*(const int *)b];
-	return (x->used_n > y->used_n) - (x->used_n < y->used_n);
-}
-
 static void
 sh_state_now(struct sh_state *s)
 {
@@ -194,12 +207,7 @@ sh_state_now(struct sh_state *s)
 	s->scenery = sh_around.scenery;
 	s->immersion = c->immersion;
 	s->space = sh.named ? c->space : 0;
-	for (int n = 0; n < SC_MAX_NODES; n++) {
-		if (sh_is_window(n)) {
-			order[s->nwindows++] = n;
-		}
-	}
-	qsort(order, (size_t)s->nwindows, sizeof(order[0]), sh_place_older);
+	s->nwindows = sh_by_use(order);
 	for (int i = 0; i < s->nwindows; i++) {
 		const struct sc_node *n = &c->nodes[order[i]];
 		struct sh_place *p = &s->windows[i];

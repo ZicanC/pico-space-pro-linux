@@ -543,6 +543,76 @@ test_menu_and_palm(void)
 }
 
 static void
+look_at(int node)
+{
+	struct sc_pose pose;
+	double p[3], mpdp;
+	sc_node_drawn(&c, node, &pose, &mpdp);
+	place(&pose, 0, 0, 0, p);
+	for (int i = 0; i < 3; i++) {
+		in.gaze_d[i] = p[i] - in.head.p[i];
+	}
+}
+
+// The last two rows of the table: they come and go where they are, only by their opacity.
+static void
+test_fades(void)
+{
+	static const struct
+	{
+		const char *id;
+		enum sc_kind kind;
+		double w, h, in, out;
+	} all[] = {
+	    {"bar:one", SC_BAR, 300, 104, 0.24, 0.18},          {"popup", SC_POPUP, 400, 72, 0.24, 0.18},
+	    {"toast", SC_TOAST, 300, 56, 0.24, 0.18},           {"volume", SC_VOLUME, 96, 336, 0.24, 0.18},
+	    {"immersion", SC_IMMERSION, 300, 56, 0.24, 0.18},   {"keyboard", SC_KEYBOARD, 900, 360, 0.24, 0.18},
+	    {"lesson", SC_LESSON, 520, 176, 0.24, 0.18},        {"tip", SC_TIP, 96, 36, 0.12, 0.12},
+	    {"cursor", SC_CURSOR, 16, 16, 0.12, 0.12},
+	};
+	begin(true);
+	int bar, w = add_window("one", &bar);
+	sc_window_place(&c, w, dock);
+	after(1);
+	sc_hide(&c, bar);
+	after(0.5);
+	for (unsigned k = 0; k < sizeof(all) / sizeof(all[0]); k++) {
+		const bool dot = all[k].kind == SC_CURSOR, tip = all[k].kind == SC_TIP;
+		int n = k ? add(all[k].id, all[k].kind, all[k].w, all[k].h) : bar;
+		if (tip) {
+			sc_node_attach(&c, n, dock, 320, 0, SC_ABOVE, 8);
+		}
+		if (dot) { // it is there while the head points at something (4.1)
+			look_at(dock);
+			in.head.q[0] = sin(atan2(in.gaze_d[1], -in.gaze_d[2]) / 2);
+			in.head.q[3] = cos(atan2(in.gaze_d[1], -in.gaze_d[2]) / 2);
+			c.cfg.pointing = SC_POINT_HEAD;
+		} else {
+			sc_show(&c, n, tip ? dock : k ? -1 : w);
+		}
+		for (int i = 1; i <= 24; i++) {
+			step(FRAME);
+			double e = curve(i * FRAME / all[k].in), mpdp;
+			struct sc_pose rule;
+			sc_node_drawn(&c, n, &rule, &mpdp);
+			ok(fabs(drawn(n)->a - (e < 0.004 ? 0 : e > 0.996 ? 1 : e)) <= 0.0041, __LINE__, "%s: %.4f, not %.4f", all[k].id, drawn(n)->a, e);
+			OK(e < 0.005 || (apart(drawn(n)->pose.p, rule.p) < 1e-9 && fabs(drawn(n)->w_m - all[k].w * mpdp) < 1e-9));
+		}
+		if (dot) {
+			c.cfg.pointing = SC_POINT_EYES;
+		} else {
+			sc_hide(&c, n);
+		}
+		for (int i = 1; i <= 18; i++) {
+			step(FRAME);
+			double e = 1 - curve(i * FRAME / all[k].out);
+			ok(fabs(drawn(n)->a - (e < 0.004 ? 0 : e > 0.996 ? 1 : e)) <= 0.0041, __LINE__, "%s: %.4f, not %.4f", all[k].id, drawn(n)->a, e);
+		}
+		OK(at(n) == -1);
+	}
+}
+
+static void
 test_slide(void)
 {
 	begin(true);
@@ -625,9 +695,82 @@ test_cut(void)
 		}
 	}
 	OK(drawn(w)->a == 1 && drawn(dock)->a == 1);
+	// A window goes together with its menu, everything is put in front of the user, and before that is over its program ends: neither of
+	// them comes back.
+	int menu = add("menu", SC_MENU, 280, 224), last = add_window("last", &bar);
+	sc_window_place(&c, last, dock);
+	sc_node_attach(&c, menu, last, 640, 780, SC_ABOVE, 12);
+	sc_show(&c, menu, last);
+	after(1);
+	OK(drawn(menu)->a == 1);
+	sc_window_min(&c, last, true);
+	step(FRAME);
+	OK(mo_leaving(&m, menu) && drawn(menu)->a > 0.9);
+	sc_recenter(&c, SC_BY_KEY);
+	after(0.4);
+	OK(count == 0);
+	mo_keep(&m, last);
+	mo_keep(&m, bar);
+	sc_node_remove(&c, bar);
+	sc_node_remove(&c, last);
+	for (int i = 0; i < 60; i++) {
+		step(FRAME);
+		OK(at(menu) == -1);
+	}
 }
 
 // 3.12: the windows of the one space go, those of the other one come. What belongs to no space stays.
+// One that joins another one has no bar of its own any more (3.13), and its menu may close with that. For as long as they are seen they stay
+// where they were on it: it slides to its place, and gets larger or smaller on the way.
+static void
+test_goes_along(void)
+{
+	begin(true);
+	int bar, w = add_window("one", NULL), two = add_window("two", &bar), menu = add("menu", SC_MENU, 280, 224), own[2] = {bar, menu};
+	sc_window_place(&c, w, dock);
+	sc_window_place(&c, two, dock);
+	step(FRAME);
+	const struct sc_pose left = {{-1, 1.6, 0}, {0, sqrt(0.5), 0, sqrt(0.5)}};
+	sc_window_set(&c, two, &left, 0.9); // near, so it is larger further away
+	sc_node_attach(&c, menu, two, 640, 780, SC_ABOVE, 12);
+	sc_show(&c, menu, two);
+	after(1);
+	struct sc_pose on[2], back;
+	double large[2];
+	sc_pose_inv(&drawn(two)->pose, &back);
+	for (int k = 0; k < 2; k++) {
+		OK(drawn(own[k])->a == 1);
+		sc_pose_mul(&back, &drawn(own[k])->pose, &on[k]);
+		large[k] = drawn(own[k])->w_m / drawn(two)->w_m;
+	}
+	double was = drawn(two)->w_m;
+	sc_hide(&c, menu);
+	sc_window_join(&c, two, w);
+	for (int i = 1; i <= 12; i++) {
+		step(FRAME);
+		OK(!c.nodes[bar].visible && !c.nodes[menu].visible && drawn(two)->a == 1);
+		sc_pose_inv(&drawn(two)->pose, &back);
+		double by = drawn(two)->w_m / was;
+		for (int k = 0; k < 2; k++) {
+			double e = 1 - curve(i * FRAME / (k ? 0.12 : 0.18)), size = k ? 0.95 + 0.05 * e : 1;
+			const struct mo_draw *d = drawn(own[k]);
+			if (e < 0.005) {
+				continue;
+			}
+			struct sc_pose now;
+			sc_pose_mul(&back, &d->pose, &now);
+			NEAR(d->a, e > 0.996 ? 1 : e, 0.0041);
+			NEAR(angle(now.q, on[k].q), 0, 1e-4);
+			NEAR(now.p[0], on[k].p[0] * by, 1e-9);
+			NEAR(now.p[1], on[k].p[1] * by, k ? 0.01 : 1e-9); // the menu hangs on its lower edge
+			NEAR(d->w_m / drawn(two)->w_m, large[k] * size, 1e-9);
+		}
+	}
+	after(1);
+	OK(apart(drawn(two)->pose.p, c.nodes[two].pose.p) < 1e-9 && fabs(drawn(two)->w_m / was - 1) > 0.2);
+	OK(at(bar) == -1 && at(menu) == -1);
+}
+
 static void
 test_space(void)
 {
@@ -660,7 +803,7 @@ test_space(void)
 		}
 		OK(at(from) == -1 && drawn(to)->a == 1);
 	}
-	// He is somewhere else by now: they are brought to him, so it is as when the view is recentered.
+	// The user is somewhere else by now: they are brought along, so it is as when the view is recentered.
 	for (int k = 0; k < 2; k++) { // k: while a recording stands, it is there at once
 		in.head.p[0] += 2;
 		after(0.5);
@@ -753,6 +896,22 @@ test_shut(void)
 		after(1.2);
 		OK(drawn(w)->a == 1 && drawn(pin)->node < 0);
 	}
+	// Only locking is a cut. When the first use begins everything leaves as it always does (3.11).
+	begin(true);
+	int one = add_window("one", NULL), setup = add("setup", SC_SETUP, 744, 480);
+	sc_window_place(&c, one, dock);
+	after(1);
+	sc_set_mode(&c, SC_MODE_SETUP);
+	sc_show(&c, setup, -1);
+	step(FRAME * 6);
+	NEAR(drawn(one)->a, 1 - curve(FRAME * 6 / 0.30), 0.0041);
+	NEAR(drawn(dock)->a, 1 - curve(FRAME * 6 / 0.30), 0.0041);
+	NEAR(drawn(setup)->a, curve(FRAME * 6 / 0.48), 0.0041);
+	after(0.5);
+	OK(count == 1 && drawn(setup)->a == 1);
+	sc_set_mode(&c, SC_MODE_SHUT); // from there too
+	step(FRAME);
+	OK(count == 0);
 }
 
 // 3.13: they are one thing in the hand.
@@ -772,13 +931,7 @@ test_held_group(void)
 	after(1);
 	NEAR(apart(drawn(two)->pose.p, c.nodes[two].pose.p), 0, 1e-9);
 	in.hand[1] = (struct sc_hand_in){.tracked = true, .pinch_m = 0.06, .pinch_p = {0.2, 1.3, -0.4}};
-	double p[3], mpdp;
-	struct sc_pose pose;
-	sc_node_drawn(&c, bar, &pose, &mpdp);
-	place(&pose, 0, 0, 0, p);
-	for (int i = 0; i < 3; i++) {
-		in.gaze_d[i] = p[i] - in.head.p[i];
-	}
+	look_at(bar);
 	after(0.3);
 	in.hand[1].pinch_m = 0.005;
 	after(0.1);
@@ -793,6 +946,26 @@ test_held_group(void)
 	in.hand[1].pinch_m = 0.06;
 	after(0.3);
 	OK(drawn(two)->a == 1 && drawn(w)->a == 1);
+	// The user has walked on, and moves it for a moment only. The others are not around the user yet when it is let go: they slide there.
+	in.head.p[0] += 1;
+	in.hand[1].pinch_p[0] += 1;
+	look_at(bar);
+	after(0.3);
+	in.hand[1].pinch_m = 0.005;
+	step(FRAME);
+	in.hand[1].pinch_p[0] += 0.02;
+	step(FRAME);
+	OK(c.press.active && c.press.is_move);
+	was = drawn(two)->pose;
+	in.hand[1].pinch_m = 0.06;
+	step(FRAME);
+	OK(!c.press.active && apart(c.nodes[two].pose.p, was.p) > 0.1 && apart(drawn(two)->pose.p, was.p) < 0.02);
+	for (int i = 0; i < 60; i++) {
+		was = drawn(two)->pose;
+		step(FRAME);
+		OK(apart(drawn(two)->pose.p, was.p) < 0.1);
+	}
+	NEAR(apart(drawn(two)->pose.p, c.nodes[two].pose.p), 0, 1e-9);
 	// It goes together with its bar, and comes back without it: the bar does not stay for ever.
 	int own = sc_node_find(&c, "bar:alone");
 	OK(drawn(own)->a == 1);
@@ -823,21 +996,26 @@ test_held(void)
 	after(0.3);
 	in.hand[1].pinch_m = 0.005;
 	after(0.1);
-	double a = 1;
-	for (int i = 0; i < 40; i++) {
+	double a = 1, d = 0;
+	for (int i = 0, held = 0; i < 40; i++) {
 		in.hand[1].pinch_p[0] += 0.003;
 		step(FRAME);
 		OK(drawn(w)->a <= a + 1e-3);
 		a = drawn(w)->a;
+		held += c.press.active && c.press.is_move;
+		d = apart(c.nodes[w].pose.p, in.head.p);
+		NEAR(a, 1 - curve(held * FRAME / 0.24) * (0.3 + 0.4 / (1 + exp(-3 * (d - 2.4)))), 0.0041);
 	}
 	OK(c.press.active && c.press.is_move);
-	double d = apart(c.nodes[w].pose.p, in.head.p);
-	NEAR(drawn(w)->a, 1 - (0.3 + 0.4 / (1 + exp(-3 * (d - 2.4)))), 0.0041);
 	OK(drawn(dock)->a == 1);
 	// It follows the hand without delay
 	NEAR(apart(drawn(w)->pose.p, c.nodes[w].pose.p), 0, 1e-9);
 	in.hand[1].pinch_m = 0.06;
-	after(0.3);
+	for (int i = 0, open = 0; i < 22; i++) {
+		step(FRAME);
+		open += !c.press.active;
+		NEAR(drawn(w)->a, 1 - curve(1 - open * FRAME / 0.24) * (0.3 + 0.4 / (1 + exp(-3 * (d - 2.4)))), 0.0041);
+	}
 	OK(!c.press.active && drawn(w)->a == 1);
 }
 
@@ -851,8 +1029,8 @@ test_away(void)
 	double normal[3], z[3] = {0, 0, 1};
 	const struct sc_pose pose = c.nodes[library].pose;
 	sc_qrot(pose.q, z, normal);
-	const double d[] = {1.0, 0.8, 0.72, 0.66}, want[] = {1, 1, 0.5, 0.125};
-	for (int i = 0; i < 4; i++) {
+	const double d[] = {1.0, 0.8, 0.72, 0.66, 2.1, 2.2, 2.275}, want[] = {1, 1, 0.5, 0.125, 1, 0.5, 0.125};
+	for (int i = 0; i < 7; i++) {
 		for (int k = 0; k < 3; k++) {
 			in.head.p[k] = pose.p[k] + normal[k] * d[i];
 		}
@@ -951,6 +1129,81 @@ chance(void)
 	return rand() / (RAND_MAX + 1.0);
 }
 
+// What was drawn in the frame before, by the same numbers as the items.
+static struct was
+{
+	bool seen;
+	char id[SC_NAME];
+	struct sc_pose pose;
+	double a;
+	int parent;
+	enum sc_align align;
+	double far, bend; // how far it was from its place at most since it last stood there
+} before[MO_ITEMS];
+static enum sc_mode mode_before;
+
+static int
+find(const char *id, const struct was list[MO_ITEMS])
+{
+	for (int i = 0; i < MO_ITEMS; i++) {
+		if (list[i].seen && !strcmp(list[i].id, id)) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+// Nothing leaps from one frame to the next, and nothing comes or goes at once. Only what is in the hand does, and what goes by a hand or
+// by the gaze. Panels fade with every step of the user (3.4). When it is locked, all that is over is gone (6.8).
+static void
+check_calm(double dt)
+{
+	static struct was now[MO_ITEMS];
+	bool calm = dt < 1.6 * FRAME, locked = c.mode == SC_MODE_SHUT && mode_before != SC_MODE_SHUT;
+	double most = 2.6 * dt; // of a second, at the steepest of the curve
+	int ghosts = 0;
+	mode_before = c.mode;
+	memset(now, 0, sizeof(now));
+	for (int k = 0; k < count && m.on; k++) {
+		const struct mo_draw *d = &list[k];
+		int i = d->node >= 0 ? d->node : SC_MAX_NODES + d->ghost;
+		const struct mo_item *it = &m.items[i], *to = it->parent >= 0 ? &m.items[it->parent] : it;
+		int j = find(it->id, before); // it may have become a ghost
+		bool panel = sc_kind_exclusive(it->kind), menu = it->kind == SC_MENU;
+		now[i] = (struct was){.seen = true, .pose = d->pose, .a = d->a, .parent = it->parent, .align = it->align};
+		memcpy(now[i].id, it->id, sizeof(now[i].id));
+		OK(!locked || (d->node >= 0 && it->there));
+		if (j < 0) {
+			OK(!calm || panel || d->a < most / 0.12 + 0.01);
+			continue;
+		}
+		double far = apart(it->pose.p, before[j].pose.p), bend = angle(it->pose.q, before[j].pose.q);
+		now[i].far = fmax(far < 1e-6 ? 0 : fmax(before[j].far, far), to == it ? 0 : now[it->parent].far);
+		now[i].bend = fmax(bend < 1e-3 ? 0 : fmax(before[j].bend, bend), to == it ? 0 : now[it->parent].bend);
+		bool goes_by_it = it->held > 0 || to->held > 0 || it->kind == SC_CURSOR || it->kind == SC_PALM || it->kind == SC_CORNER;
+		bool other = menu && (it->parent != before[j].parent || it->align != before[j].align); // opened once more, elsewhere
+		if (calm && !goes_by_it && !other && fmin(d->a, before[j].a) > 0.1) { // fainter: it may have begun anew at another place
+			double leap = apart(d->pose.p, before[j].pose.p), turn = angle(d->pose.q, before[j].pose.q);
+			ok(leap < 0.1 * now[i].far + 0.055 + 25 * it->mpdp, __LINE__, "%s leaps %.3f m, was at most %.3f away", it->id, leap, now[i].far);
+			ok(turn < 0.1 * now[i].bend + 5, __LINE__, "%s leaps %.1f degrees, was at most %.1f off", it->id, turn, now[i].bend);
+			double by = most / (menu ? 0.12 : 0.18) + (to == it ? 0 : most / 0.30); // also with what it is attached to
+			ok(panel || fabs(d->a - before[j].a) < by + 0.01, __LINE__, "%s: %.2f, and %.2f before", it->id, d->a, before[j].a);
+		}
+	}
+	for (int i = 0; i < MO_GHOSTS; i++) {
+		ghosts += mo_ghost(&m, i);
+	}
+	for (int i = 0; i < MO_ITEMS && m.on; i++) { // when there is no room for more, one of them goes at once, and what belongs to it
+		bool gone = before[i].seen && find(before[i].id, now) < 0 && calm && !locked && ghosts < MO_GHOSTS - 2;
+		for (int j = 0; j < MO_ITEMS && gone; j++) {
+			const struct mo_item *it = &m.items[j];
+			gone = !(it->used && !strcmp(it->id, before[i].id) && (it->there || sc_kind_exclusive(it->kind)));
+		}
+		ok(!gone || before[i].a < most / 0.12 + 0.01, __LINE__, "%s is gone at once, was %.2f", before[i].id, before[i].a);
+	}
+	memcpy(before, now, sizeof(before));
+}
+
 // Somebody who does everything at once. The picture must be sound in every frame, and still again a second after the last change.
 static void
 test_walk(void)
@@ -959,6 +1212,7 @@ test_walk(void)
 	int steps = getenv("WALK_STEPS") ? atoi(getenv("WALK_STEPS")) : 60000;
 	srand(seed);
 	begin(true);
+	check_calm(1);
 	int palm = add("palm", SC_PALM, 96, 72), menu = add("menu", SC_MENU, 280, 224), popup = add("popup", SC_POPUP, 400, 72);
 	int w[10], serial = 0, kept[MO_GHOSTS] = {0}, most = 0;
 	(void)palm;
@@ -1053,7 +1307,9 @@ test_walk(void)
 		for (int i = 0; i < 3; i++) {
 			in.hand[1].pinch_p[i] = (i == 0 ? 0.2 : i == 1 ? 1.3 : -0.4) + 0.05 * sin(s * 0.03 + i);
 		}
-		step(chance() < 0.01 ? chance() * 3 : FRAME * (0.5 + chance()));
+		double dt = chance() < 0.01 ? chance() * 3 : FRAME * (0.5 + chance());
+		step(dt);
+		check_calm(dt);
 
 		struct sc_draw rule[SC_MAX_NODES];
 		int n = sc_draw_list(&c, rule, SC_MAX_NODES), seen = 0;
@@ -1086,6 +1342,7 @@ test_walk(void)
 			sc_set_mode(&c, SC_MODE_OPEN);
 			for (int i = 0; i < 180; i++) {
 				step(FRAME);
+				check_calm(FRAME);
 			}
 			n = sc_draw_list(&c, rule, SC_MAX_NODES);
 			int far = 0; // a panel the user has gone too far away from is not seen at all
@@ -1127,10 +1384,12 @@ main(int argc, char *argv[])
 	    {"3.11 panels, one in place of another one", test_panels},
 	    {"3.11 half way back", test_turns_round},
 	    {"3.11 menu and palm button", test_menu_and_palm},
+	    {"3.11 the rest comes and goes", test_fades},
 	    {"3.11 to another place", test_slide},
 	    {"3.11 the view is recentered", test_cut},
 	    {"3.11 a window in the hand", test_held},
 	    {"3.11 a group in the hand", test_held_group},
+	    {"3.11 what goes, on something that goes elsewhere", test_goes_along},
 	    {"3.11 another space", test_space},
 	    {"3.11 locked", test_shut},
 	    {"3.11 too near, too far at the side", test_away},

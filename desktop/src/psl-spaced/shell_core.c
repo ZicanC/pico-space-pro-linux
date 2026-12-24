@@ -25,7 +25,7 @@
 #define DOCK_TURN 30    // what is opened from the dock comes up so much above it
 #define PANEL_DIST 1.5  // 3.4
 
-#define DARK_FROM 0.52   // 6.7: with more of it the user does not see where he goes
+#define DARK_FROM 0.52   // 6.7: with more of it the user does not see where they go
 #define CIRCLE 0.5       // metres from its middle: from here on the room comes back
 #define CIRCLE_BACK 0.45 // the user is back
 #define CIRCLE_END 1.5   // nothing hides the room any more
@@ -60,6 +60,7 @@
 #define DOT_FAR 15    // degrees
 #define DOT_WORST 3.0 // degrees
 #define EYES_GONE 3   // seconds
+#define EYES_PAUSE 1  // seconds between two frames: the headset was off, nobody has looked for the eyes meanwhile
 
 // What a ray meets.
 struct hit
@@ -85,6 +86,9 @@ static bool eyes_count(const struct sc *c);
 static bool same_target(const struct hit *h, int node, int region, int corner);
 static void press_finish(struct sc *c, bool lost);
 static void step_in_front(struct sc *c, int i);
+static bool bring(struct sc *c, int i, int from);
+static void uncover(struct sc *c, int i);
+static void into_view(struct sc *c, int i);
 static void palm_off(struct sc *c);
 static void join_off(struct sc *c);
 static void dot_taken(struct sc *c);
@@ -484,10 +488,10 @@ sc_yaw_deg(const double q[4])
 {
 	double f[3];
 	forward(q, f);
-	if (hypot(f[0], f[2]) < 0.05) {
-		return DEG(2 * atan2(q[1], q[3])); // straight up or down: the part of the rotation about Y
-	}
-	return DEG(atan2(-f[0], -f[2]));
+	double ahead = DEG(atan2(-f[0], -f[2])), turned = DEG(2 * atan2(q[1], q[3]));
+	// 2.1: within 10 degrees of straight up or down, and a little past that, the part of the rotation about Y. From 20 on to there
+	// it goes from one to the other.
+	return ahead + remainder(turned - ahead, 360) * clamp((0.34 - hypot(f[0], f[2])) / 0.17, 0, 1);
 }
 
 double
@@ -723,14 +727,14 @@ in_room_view(enum sc_kind kind)
 
 // What is drawn while the headset is locked or being set up (6.8).
 static bool
-in_mode(const struct sc *c, enum sc_kind kind)
+in_mode(const struct sc *c, const struct sc_node *n)
 {
-	switch (kind) {
+	switch (n->kind) {
 	case SC_POWER:
 	case SC_VOLUME:
 	case SC_IMMERSION:
-	case SC_TOAST:
 	case SC_CURSOR: return true;
+	case SC_TOAST: return n->always || c->mode != SC_MODE_SHUT; // it may be from before psl-shell knew of the lock
 	case SC_PIN: return c->mode != SC_MODE_SETUP;
 	case SC_SETUP: return c->mode == SC_MODE_SETUP;
 	default: return c->mode == SC_MODE_OPEN;
@@ -765,6 +769,14 @@ sc_members(const struct sc *c, int i, int out[SC_GROUP])
 		out[1] = host;
 	}
 	return n;
+}
+
+int
+sc_seat(const struct sc *c, int i)
+{
+	int all[SC_GROUP], n = sc_members(c, i, all);
+	bool above = n == 2 && all[0] == i && c->nodes[i].stacked; // sc_node.seat still says on which side it was in the row
+	return above ? -1 : c->nodes[i].seat;
 }
 
 // Whether a node is visible, as far as section 3 says it; the room view (6.3) and the mode (6.8) come on top of that.
@@ -990,11 +1002,12 @@ modal_open(const struct sc *c)
 	return kind_visible(c, SC_DIALOG) || kind_visible(c, SC_POWER) || kind_visible(c, SC_PIN);
 }
 
-// The user is asked to look at points (4.6), and nothing has come up in front of them.
+// The user is asked to look at points (4.6), and nothing has come up in front of them. The panel with the point may not be
+// there yet: until then nobody can look at it, and what is done means what it always does.
 static bool
 taking_dots(const struct sc *c)
 {
-	return c->measuring && !modal_open(c);
+	return c->measuring && !modal_open(c) && (c->dot_node < 0 || c->nodes[c->dot_node].visible);
 }
 
 static bool
@@ -1051,6 +1064,26 @@ sc_pick(const struct sc *c, const double o[3], const double d[3], int *region, i
  * Where things come up.
  */
 
+// 2.3: high above the user (or far below) the horizon no longer says which way up something is for them. To somebody who lies on the
+// back it would lie on its side there or stand on its head. So its top is where the top of their head is, all of it from 80 degrees on.
+static void
+right_way_up(const struct sc *c, const double from[3], const double p[3], double q[4])
+{
+	double part = clamp((fabs(elevation(from, p)) - 60) / 20, 0, 1), top[3];
+	const double back[4] = {-q[0], -q[1], -q[2], q[3]};
+	if (part <= 0) {
+		return;
+	}
+	axis(c->head.q, 1, top);
+	for (int i = 0; i < 3; i++) {
+		top[i] = part * top[i] + (1 - part) * (i == 1);
+	}
+	sc_qrot(back, top, top);
+	double half = atan2(-top[0], top[1]) / 2;
+	const double roll[4] = {0, 0, sin(half), cos(half)};
+	sc_qmul(q, roll, q);
+}
+
 static void
 face(const struct sc *c, struct sc_node *n) // 2.3; the dock (3.5) and the pad for the PIN (3.7) always face the head fully
 {
@@ -1059,6 +1092,7 @@ face(const struct sc *c, struct sc_node *n) // 2.3; the dock (3.5) and the pad f
 	} else {
 		sc_facing(c->head.p, n->pose.p, n->kind != SC_WINDOW, n->pose.q);
 	}
+	right_way_up(c, c->head.p, n->pose.p, n->pose.q);
 }
 
 // Puts a panel in a direction from the head.
@@ -1169,20 +1203,16 @@ keyboard_place(const struct sc *c, double *yaw, double *elev)
 	double pitch = sc_pitch_deg(c->head.q), level = pitch > LOOK_UP ? pitch : 0;
 	*yaw = sc_yaw_deg(c->head.q);
 	*elev = level - 30;
-	int dialog = visible_of(c, SC_DIALOG);
-	if (dialog >= 0) { // something is to be typed there
-		*yaw = yaw_to(c->head.p, c->nodes[dialog].pose.p);
-		return;
-	}
-	const struct sc_node *w = c->focus >= 0 ? &c->nodes[c->focus] : NULL;
-	if (!w || turn(*yaw, yaw_to(c->head.p, w->pose.p)) > 40) {
+	int dialog = visible_of(c, SC_DIALOG), below = dialog >= 0 ? dialog : c->focus; // something is to be typed there
+	const struct sc_node *w = below >= 0 ? &c->nodes[below] : NULL;
+	if (!w || (dialog < 0 && turn(*yaw, yaw_to(c->head.p, w->pose.p)) > 40)) {
 		return; // the user does not look towards the window: nobody would see the keyboard there
 	}
 	// Below the bar of the window, or below the window while it has none.
 	double low = -w->h_dp / 2 * w->mpdp, edge[3];
 	for (int i = 0; i < SC_MAX_NODES; i++) {
 		const struct sc_node *b = &c->nodes[i];
-		if (b->visible && b->kind == SC_BAR && b->parent == c->focus) {
+		if (b->visible && b->kind == SC_BAR && b->parent == below) {
 			low -= b->h_dp * w->law;
 		}
 	}
@@ -1210,6 +1240,17 @@ place_keyboard(struct sc *c, struct sc_node *n)
 	memcpy(n->pose.p, p, sizeof(p));
 }
 
+// To where it belongs now. Called when a dialog has its place already: what is typed is for that.
+static void
+keyboard_again(struct sc *c)
+{
+	for (int i = 0; i < SC_MAX_NODES; i++) {
+		if (is_kind(c, i, SC_KEYBOARD) && c->nodes[i].wanted) {
+			place_keyboard(c, &c->nodes[i]);
+		}
+	}
+}
+
 // Called when another window has the focus or the one with the focus has moved.
 static void
 keyboard_follow(struct sc *c)
@@ -1227,6 +1268,15 @@ keyboard_follow(struct sc *c)
 	sub(now, c->head.p, now);
 	if (angle(now, to) > 10) {
 		place_keyboard(c, n);
+	}
+}
+
+// The same when all of a group have moved.
+static void
+keyboard_along(struct sc *c, int i)
+{
+	if (c->focus >= 0 && sc_together(c, c->focus, i)) {
+		keyboard_follow(c);
 	}
 }
 
@@ -1295,12 +1345,18 @@ place_in_row(struct sc *c, int i, const double dir[3])
 	return place;
 }
 
-// 3.1: a little in front of a window that is so far away. Whoever stands closer to that one than windows are ever put gets
-// the new one in front of it all the same.
+// 3.1: a little in front of a window that is so far away, or behind it. Windows are never put nearer than 0.45 m; whoever has one
+// as near as that, or stands even closer to it, gets the other one in front of it all the same.
 static double
 step_nearer(double d)
 {
-	return d > 0.45 ? 0.45 + (d - 0.45) * 0.95 : 0.95 * d;
+	return d > 0.451 ? 0.45 + (d - 0.45) * 0.95 : 0.95 * d;
+}
+
+static double
+step_farther(double d)
+{
+	return d > 0.451 ? 0.45 + (d - 0.45) / 0.95 : d / 0.95;
 }
 
 // From where a window is looked at. One in another space, or while nobody knows where the user is: from the place that its space
@@ -1310,6 +1366,32 @@ viewpoint(const struct sc *c, const struct sc_node *n)
 {
 	const struct sc_stand *s = &c->stand[n->space];
 	return (n->space == c->space && c->have_head) || !s->known ? c->head.p : s->origin.p;
+}
+
+// 2.2: a window is seen from another distance now, and its size changes by this factor. What stands together with it changes by
+// as much (3.13): they stay as large beside each other as the user has them.
+static void
+scale(struct sc *c, int i, double by, double d)
+{
+	int all[SC_GROUP], n = sc_members(c, i, all);
+	for (int k = 0; k < n; k++) {
+		struct sc_node *m = &c->nodes[all[k]];
+		m->mpdp *= by;
+		m->law = sc_law(d, m->k);
+	}
+}
+
+// The same when they are arranged anew: each goes from the size of the rule where it stood to the one where it stands now.
+static void
+scale_each(struct sc *c, int i, double d)
+{
+	int all[SC_GROUP], n = sc_members(c, i, all);
+	for (int k = 0; k < n; k++) {
+		struct sc_node *m = &c->nodes[all[k]];
+		double law = sc_law(d, m->k);
+		m->mpdp *= law / m->law;
+		m->law = law;
+	}
 }
 
 // 3.13: puts the others of a group next to this one, which stays where it is. They are turned about the centre of the group and
@@ -1333,9 +1415,6 @@ lay_out(struct sc *c, int i)
 		last = DEG(atan2(last * to->mpdp / 2, d));
 		for (int k = at + way; k >= 0 && k < n; k += way) {
 			struct sc_node *m = &c->nodes[all[k]];
-			double law = sc_law(d, m->k);
-			m->mpdp *= law / m->law;
-			m->law = law;
 			double half = DEG(atan2((to->stacked ? m->h_dp : m->w_dp) * m->mpdp / 2, d));
 			off += last + GROUP_GAP + half;
 			last = half;
@@ -1360,7 +1439,7 @@ limits(enum sc_kind kind, double *lo, double *hi, double *soft)
 	*soft = kind == SC_KEYBOARD ? 0.05 : 0.5;
 }
 
-// A group is arranged around the user as he stands now. The main window stays where it is and turns to him; only when it
+// A group is arranged around the user as they stand now. The main window stays where it is and turns to them; only when it
 // is nearer or further away than anything can be moved, it comes to where that begins.
 static void
 around_me(struct sc *c, int host)
@@ -1368,16 +1447,17 @@ around_me(struct sc *c, int host)
 	struct sc_node *n = &c->nodes[host];
 	double lo, hi, soft, way[3], d = distance(c->head.p, n->pose.p);
 	limits(n->kind, &lo, &hi, &soft);
-	if (d > 0 && clamp(d, lo, hi) != d) {
+	if (clamp(d, lo, hi) != d) {
 		sub(n->pose.p, c->head.p, way);
+		if (!unit(way)) {
+			forward(c->head.q, way); // the head is right in the middle of it
+		}
 		d = clamp(d, lo, hi);
-		along(c->head.p, way, d / len(way), n->pose.p);
+		along(c->head.p, way, d, n->pose.p);
 	}
-	double law = sc_law(d, n->k);
 	memcpy(n->centre, c->head.p, sizeof(n->centre));
 	face(c, n);
-	n->mpdp *= law / n->law;
-	n->law = law;
+	scale_each(c, host, d);
 	lay_out(c, host);
 }
 
@@ -1426,8 +1506,12 @@ place_window(struct sc *c, int i, int from)
 	} else {
 		face(c, n);
 	}
-	n->k = sc_kind_k(c, SC_WINDOW);
-	n->mpdp = n->law = sc_law(d, n->k);
+	int all[SC_GROUP], count = sc_members(c, i, all);
+	for (int k = 0; k < count; k++) { // as large as new ones
+		struct sc_node *m = &c->nodes[all[k]];
+		m->k = sc_kind_k(c, SC_WINDOW);
+		m->mpdp = m->law = sc_law(d, m->k);
+	}
 	n->back = n->back0 = 0;
 	n->placed = true;
 	memcpy(n->centre, c->head.p, sizeof(n->centre));
@@ -1500,6 +1584,18 @@ used_last(const struct sc *c)
 	return best;
 }
 
+// The rules close a panel; refresh() has to follow. The shell takes one that is out of sight at the moment for open still
+// (8.3), so it is told as well.
+static void
+closed(struct sc *c, int i, enum sc_reason why)
+{
+	struct sc_node *n = &c->nodes[i];
+	if (n->wanted && !n->visible) {
+		emit(c, (struct sc_event){.type = SC_EV_SHOWN, .node = i, .region = -1, .reason = why});
+	}
+	n->wanted = false;
+}
+
 // The only place where a node becomes visible or not. Called after every change that may matter; why: what has caused it.
 static void
 refresh(struct sc *c, enum sc_reason why)
@@ -1508,11 +1604,11 @@ refresh(struct sc *c, enum sc_reason why)
 	for (int i = 0; i < SC_MAX_NODES; i++) {
 		struct sc_node *n = &c->nodes[i];
 		if ((n->kind == SC_MENU || n->kind == SC_TIP) && (n->parent < 0 || !shows(c, n->parent))) {
-			n->wanted = false; // a menu or a name does not come back by itself, also when the room view has hidden it meanwhile
+			closed(c, i, SC_WHY_PARENT); // it does not come back by itself, also when the room view has hidden it meanwhile
 		}
 		int root = root_of(c, i);
 		was[i] = c->nodes[i].visible;
-		now[i] = root >= 0 && shows(c, i) && (!c->room || in_room_view(n->kind)) && in_mode(c, c->nodes[root].kind);
+		now[i] = root >= 0 && shows(c, i) && (!c->room || in_room_view(n->kind)) && in_mode(c, &c->nodes[root]);
 		changed = changed || was[i] != now[i];
 	}
 	if (!changed) {
@@ -1528,15 +1624,19 @@ refresh(struct sc *c, enum sc_reason why)
 	if (c->cand_node >= 0 && !now[c->cand_node]) {
 		no_candidate(c);
 	}
+	int keys = visible_of(c, SC_KEYBOARD);
+	bool typed = false; // for something else from now on
 	for (int i = 0; i < SC_MAX_NODES; i++) {
 		struct sc_node *n = &c->nodes[i];
 		if (was[i] == now[i]) {
 			continue;
 		}
+		// The keyboard comes to a dialog (3.8), and when it was there before, it goes back to the window.
+		typed = typed || (n->kind == SC_DIALOG && keys >= 0 && (now[i] || c->nodes[keys].since < n->since));
 		bool parent = why != SC_WHY_ROOM && why != SC_WHY_MODE && n->parent >= 0 && was[n->parent] != now[n->parent];
 		n->visible = now[i];
 		n->since = c->t;
-		if (parent && !now[i] && n->kind != SC_BAR) {
+		if (n->parent >= 0 && !now[i] && why != SC_WHY_ROOM && n->kind != SC_BAR) {
 			n->wanted = false; // a menu or a name does not come back by itself
 		}
 		emit(c, (struct sc_event){.type = SC_EV_SHOWN, .node = i, .region = -1, .flag = now[i],
@@ -1551,6 +1651,9 @@ refresh(struct sc *c, enum sc_reason why)
 	if (c->focus < 0 || !c->nodes[c->focus].visible) {
 		set_focus(c, used_last(c));
 	}
+	if (typed) {
+		keyboard_follow(c);
+	}
 }
 
 /*
@@ -1563,7 +1666,7 @@ hide_kind(struct sc *c, enum sc_kind kind, enum sc_reason why)
 	bool any = false;
 	for (int i = 0; i < SC_MAX_NODES; i++) {
 		if (c->nodes[i].used && c->nodes[i].kind == kind && c->nodes[i].wanted) {
-			c->nodes[i].wanted = false;
+			closed(c, i, why);
 			any = true;
 		}
 	}
@@ -1577,7 +1680,7 @@ close_panel(struct sc *c, enum sc_reason why)
 {
 	int i = open_panel(c);
 	if (i >= 0) {
-		c->nodes[i].wanted = false;
+		closed(c, i, why);
 		refresh(c, why);
 	}
 }
@@ -1597,7 +1700,7 @@ show_panel(struct sc *c, int i, int from, enum sc_reason why)
 		n->from = from;
 	}
 	if (open >= 0 && open != i) {
-		c->nodes[open].wanted = false;
+		closed(c, open, SC_WHY_REPLACED);
 		refresh(c, SC_WHY_REPLACED);
 	}
 	n->wanted = true;
@@ -1645,6 +1748,9 @@ sc_show(struct sc *c, int i, int from)
 			show_panel(c, i, from, SC_WHY_ASKED);
 			return;
 		}
+		if (n->kind == SC_DOCK && c->mode != SC_MODE_OPEN) {
+			break; // the headset may lie on a table: it is placed when the user is there (3.5)
+		}
 		if (c->have_head && !(n->wanted && n->placed && at_hand(c, n)) && !(c->press.active && c->press.node == i)) {
 			place(c, n);
 		}
@@ -1665,6 +1771,18 @@ sc_hide(struct sc *c, int i)
 	}
 	c->nodes[i].wanted = false;
 	refresh(c, SC_WHY_ASKED);
+}
+
+void
+sc_toast_always(struct sc *c, int i, bool always)
+{
+	if (is_kind(c, i, SC_TOAST)) {
+		if (!always && c->nodes[i].always && c->mode == SC_MODE_SHUT) {
+			closed(c, i, SC_WHY_ASKED); // the next message is not for everybody
+		}
+		c->nodes[i].always = always;
+		refresh(c, SC_WHY_ASKED);
+	}
 }
 
 /*
@@ -1709,7 +1827,15 @@ come_up(struct sc *c, int i)
 	}
 }
 
-// 3.12: a window comes up in another space than the one the user is in: as if he stood where that one is arranged for and
+// Where a window comes up goes by what it was opened from only as long as that can still be seen.
+static int
+still_there(const struct sc *c, int from)
+{
+	int root = root_of(c, from);
+	return root >= 0 && shows(c, root) ? from : -1;
+}
+
+// 3.12: a window comes up in another space than the one the user is in: as if they stood where that one is arranged for and
 // looked straight ahead. from: a window of that space it goes next to, or -1.
 static void
 place_elsewhere(struct sc *c, int i, int from)
@@ -1724,7 +1850,8 @@ place_elsewhere(struct sc *c, int i, int from)
 	c->head = s->origin;
 	c->space = n->space;
 	c->only = -1;
-	place_window(c, i, from);
+	place_window(c, i, still_there(c, from));
+	step_in_front(c, i);
 	c->head = head;
 	c->space = space;
 	c->only = only;
@@ -1739,24 +1866,73 @@ can_place(const struct sc *c)
 	return c->have_head && c->mode == SC_MODE_OPEN;
 }
 
-// Those that have come up meanwhile.
-static void
-place_waiting(struct sc *c)
+// The next one that has come up meanwhile, or was called: the one that was used first. -1: none
+static int
+next_waiting(const struct sc *c)
 {
+	int next = -1;
 	for (int i = 0; i < SC_MAX_NODES; i++) {
-		struct sc_node *n = &c->nodes[i];
-		if (!is_kind(c, i, SC_WINDOW) || !n->wanted || n->placed) {
-			continue;
+		const struct sc_node *n = &c->nodes[i];
+		bool waits = is_kind(c, i, SC_WINDOW) && n->wanted && (!n->placed || (n->called && n->space == c->space));
+		if (waits && (next < 0 || n->used_n < c->nodes[next].used_n)) {
+			next = i;
 		}
-		if (n->space != c->space) {
+	}
+	return next;
+}
+
+// The window that will have the focus here, or -1.
+static int
+last_here(const struct sc *c)
+{
+	int last = -1;
+	for (int i = 0; i < SC_MAX_NODES; i++) {
+		if (is_kind(c, i, SC_WINDOW) && shows(c, i) && (last < 0 || c->nodes[i].used_n > c->nodes[last].used_n)) {
+			last = i;
+		}
+	}
+	return last;
+}
+
+// 3.1: one after the other, as they have come up or were called, so the last one is in front. That may be one that has its place
+// already: it has come up or was called after those, from another space. brought: the user is somewhere else now and they have
+// all come along; then the last one can be seen as well (3.12).
+static void
+place_waiting(struct sc *c, bool brought)
+{
+	bool any = false;
+	for (int i = next_waiting(c); i >= 0; i = next_waiting(c)) {
+		struct sc_node *n = &c->nodes[i];
+		n->called = false;
+		if (n->placed) {
+			if (shows(c, i)) {
+				bring(c, i, -1);
+			}
+		} else if (n->space != c->space) {
 			unsigned long used_n = n->used_n;
 			place_elsewhere(c, i, n->from);
 			n->used_n = used_n; // the order in which they were used stays
 		} else {
-			place_window(c, i, n->from);
+			place_window(c, i, still_there(c, n->from));
 			step_in_front(c, i);
 		}
+		any = any || shows(c, i); // not one that is minimised
 	}
+	int last = last_here(c);
+	if (any && last >= 0) {
+		uncover(c, last); // a group turns round the user with that (3.13)
+	}
+	if (brought && last >= 0) {
+		into_view(c, last);
+	}
+}
+
+// What a window comes up from counts only when it is in the same space. Panels are where the user is.
+static int
+same_space(const struct sc *c, int i, int from)
+{
+	int root = root_of(c, from);
+	return root >= 0 && (is_kind(c, root, SC_WINDOW) ? c->nodes[root].space : c->space) == c->nodes[i].space ? from : -1;
 }
 
 void
@@ -1766,11 +1942,8 @@ sc_window_place(struct sc *c, int i, int from)
 		return;
 	}
 	struct sc_node *n = &c->nodes[i];
-	int root = root_of(c, from);
 	bool here = n->space == c->space;
-	if (root < 0 || (is_kind(c, root, SC_WINDOW) ? c->nodes[root].space != n->space : !here)) {
-		from = -1;
-	}
+	from = same_space(c, i, from);
 	let_go(c, i);
 	if (here) {
 		make_way(c, i);
@@ -1780,6 +1953,7 @@ sc_window_place(struct sc *c, int i, int from)
 		c->nodes[all[k]].min = false;
 	}
 	n->wanted = true;
+	n->called = false;
 	if (!can_place(c)) {
 		n->from = from;
 		n->placed = false;
@@ -1806,6 +1980,7 @@ sc_window_set(struct sc *c, int i, const struct sc_pose *pose, double width_m)
 	}
 	struct sc_node *n = &c->nodes[i];
 	bool first = !n->wanted || !n->placed, here = n->space == c->space;
+	double d = c->have_head ? distance(viewpoint(c, n), to.p) : 1.75;
 	let_go(c, i);
 	if (first && here) {
 		make_way(c, i);
@@ -1813,20 +1988,21 @@ sc_window_set(struct sc *c, int i, const struct sc_pose *pose, double width_m)
 	sc_qnorm(to.q);
 	n->pose = to;
 	n->k = sc_kind_k(c, SC_WINDOW);
-	n->law = sc_law(c->have_head ? distance(viewpoint(c, n), to.p) : 1.75, n->k);
+	n->law = sc_law(d, n->k);
 	n->mpdp = n->w_dp > 0 ? width_m / n->w_dp : n->law;
 	n->row = -1;
 	n->back = n->back0 = 0;
 	n->placed = n->wanted = true;
 	memcpy(n->centre, viewpoint(c, n), sizeof(n->centre));
+	scale_each(c, i, d); // the others: this one has its size
 	lay_out(c, i);
 	measure(c, true);
 	if (first && !here) {
 		n->used_n = ++c->used_n;
 	} else if (first) {
 		come_up(c, i);
-	} else if (c->focus == i) {
-		keyboard_follow(c);
+	} else {
+		keyboard_along(c, i);
 	}
 }
 
@@ -1870,16 +2046,50 @@ hidden_by(const struct sc *c, int i)
 	return best;
 }
 
-// The same for a group: which one of it is hidden, and by what.
-static int
-group_hidden_by(const struct sc *c, int i, int *which)
+// How a window is turned otherwise than 2.3 says, for example beside the main one of a wall that is tilted. part: only so much of it
+static void
+own_turn(const struct sc *c, const struct sc_node *n, double part, double out[4])
 {
-	int all[SC_GROUP], n = sc_members(c, i, all), over = -1;
-	for (int k = 0; k < n && over < 0; k++) {
-		*which = all[k];
-		over = hidden_by(c, all[k]);
+	double q[4];
+	sc_facing(n->centre, n->pose.p, false, q);
+	right_way_up(c, n->centre, n->pose.p, q);
+	const double back[4] = {-q[0], -q[1], -q[2], q[3]};
+	sc_qmul(back, n->pose.q, out);
+	double same = out[3] < 0 ? -part : part;
+	for (int i = 0; i < 4; i++) {
+		out[i] = same * out[i] + (i == 3 ? 1 - part : 0);
 	}
-	return over;
+	sc_qnorm(out);
+}
+
+// 3.13: a group is arranged around where the user is now, as if they put it there: this window of it stays where it is, and the main
+// one is turned as 2.3 says for where it comes to stand beside it. High up there may be no such wall; then it is this one that is
+// turned like that. What was turned otherwise before stays so while they sit still, and goes with the first half metre.
+static void
+turn_round(struct sc *c, int i)
+{
+	struct sc_node *n = &c->nodes[i], *host = &c->nodes[n->host];
+	double own[4], hosts[4], stay = 1 - clamp(distance(c->head.p, n->centre) / 0.5, 0, 1);
+	own_turn(c, n, stay, own);
+	own_turn(c, host, stay, hosts);
+	memcpy(n->centre, c->head.p, sizeof(n->centre));
+	face(c, n);
+	sc_qmul(n->pose.q, own, n->pose.q);
+	for (int k = 0; k < 30; k++) {
+		lay_out(c, i);
+		const double q[4] = {n->pose.q[0], n->pose.q[1], n->pose.q[2], n->pose.q[3]};
+		const double back[4] = {-host->pose.q[0], -host->pose.q[1], -host->pose.q[2], host->pose.q[3]};
+		double by[4];
+		face(c, host);
+		sc_qmul(host->pose.q, hosts, host->pose.q);
+		sc_qmul(host->pose.q, back, by);
+		sc_qmul(by, q, n->pose.q);
+		sc_qnorm(n->pose.q);
+		if (len(by) < 1e-9) {
+			return;
+		}
+	}
+	face(c, n);
 }
 
 // Puts a window at another distance in the same direction, where it looks as large as before; its group comes along.
@@ -1890,10 +2100,11 @@ set_distance(struct sc *c, int i, double d)
 	double dir[3], was = distance(c->head.p, n->pose.p);
 	sub(n->pose.p, c->head.p, dir);
 	if (unit(dir)) {
+		if (n->host >= 0) {
+			turn_round(c, i);
+		}
 		along(c->head.p, dir, d, n->pose.p);
-		n->mpdp *= sc_law(d, n->k) / sc_law(was, n->k);
-		n->law = sc_law(d, n->k);
-		memcpy(n->centre, c->head.p, sizeof(n->centre));
+		scale(c, i, sc_law(d, n->k) / sc_law(was, n->k), d);
 		lay_out(c, i);
 	}
 }
@@ -1903,11 +2114,11 @@ set_distance(struct sc *c, int i, double d)
 static void
 step_in_front(struct sc *c, int i)
 {
-	int which = i, over = group_hidden_by(c, i, &which);
+	int over = hidden_by(c, i);
 	for (int k = 0; k < SC_MAX_NODES && over >= 0; k++) {
-		set_distance(c, which, step_nearer(distance(c->head.p, c->nodes[over].pose.p)));
+		set_distance(c, i, step_nearer(distance(c->head.p, c->nodes[over].pose.p)));
 		measure(c, true);
-		over = group_hidden_by(c, i, &which);
+		over = hidden_by(c, i);
 	}
 }
 
@@ -1920,7 +2131,7 @@ come_forward(struct sc *c, int i, int over)
 	struct sc_node *n = &c->nodes[i], *o = &c->nodes[over];
 	double far = distance(c->head.p, n->pose.p), near = distance(c->head.p, o->pose.p);
 	if (n->locked && !o->locked) {
-		set_distance(c, over, far > 0.45 ? 0.45 + (far - 0.45) / 0.95 : far / 0.95);
+		set_distance(c, over, step_farther(far));
 	} else if (o->locked || near >= far - EPS) {
 		set_distance(c, i, step_nearer(near));
 	} else {
@@ -1952,6 +2163,32 @@ can_be_seen(const struct sc *c, const struct sc_node *n, int from)
 	return sc_in_view(&up, &n->pose);
 }
 
+// 3.1: until nothing hides the middle of this one any more.
+static void
+uncover(struct sc *c, int i)
+{
+	int over = hidden_by(c, i);
+	for (int k = 0; k < SC_MAX_NODES && over >= 0; k++) {
+		let_go(c, i);
+		let_go(c, over);
+		come_forward(c, i, over);
+		over = hidden_by(c, i);
+	}
+}
+
+// 3.1: a window that is called can be seen afterwards. true: it stands somewhere else, not only at another distance
+static bool
+bring(struct sc *c, int i, int from)
+{
+	bool away = !can_be_seen(c, &c->nodes[i], from);
+	if (away) {
+		let_go(c, i);
+		place_window(c, i, from);
+	}
+	uncover(c, i);
+	return away;
+}
+
 void
 sc_window_raise(struct sc *c, int i, int from)
 {
@@ -1960,29 +2197,21 @@ sc_window_raise(struct sc *c, int i, int from)
 	}
 	struct sc_node *n = &c->nodes[i];
 	int all[SC_GROUP], count = sc_members(c, i, all);
-	bool here = n->space == c->space;
+	bool here = n->space == c->space, now = here && can_place(c);
 	if (here) {
 		make_way(c, i);
 	}
 	for (int k = 0; k < count; k++) {
-		c->nodes[all[k]].min = false;
+		struct sc_node *m = &c->nodes[all[k]];
+		m->min = false;
+		m->called = m->called && !now; // that is over: it comes along
 	}
+	n->called = n->called || (here && !now && n->placed); // where it can be seen is known when they are there to look
 	if (!n->placed || !here || c->mode != SC_MODE_OPEN) {
 		n->used_n = ++c->used_n;
 		return; // waits for the head, or for the user to come to its space or to unlock the headset
 	}
-	bool away = c->have_head && !can_be_seen(c, n, from);
-	if (away) {
-		let_go(c, i);
-		place_window(c, i, valid(c, from) ? from : -1);
-	}
-	int which = i, over = c->have_head ? group_hidden_by(c, i, &which) : -1;
-	for (int k = 0; k < SC_MAX_NODES && over >= 0; k++) {
-		let_go(c, which);
-		let_go(c, over);
-		come_forward(c, which, over);
-		over = group_hidden_by(c, i, &which);
-	}
+	bool away = now && bring(c, i, same_space(c, i, from));
 	come_up(c, i);
 	if (away) {
 		keyboard_follow(c);
@@ -2047,7 +2276,7 @@ sc_window_only(struct sc *c, int i)
 	if (!is_kind(c, i, SC_WINDOW) || !c->nodes[i].wanted || !c->nodes[i].placed || c->nodes[i].space != c->space || c->only == i) {
 		return;
 	}
-	sc_window_raise(c, i, -1);
+	sc_window_raise(c, c->focus >= 0 && sc_together(c, c->focus, i) ? c->focus : i, -1); // 3.13: as when their bar is pinched
 	c->only = i;
 	refresh(c, SC_WHY_ONLY);
 }
@@ -2098,9 +2327,7 @@ join(struct sc *c, int i, int with, const double at[3])
 	around_me(c, host);
 	measure(c, true);
 	refresh(c, SC_WHY_GROUP);
-	if (c->focus >= 0 && sc_together(c, c->focus, host)) {
-		keyboard_follow(c);
-	}
+	keyboard_along(c, host);
 }
 
 void
@@ -2121,10 +2348,14 @@ sc_window_split(struct sc *c, int i)
 		return;
 	}
 	let_go(c, i);
+	bool seen = c->only < 0 || !sc_together(c, c->only, i);
 	for (int k = 0; k < n; k++) {
 		seat(c, all[k], -1, 0, false);
 	}
-	refresh(c, SC_WHY_GROUP);
+	if (!seen) {
+		c->only = -1; // 3.9: otherwise all but one of them would vanish
+	}
+	refresh(c, seen ? SC_WHY_GROUP : SC_WHY_ONLY);
 }
 
 void
@@ -2165,8 +2396,10 @@ sc_window_seat(struct sc *c, int i, int host, int at, bool stacked, const double
 	bool known = centre && sane(centre, 3) && distance(centre, n->pose.p) >= 0.1;
 	memcpy(n->centre, known ? centre : viewpoint(c, n), sizeof(n->centre));
 	for (int k = 0, m = sc_members(c, host, all); k < m; k++) {
-		memcpy(c->nodes[all[k]].centre, n->centre, sizeof(n->centre));
+		c->nodes[all[k]].law = sc_law(distance(n->centre, n->pose.p), c->nodes[all[k]].k);
 	}
+	lay_out(c, host); // when all are back they stand like that already; else one of them has left a hole (8.9)
+	measure(c, true);
 	c->nodes[i].min = c->nodes[host].min;
 	if (c->only == i && c->nodes[i].min) {
 		c->only = -1;
@@ -2185,7 +2418,7 @@ leave_group(struct sc *c, int i)
 	bool stacked = c->nodes[i].stacked;
 	seat(c, i, -1, 0, false);
 	// When the main window goes, the others move up to where it was: the left one stays, or the lowest one.
-	int next = host != i ? host : stacked ? all[n - 1] : all[0] != i ? all[0] : all[1];
+	int last = stacked ? n - 1 : 0, next = host != i ? host : all[last] != i ? all[last] : all[1 - last];
 	for (int k = 0; k < n; k++) {
 		if (all[k] != i) {
 			seat(c, all[k], n > 2 ? next : -1, all[k] == next ? 0 : c->nodes[all[k]].seat, n > 2 && stacked);
@@ -2194,6 +2427,7 @@ leave_group(struct sc *c, int i)
 	lay_out(c, anchor(c, next));
 	measure(c, true);
 	refresh(c, SC_WHY_GROUP);
+	keyboard_along(c, next);
 }
 
 /*
@@ -2216,6 +2450,7 @@ sc_node_add(struct sc *c, const char *id, enum sc_kind kind)
 		if (kind == SC_PALM) {
 			palm_off(c); // what has begun without a picture does not go on with one
 		}
+		c->press.apart[i] = false; // that was about another one
 		*n = (struct sc_node){.used = true, .kind = kind, .parent = -1, .row = -1, .from = -1, .calm_t = -1, .space = c->space, .host = -1};
 		n->pose.q[3] = 1;
 		memcpy(n->id, id, strlen(id) + 1);
@@ -2291,6 +2526,7 @@ sc_node_size(struct sc *c, int i, double w_dp, double h_dp)
 	if (c->nodes[i].host >= 0 && !same) {
 		lay_out(c, anchor(c, i));
 		measure(c, true);
+		keyboard_along(c, i);
 	}
 }
 
@@ -2468,14 +2704,14 @@ carry(struct sc *c, const double dir[3], double d)
 {
 	const struct sc_press *p = &c->press;
 	struct sc_node *n = &c->nodes[p->target];
-	double law = sc_law(d, sc_kind_k(c, n->kind));
+	double mpdp = p->mpdp0 * sc_law(d, sc_kind_k(c, n->kind)) / p->law0;
 	along(c->head.p, dir, d, n->pose.p);
 	face(c, n);
-	n->mpdp = p->mpdp0 * law / p->law0;
 	if (n->kind == SC_WINDOW) {
-		n->law = law;
+		scale(c, p->target, mpdp / n->mpdp, d);
 		lay_out(c, p->target);
 	}
+	n->mpdp = mpdp;
 }
 
 // by: how far the held point has gone since the press began.
@@ -2514,6 +2750,7 @@ move_end(struct sc *c)
 	limits(n->kind, &lo, &hi, &soft);
 	sub(n->pose.p, c->head.p, v);
 	double d = clamp(len(v), lo, hi);
+	memcpy(n->centre, c->head.p, sizeof(n->centre)); // 3.13: the others come round to them, also when it was over soon
 	if (unit(v)) {
 		carry(c, v, d);
 	}
@@ -2635,8 +2872,8 @@ press_finish(struct sc *c, bool lost)
 		send_press(c, SC_EV_DOWN, false);
 		send_press(c, SC_EV_CLICK, false);
 	}
-	if (moved && c->focus >= 0 && sc_together(c, c->focus, p->is_move ? p->target : p->node)) {
-		keyboard_follow(c);
+	if (moved) {
+		keyboard_along(c, p->is_move ? p->target : p->node);
 	}
 	if (with >= 0 && sc_can_join(c, p->target, with)) {
 		join(c, p->target, with, p->start);
@@ -2863,7 +3100,7 @@ press_holds(struct sc *c, const struct sc_input *in, double dt)
 		struct sc_pose was = n->pose;
 		double way[3];
 		sub(c->head.p, n->centre, way);
-		along(n->centre, way, 1 - exp(-dt / CENTRE_S), n->centre); // whoever has walked on has the others around him soon
+		along(n->centre, way, 1 - exp(-dt / CENTRE_S), n->centre); // whoever has walked on has the others around them soon
 		move_on(c, by);
 		if (!begins && memcmp(&was, &c->nodes[p->target].pose, sizeof(was)) != 0) {
 			send_move(c, SC_MOVE);
@@ -3110,6 +3347,7 @@ palm_step(struct sc *c, const struct sc_input *in)
 		struct sc_node *n = &c->nodes[i];
 		palm_place(s, c->palm_hand, n->pose.p);
 		face_fully(c->head.p, n->pose.p, n->pose.q);
+		right_way_up(c, c->head.p, n->pose.p, n->pose.q);
 		n->mpdp = SC_DP_M;
 		n->placed = n->wanted = true;
 		refresh(c, SC_WHY_HAND);
@@ -3185,11 +3423,11 @@ sc_room(struct sc *c, bool on, enum sc_source by)
 	if (c->room == on || (on && c->mode == SC_MODE_SETUP)) {
 		return;
 	}
+	if (on) {
+		palm_off(c); // before it is on: all the rest goes because of the room, and comes back
+	}
 	c->room = on;
 	emit_action(c, on ? SC_ACT_ROOM_ON : SC_ACT_ROOM_OFF, by);
-	if (on) {
-		palm_off(c);
-	}
 	if (!on) {
 		headed_back(c);
 	}
@@ -3278,6 +3516,16 @@ group_in_view(const struct sc *c, int i)
 	return any;
 }
 
+// 6.4: the window with the focus can be seen afterwards, wherever the user has put it. One that they have fixed stays there (3.2).
+static void
+into_view(struct sc *c, int i)
+{
+	if (!c->nodes[i].locked && !group_in_view(c, i)) {
+		place_window(c, i, -1);
+		step_in_front(c, i);
+	}
+}
+
 void
 sc_recenter(struct sc *c, enum sc_source by) // 6.4
 {
@@ -3289,9 +3537,8 @@ sc_recenter(struct sc *c, enum sc_source by) // 6.4
 	}
 	emit_action(c, SC_ACT_RECENTER, by);
 	come_along(c);
-	if (c->focus >= 0 && !group_in_view(c, c->focus)) {
-		place_window(c, c->focus, -1);
-		step_in_front(c, c->focus);
+	if (c->focus >= 0) {
+		into_view(c, c->focus);
 	}
 	for (int i = 0; i < SC_MAX_NODES; i++) {
 		struct sc_node *n = &c->nodes[i];
@@ -3301,12 +3548,11 @@ sc_recenter(struct sc *c, enum sc_source by) // 6.4
 		if (sc_kind_exclusive(n->kind)) {
 			place_panel(c, n, -1, -1);
 			step_back(c, n);
-		} else if (n->kind == SC_KEYBOARD) {
-			place_keyboard(c, n);
 		} else if (sc_kind_headed(n->kind)) {
 			place_headed(c, n);
 		}
 	}
+	keyboard_again(c);
 }
 
 /*
@@ -3319,13 +3565,15 @@ leave(struct sc *c)
 {
 	struct sc_stand *s = &c->stand[c->space];
 	s->front = c->front;
-	s->left = c->have_head;
-	memcpy(s->left_p, c->head.p, sizeof(s->left_p));
+	if (c->mode == SC_MODE_OPEN) { // else they have left it before, and since then the headset may lie on a table
+		s->left = c->have_head;
+		memcpy(s->left_p, c->head.p, sizeof(s->left_p));
+	}
 }
 
-// Whether the user is somewhere else than when he looked at the windows of this space last: he has walked on, or he has turned
-// away from all of them. Whoever reads the window beside the first one has only turned his head, and whoever has gone up to
-// one before he left finds it as near as it was. (When the headset is locked it may lie on a table by then, so that place
+// Whether the user is somewhere else than when looking at the windows of this space last: has walked on, or has turned away from
+// all of them. Whoever reads the window beside the first one has only turned the head, and whoever has gone up to one before
+// leaving finds it as near as it was. (When the headset is locked it may lie on a table by then, so that place
 // alone does not count.)
 static bool
 moved_on(const struct sc *c)
@@ -3337,7 +3585,7 @@ moved_on(const struct sc *c)
 	}
 	for (int i = 0; i < SC_MAX_NODES; i++) {
 		const struct sc_node *n = &c->nodes[i];
-		if (!is_kind(c, i, SC_WINDOW) || !n->placed || n->min || n->locked || n->space != c->space) {
+		if (!is_kind(c, i, SC_WINDOW) || !shows(c, i) || n->locked) {
 			continue;
 		}
 		if (turn(yaw_to(c->head.p, n->pose.p), sc_yaw_deg(c->head.q)) <= 40 + EPS) {
@@ -3348,8 +3596,8 @@ moved_on(const struct sc *c)
 	return any;
 }
 
-// The user comes to windows that he has not seen for a while. They stand where he has left them; when he has gone somewhere
-// else meanwhile, they come along.
+// The user comes to windows not seen for a while. They stand where they were left; when the user has gone somewhere else
+// meanwhile, they come along.
 static void
 arrive(struct sc *c)
 {
@@ -3361,23 +3609,46 @@ arrive(struct sc *c)
 		stand_at(c, s);
 		c->front = s->front;
 	}
-	if (moved_on(c)) {
+	bool moved = moved_on(c);
+	if (moved) {
 		come_along(c);
 	}
-	place_waiting(c);
+	for (int i = 0; i < SC_MAX_NODES; i++) {
+		if (is_kind(c, i, SC_DOCK) && c->nodes[i].wanted && !(c->nodes[i].placed && at_hand(c, &c->nodes[i]))) {
+			place_dock(c, &c->nodes[i]); // first: others go by its direction
+		}
+	}
+	place_waiting(c, moved);
 	for (int i = 0; i < SC_MAX_NODES; i++) {
 		struct sc_node *n = &c->nodes[i];
-		if (!n->used || !n->wanted || !n->placed || n->kind == SC_WINDOW || sc_kind_attached(n->kind) || at_hand(c, n)) {
+		if (!n->used || !n->wanted || !n->placed || at_hand(c, n)) {
 			continue;
 		}
 		if (sc_kind_exclusive(n->kind)) {
 			place_panel(c, n, -1, -1);
 			step_back(c, n);
-		} else if (n->kind == SC_DOCK || n->kind == SC_KEYBOARD) {
-			place(c, n);
+		} else if (n->kind == SC_KEYBOARD) {
+			place_keyboard(c, n);
 		}
 	}
 	headed_back(c);
+}
+
+// 6.4: the headset is opened in a space where nobody has been. Until now it may have lain on a table, so where it was then does
+// not count. Surroundings that are in front of the user already stay as they are.
+static void
+first_here(struct sc *c)
+{
+	struct sc_stand *s = &c->stand[c->space];
+	double front = c->front;
+	if (!c->have_head || s->known) {
+		return;
+	}
+	stand_at(c, s);
+	stand_here(c);
+	if (turn(front, c->front) <= 40 + EPS) {
+		c->front = s->front = front;
+	}
 }
 
 // What is about the desktop as it is now, and goes with it.
@@ -3402,7 +3673,9 @@ sc_space(struct sc *c, int space)
 	c->front = c->stand[space].known ? c->stand[space].front : c->front;
 	for (int i = 0; i < SC_MAX_NODES; i++) {
 		struct sc_node *n = &c->nodes[i];
-		n->wanted = n->wanted && !lies_over(n->kind);
+		if (lies_over(n->kind)) {
+			closed(c, i, SC_WHY_SPACE);
+		}
 		n->back = n->back0 = 0;
 	}
 	c->shift_on = false;
@@ -3419,6 +3692,9 @@ void
 sc_space_name(struct sc *c, int space)
 {
 	int old = c->space;
+	if (is_space(space) && c->mode != SC_MODE_OPEN && last_here(c) < 0) {
+		c->stand[old].known = false; // the session begins, and nobody has been here: only the headset has, perhaps on a table
+	}
 	if (!is_space(space) || space == old) {
 		return;
 	}
@@ -3433,8 +3709,8 @@ sc_space_name(struct sc *c, int space)
 	refresh(c, SC_WHY_SPACE); // nothing changes, as long as no window has had that number before
 }
 
-void
-sc_window_space(struct sc *c, int i, int space)
+static void
+to_space(struct sc *c, int i, int space, int asked) // asked: from where, as for sc_window_raise()
 {
 	if (!is_kind(c, i, SC_WINDOW) || !is_space(space) || c->nodes[i].space == space) {
 		return;
@@ -3470,8 +3746,20 @@ sc_window_space(struct sc *c, int i, int space)
 	measure(c, true);
 	refresh(c, SC_WHY_SPACE);
 	if (space == c->space) {
-		sc_window_raise(c, i, -1);
+		sc_window_raise(c, i, asked);
 	}
+}
+
+void
+sc_window_space(struct sc *c, int i, int space)
+{
+	to_space(c, i, space, -1);
+}
+
+void
+sc_window_fetch(struct sc *c, int i, int from)
+{
+	to_space(c, i, c->space, from);
 }
 
 void
@@ -3494,7 +3782,9 @@ sc_set_mode(struct sc *c, enum sc_mode mode)
 		bool over = leaves && (lies_over(n->kind) || n->kind == SC_POWER);
 		// What stands there may be the name of a file or of an application.
 		bool says = mode == SC_MODE_SHUT && (n->kind == SC_TOAST || n->kind == SC_VOLUME || n->kind == SC_IMMERSION);
-		n->wanted = n->wanted && !over && !says;
+		if (over || says) {
+			closed(c, i, SC_WHY_MODE);
+		}
 	}
 	c->mode = mode;
 	into_sight(c, before);
@@ -3505,12 +3795,13 @@ sc_set_mode(struct sc *c, enum sc_mode mode)
 	c->turned = 0;
 	sc_dots_end(c);
 	if (mode == SC_MODE_OPEN) {
+		first_here(c);
 		arrive(c);
 	}
-	if (leaves || mode == SC_MODE_SETUP) {
-		sc_room(c, false, SC_BY_PROGRAM);
-	}
 	refresh(c, SC_WHY_MODE);
+	if (leaves || mode == SC_MODE_SETUP) {
+		sc_room(c, false, SC_BY_PROGRAM); // after it: what is closed now is closed because of the mode
+	}
 }
 
 static double
@@ -3736,30 +4027,32 @@ clean(struct sc_input *in)
 	}
 }
 
-// Everything that was asked for before anybody knew where the user is.
+// Everything that was asked for before anybody knew where the user is. While the headset is locked or in its first use nothing is
+// arranged for this place, it may lie on a table: first_here() and arrive() do that when it is opened.
 static void
 head_found(struct sc *c)
 {
 	struct sc_stand *s = &c->stand[c->space];
-	if (!s->known) {
+	bool open = c->mode == SC_MODE_OPEN;
+	if (!s->known && open) {
 		stand_at(c, s);
 	}
 	stand_here(c);
-	c->front = s->front; // after a restart what is around the user stands as it did
+	c->front = s->known ? s->front : c->front; // after a restart what is around the user stands as it did
 	int panel = open_panel(c);
 	for (int i = 0; i < SC_MAX_NODES; i++) {
-		if (is_kind(c, i, SC_DOCK) && c->nodes[i].wanted) {
+		if (is_kind(c, i, SC_DOCK) && c->nodes[i].wanted && open) {
 			place_dock(c, &c->nodes[i]); // first: others go by its direction
 		}
 	}
 	for (int i = 0; i < SC_MAX_NODES; i++) {
 		struct sc_node *n = &c->nodes[i];
-		if (is_kind(c, i, SC_WINDOW) && n->wanted && n->placed) {
+		if (is_kind(c, i, SC_WINDOW) && n->wanted && n->placed && n->host < 0) {
 			n->law = sc_law(distance(viewpoint(c, n), n->pose.p), n->k);
 		}
 	}
-	if (c->mode == SC_MODE_OPEN) {
-		place_waiting(c);
+	if (open) {
+		place_waiting(c, false);
 	}
 	measure(c, true);
 	if (panel >= 0) {
@@ -3770,10 +4063,12 @@ head_found(struct sc *c)
 	set_focus(c, used_last(c));
 	for (int i = 0; i < SC_MAX_NODES; i++) {
 		struct sc_node *n = &c->nodes[i];
-		if (n->used && n->wanted && (n->kind == SC_KEYBOARD || sc_kind_headed(n->kind))) {
-			place(c, n);
+		if (n->used && n->wanted && sc_kind_headed(n->kind)) {
+			place_headed(c, n);
 		}
 	}
+	refresh(c, SC_WHY_ASKED);
+	keyboard_again(c);
 	refresh(c, SC_WHY_ASKED);
 }
 
@@ -3873,7 +4168,7 @@ sc_dot(struct sc *c, int which, int i, double x, double y)
 static void
 glance_step(struct sc *c, const struct sc_input *in)
 {
-	if (!c->dot_waits || !taking_dots(c) || !c->head_ok || !c->nodes[c->dot_node].visible) {
+	if (!c->dot_waits || !taking_dots(c) || !c->head_ok) {
 		return;
 	}
 	const int max = COUNT(c->glance);
@@ -3957,7 +4252,7 @@ dot_seen(const struct sc *c, struct sc_glance *out)
 	return hypot(out->yaw - out->to_yaw, out->pitch - out->to_pitch) > DOT_FAR ? SC_DOT_FAR : SC_DOT_OK;
 }
 
-// The user says that he looks at the point.
+// The user says that they look at the point.
 static void
 dot_taken(struct sc *c)
 {
@@ -4054,12 +4349,12 @@ sc_dots_fit(struct sc *c, double out[6], double *worst, int *which)
 // Whoever wants to point with the eyes is told when they have not been seen for a while. The setup, where they are to be
 // measured, has to know it in any case.
 static void
-eyes_step(struct sc *c, const struct sc_input *in)
+eyes_step(struct sc *c, const struct sc_input *in, double dt)
 {
 	c->gaze_had = c->gaze_had || in->gaze_valid;
 	bool meant = c->mode == SC_MODE_OPEN && c->cfg.pointing == SC_POINT_EYES && !c->ctrl_on && c->gaze_had;
 	bool wanted = meant || c->mode == SC_MODE_SETUP;
-	if (in->gaze_valid || !c->head_ok || !wanted) {
+	if (in->gaze_valid || !c->head_ok || !wanted || dt > EYES_PAUSE) {
 		c->blind_t = c->t;
 	}
 	bool gone = c->gaze_gone ? !in->gaze_valid && wanted : c->t - c->blind_t >= EYES_GONE - EPS;
@@ -4647,6 +4942,22 @@ cursor_step(struct sc *c, const struct hit *under)
  * What goes on by itself.
  */
 
+// Whether the head is turned to a panel, or misses it by so many degrees.
+static bool
+turned_to(const struct sc *c, const struct sc_node *n, double by)
+{
+	double ahead[3], x, y, at[3];
+	forward(c->head.q, ahead);
+	if (sc_ray(c->head.p, ahead, &n->pose, n->mpdp, n->w_dp, n->h_dp, &x, &y) < 0) {
+		return false;
+	}
+	x = clamp(x, 0, n->w_dp) - n->w_dp / 2;
+	y = n->h_dp / 2 - clamp(y, 0, n->h_dp);
+	to_room(&n->pose, x * n->mpdp, y * n->mpdp, 0, at);
+	sub(at, c->head.p, at);
+	return angle(ahead, at) <= by;
+}
+
 // 3.7: a panel that has got out of the middle comes after the head once it is calm.
 static void
 follow_head(struct sc *c, int i)
@@ -4658,15 +4969,21 @@ follow_head(struct sc *c, int i)
 	double half_w = DEG(atan2(n->w_dp * n->mpdp / 2, now)), half_h = DEG(atan2(n->h_dp * n->mpdp / 2, now));
 	sub(c->head.p, n->pose.p, view);
 	axis(n->pose.q, 2, normal);
-	bool away = turn(yaw_to(c->head.p, n->pose.p), sc_yaw_deg(c->head.q)) > 15 + half_w ||
-	            fabs(elevation(c->head.p, n->pose.p) - elev) > 15 + half_h || now < 0.1 || now > d + 0.5 ||
-	            angle(view, normal) > 70;
-	if (!away || c->head_v >= 0.2 || c->head_w >= 5) {
+	bool aside = turn(yaw_to(c->head.p, n->pose.p), sc_yaw_deg(c->head.q)) > 15 + half_w ||
+	             fabs(elevation(c->head.p, n->pose.p) - elev) > 15 + half_h;
+	// Whoever types into a dialog looks down to the keys, with the head when that is what points. It stays above them.
+	int keys = n->kind == SC_DIALOG ? visible_of(c, SC_KEYBOARD) : -1;
+	bool held = keys >= 0 && c->press.active && c->press.node == keys;
+	bool away = (aside && !(keys >= 0 && turned_to(c, &c->nodes[keys], 15))) || now < 0.1 || now > d + 0.5 || angle(view, normal) > 70;
+	if (!away || held || c->head_v >= 0.2 || c->head_w >= 5) {
 		n->calm_t = -1;
 	} else if (n->calm_t < 0) {
 		n->calm_t = c->t;
 	} else if (c->t - n->calm_t >= 0.18 - EPS) {
 		place_headed(c, n);
+		if (keys >= 0) {
+			keyboard_follow(c); // what is typed is for it (3.8)
+		}
 	}
 }
 
@@ -4707,8 +5024,8 @@ shift_step(struct sc *c)
 	c->shift = on ? way : 1 - way;
 }
 
-// 6.7: whoever walks away sees the room again, and is told so once. The middle of the circle is where he was when the room
-// was covered, or when he had looked at it last (6.3): until then he has seen where he goes.
+// 6.7: whoever walks away sees the room again, and is told so once. The middle of the circle is where they were when the room
+// was covered, or when they had looked at it last (6.3): until then they have seen where they go.
 static void
 circle_step(struct sc *c, double dt)
 {
@@ -4775,18 +5092,19 @@ sc_step(struct sc *c, const struct sc_input *raw)
 	double dt = c->t - before;
 	keys_until(c, c->t);
 	head_step(c, &in, dt);
-	eyes_step(c, &in);
+	eyes_step(c, &in, dt);
 	gaze_step(c, &in);
 	glance_step(c, &in);
 	hands_step(c, &in, before, &e);
 	palm_press(c, &in, &e);
+	bool pinched = e.pinch[0] || e.pinch[1]; // also next to a panel, where there may be nothing to take hold of
 	near_step(c, &in, &e);
 	controllers_step(c, &in, before, &e);
 	if (taking_dots(c)) { // all of it means one thing
 		if (c->press.active) {
 			press_finish(c, true); // it began while something else was in front
 		}
-		if (e.pinch[0] || e.pinch[1] || e.grab[0].node >= 0 || e.grab[1].node >= 0 || e.trigger[0] || e.trigger[1]) {
+		if (pinched || e.trigger[0] || e.trigger[1]) {
 			dot_taken(c);
 		}
 		e.pinch[0] = e.pinch[1] = e.trigger[0] = e.trigger[1] = false;

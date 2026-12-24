@@ -128,6 +128,7 @@ struct sc_node
 	bool min;     // windows: minimised
 	bool locked;  // windows: stays where it is when the view is recentered (3.2)
 	bool upper;   // dock: has its place above the horizon (3.5)
+	bool always;  // toast: everybody may read it, so it is there also while the headset is locked (6.9)
 
 	struct sc_pose pose; // where it stands, without the step back of 3.4
 	double mpdp;         // metres per dp: width in metres = w_dp * mpdp
@@ -142,11 +143,12 @@ struct sc_node
 
 	int space;    // windows: the space it belongs to (3.12)
 	int host;     // windows: the main window of its group, this one itself if it is that; -1: it is alone (3.13)
-	int seat;     // in the group: -1 left of the main window or above it, 0 the main window, 1 right of it or below
+	int seat;     // in the group: -1 left of the main window or above it, 0 the main window, 1 right of it or below (sc_seat())
 	bool stacked; // the group stands one above the other
 	double centre[3]; // the group is arranged around this point: where the head was when the user did that last
 
 	int from;         // the node it is to be placed from once the head is known, or -1
+	bool called;      // windows: it was called to the front while nobody could tell whether it is in view (3.1)
 	double since;     // time of the last change of visible
 	double calm_t;    // headed nodes: since when the head has been calm and the node out of the middle, or -1
 };
@@ -537,7 +539,7 @@ struct sc
 	bool scenery;     // a picture of them is chosen
 	double front;     // its front: yaw, degrees
 	double circle[3]; // its middle: where the head was when it began to count, or when the view was recentered last
-	bool counts;      // the user would not see where he goes
+	bool counts;      // the user would not see where they go
 	double safety;    // 0 ... 1: this much of the immersion is drawn
 	bool far;         // SC_EV_SAFETY has said that the user has walked out of the circle
 };
@@ -561,6 +563,7 @@ void sc_node_attach(struct sc *c, int n, int parent, double ax, double ay, enum 
 // panel comes up (3.4). A node that is already visible is placed again when it is out of view.
 void sc_show(struct sc *c, int n, int from);
 void sc_hide(struct sc *c, int n);
+void sc_toast_always(struct sc *c, int n, bool always); // see sc_node; false to begin with
 
 // Windows. A new window is not visible until sc_window_place() puts it where new windows go (3.1) or
 // sc_window_set() gives it a pose and a width from outside.
@@ -577,22 +580,26 @@ void sc_window_only(struct sc *c, int n); // focus view; -1 ends it
 
 // Spaces (3.12). A window belongs to the one the user is in when it is added.
 void sc_space(struct sc *c, int space); // the user goes there
-void sc_space_name(struct sc *c, int space); // the one he is in has this number, with all that is in it
+// The one the user is in has this number, with all that is in it. When it is not open and there is no window yet, it is as if nobody
+// had been there (6.4).
+void sc_space_name(struct sc *c, int space);
 void sc_window_space(struct sc *c, int n, int space); // the window goes there, and its group with it; the user stays
+void sc_window_fetch(struct sc *c, int n, int from); // they come to where the user is. from: as for sc_window_raise()
 
 // Groups (3.13).
 bool sc_can_join(const struct sc *c, int n, int with);
 void sc_window_join(struct sc *c, int n, int with); // nothing happens when it cannot
 void sc_window_split(struct sc *c, int n);          // the group of n is none any more
 void sc_window_stack(struct sc *c, int n, bool stacked);
-// The group as it was in the last run: n was at this seat of the group of host. Both stand where they are to stand already.
-// centre: see sc_node, or NULL
+// The group as it was in the last run: n was at this seat of the group of host. Both have been given their places; that of host
+// counts. centre: see sc_node, or NULL
 void sc_window_seat(struct sc *c, int n, int host, int seat, bool stacked, const double centre[3]);
 bool sc_together(const struct sc *c, int a, int b); // the same window, or two of one group
 int sc_members(const struct sc *c, int n, int out[SC_GROUP]); // from left to right, or downwards; a window alone: that one
+int sc_seat(const struct sc *c, int n); // where it stands: -1 left of the main window or above it, 0 it is that one, 1 right or below
 
 // Eyes (4.6). sc_dot(): the user is asked to look at this point of a node from now on, the one with the number which (0 ... 4);
-// the next pinch, pull at a trigger or press of the crown says that he does, and SC_EV_DOT how it went. sc_dots_fit(): the
+// the next pinch, pull at a trigger or press of the crown says that they do, and SC_EV_DOT how it went. sc_dots_fit(): the
 // correction that goes with all of them; worst: how far one of them is from where the others say that it is (degrees),
 // which: the number of that one. false: they do not go together; which is -1 when it is not because of a single one.
 void sc_dots_begin(struct sc *c);
@@ -634,14 +641,15 @@ double sc_kind_k(const struct sc *c, enum sc_kind kind);
 double sc_ease(double x);                       // the curve of all movements (3.4), 0 ... 1
 double sc_ease_back(double v);                  // the x with sc_ease(x) = v
 void sc_neck(const struct sc_pose *head, double out[3]); // 4.4
-// The orientation of a node at p for a head at head_p (2.3). panel: the rule for panels instead of windows.
+// The orientation of a node at p for a head at head_p, upright (2.3; high above them the rules turn its top to the top of their head).
+// panel: the rule for panels instead of windows.
 void sc_facing(const double head_p[3], const double p[3], bool panel, double out_q[4]);
 // The point at a distance from the head in a direction given by yaw (left is positive) and elevation in degrees.
 void sc_direction(const double head_p[3], double yaw_deg, double elev_deg, double distance, double out[3]);
 // 4.6: where the eyes really look when they seem to look into direction d; both in the room. by: the six numbers
 void sc_correct(const double by[6], const double head_q[4], const double d[3], double out[3]);
-double sc_yaw_deg(const double q[4]);
-double sc_pitch_deg(const double q[4]);
+double sc_yaw_deg(const double q[4]);   // which way a head faces (2.1)
+double sc_pitch_deg(const double q[4]); // how high it looks
 bool sc_in_view(const struct sc_pose *head, const struct sc_pose *node); // 3.1: not out of view, not from behind
 // Pose and metres per dp a node is drawn with in this frame.
 void sc_node_drawn(const struct sc *c, int n, struct sc_pose *pose, double *mpdp);

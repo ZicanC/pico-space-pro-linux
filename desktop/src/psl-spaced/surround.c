@@ -236,7 +236,7 @@ rows_open(double v, int h)
 }
 
 // The next picture takes the place of the one that is shown, or nothing does. The one that was wanted last stays, also when it
-// is still being computed: whoever changes his mind does not wait for it.
+// is still being computed: whoever changes their mind does not wait for it.
 static void
 replace(struct su *s, bool nothing)
 {

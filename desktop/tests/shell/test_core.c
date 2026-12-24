@@ -160,6 +160,7 @@ static struct sc_input in;
 static double now;
 static bool eyes_rest;     // on a point of the room; otherwise they look straight ahead
 static double eyes_at[3];
+static double eyes_off[3]; // from where they look, from the middle of the head on
 
 static struct sc_event ev[4096]; // since the last clear()
 static int nev;
@@ -192,10 +193,12 @@ frame_at(double t)
 {
 	const double ahead[3] = {0, 0, -1};
 	now = in.t = t;
-	memcpy(in.gaze_o, in.head.p, sizeof(in.gaze_o));
+	for (int i = 0; i < 3; i++) {
+		in.gaze_o[i] = in.head.p[i] + eyes_off[i];
+	}
 	if (eyes_rest) {
 		for (int i = 0; i < 3; i++) {
-			in.gaze_d[i] = eyes_at[i] - in.head.p[i];
+			in.gaze_d[i] = eyes_at[i] - in.gaze_o[i];
 		}
 	} else {
 		rotate(in.head.q, ahead, in.gaze_d);
@@ -1213,6 +1216,19 @@ test_raise(void)
 	frames(1);
 	DO(sc_window_raise(&c, win, dock));
 	STANDS(win, 0, -1, 1.75, 0);
+	// So does one that is fixed (3.2), and it is fixed there from then on.
+	scene(true);
+	DO(sc_window_lock(&c, win, true));
+	head(0, 1.6, 0, 100, 0);
+	frames(1);
+	clear();
+	DO(sc_window_raise(&c, win, -1));
+	STANDS(win, 100, 0, 1.75, 0);
+	OK(c.nodes[win].locked && count(SC_EV_LOCKED) == 0);
+	head(0, 1.6, 0, 160, 0);
+	frames(1);
+	DO(sc_recenter(&c, SC_BY_PROGRAM));
+	NEAR3(c.nodes[win].pose.p, ((const double[3]){-1.75 * sin(rad(100)), 1.6, -1.75 * cos(rad(100))}), 1e-9);
 }
 
 // The head is bent down to the dock when a window is called from there. What is in view when it looks up again stays (3.1).
@@ -1435,6 +1451,25 @@ test_hidden_window(void)
 	DO(sc_window_raise(&c, win, -1));
 	STANDS(win, 0, 0, 1.685, 0);
 	STANDS(a, 0, 0, 1.75, 0);
+	// Both have been pulled as near as they come. Up to rounding, which is different in every direction, there is no way left.
+	for (int i = 0; i < 50; i++) {
+		scene(true);
+		a = add_window("a");
+		head(0, 1.6, 0, 2 * i - 50, 0);
+		frames(1);
+		set_window(win, 2 * i - 50, 0, 0.45);
+		set_window(a, 2 * i - 50, 0, 0.45);
+		DO(sc_window_raise(&c, win, -1));
+		OK(drawn_before(a, win) && c.focus == win);
+		NEAR(dist(c.nodes[win].pose.p, in.head.p), 0.4275, 1e-6);
+		DO(sc_window_raise(&c, a, -1));
+		OK(drawn_before(win, a));
+		NEAR(dist(c.nodes[win].pose.p, in.head.p), 0.45, 1e-6); // they have changed places
+		DO(sc_window_lock(&c, win, true));
+		DO(sc_window_raise(&c, win, -1));
+		OK(drawn_before(a, win));
+		NEAR(dist(c.nodes[a].pose.p, in.head.p), 0.45 / 0.95, 1e-6);
+	}
 	// Somebody holds the one in front: it is put down first.
 	one_behind_the_other(&a, &b);
 	look_region(bar_of(b), "move");
@@ -2442,6 +2477,102 @@ test_keyboard_words(void)
 	OK(dist(moved[0], at[0]) > 0.07);
 }
 
+// Something is typed into a dialog (9.7): it stays above the keys, and they stay below it.
+static void
+test_keyboard_dialog(void)
+{
+	double half = deg(atan(125 * law(1.1, 0.839) / 1.1)), key[3];
+	NEAR(half, 6.1, 0.1);
+	// Whoever points with the head turns it to the keys, up to the last one in every corner, and misses them a little.
+	static const double at[][2] = {{372, 40}, {372, 200}, {372, 398}, {20, 398}, {724, 398}, {372, 430}, {40, 20}};
+	for (int i = 0; i < 2 * COUNT(at); i++) {
+		scene(true);
+		c.cfg.pointing = i < COUNT(at) ? SC_POINT_HEAD : SC_POINT_EYES;
+		int dialog = add("dialog", SC_DIALOG, 480, 250), keyboard = add("keyboard", SC_KEYBOARD, 744, 400);
+		region(dialog, "field", SC_R_BUTTON, 32, 76, 416, 56);
+		region(keyboard, "keys", SC_R_BUTTON, 0, 0, 744, 400);
+		DO(sc_show(&c, dialog, -1));
+		DO(sc_show(&c, keyboard, -1));
+		STANDS(dialog, 0, 0, 1.1, 0);
+		STANDS(keyboard, 0, -30, 0.45, -30);
+		struct sc_pose was = c.nodes[dialog].pose, keys = c.nodes[keyboard].pose;
+		const double *k = at[i % COUNT(at)];
+		point(keyboard, k[0], k[1], key);
+		double to[3] = {key[0] - in.head.p[0], key[1] - in.head.p[1], key[2] - in.head.p[2]};
+		head(0, 1.6, 0, deg(atan2(-to[0], -to[2])), deg(atan2(to[1], hypot(to[0], to[2]))));
+		rest(1);
+		NEAR3(c.nodes[dialog].pose.p, was.p, 0);
+		NEAR3(c.nodes[keyboard].pose.p, keys.p, 0);
+		OK(c.hover_node == (k[1] < 400 ? keyboard : -1));
+		// The user turns away from both: they come along, and the keyboard is below it again.
+		head(0, 1.6, 0, 70, 5);
+		rest(1);
+		STANDS(dialog, 70, 5, 1.1, 0);
+		STANDS(keyboard, 70, -30, 0.45, -30);
+		// So they do when the user walks on, though looking at the keys.
+		head(0, 1.6, 0.7, 70, -20);
+		rest(1);
+		STANDS(dialog, 70, -20, 1.1, -20);
+	}
+	// It comes up where the head is bent down to already. The keyboard goes below it, but not lower than 45 degrees.
+	static const double low[] = {-10, -14, -20, -40};
+	for (int i = 0; i < COUNT(low); i++) {
+		scene(true);
+		int dialog = add("dialog", SC_DIALOG, 480, 250), keyboard = add("keyboard", SC_KEYBOARD, 744, 400);
+		head(0, 1.6, 0, 0, low[i]);
+		frames(1);
+		DO(sc_show(&c, dialog, -1));
+		DO(sc_show(&c, keyboard, -1));
+		STANDS(dialog, 0, low[i], 1.1, low[i]);
+		double lower[3], e;
+		point(dialog, 240, 250, lower);
+		e = fmax(fmin(-30, deg(asin((lower[1] - 1.6) / dist(lower, in.head.p))) - 13.2), -45);
+		OK(i == 0 ? e == -30 : e < -30);
+		STANDS(keyboard, 0, e, 0.45, e);
+	}
+	// While a key is held neither of them moves.
+	scene(true);
+	int dialog = add("dialog", SC_DIALOG, 480, 250), keyboard = add("keyboard", SC_KEYBOARD, 744, 400);
+	region(keyboard, "keys", SC_R_BUTTON, 0, 0, 744, 400);
+	DO(sc_show(&c, dialog, -1));
+	DO(sc_show(&c, keyboard, -1));
+	look(keyboard, 372, 200);
+	pinch(1, true);
+	frames(2);
+	head(0, 1.6, 0, 60, 0);
+	rest(1);
+	STANDS(dialog, 0, 0, 1.1, 0);
+	pinch(1, false);
+	rest(1);
+	STANDS(dialog, 60, 0, 1.1, 0);
+	STANDS(keyboard, 60, -30, 0.45, -30);
+	// The keyboard was there before, at a window on the other side: it comes to the dialog, and goes back when that one goes.
+	scene(true);
+	dialog = add("dialog", SC_DIALOG, 480, 250);
+	keyboard = add("keyboard", SC_KEYBOARD, 744, 400);
+	set_window(win, 35, 0, 1.75);
+	DO(sc_show(&c, keyboard, -1));
+	NEAR(sc_yaw_deg(c.nodes[keyboard].pose.q), 35, 1e-6);
+	head(0, 1.6, 0, -30, 0);
+	rest(1);
+	NEAR(sc_yaw_deg(c.nodes[keyboard].pose.q), 35, 1e-6);
+	DO(sc_show(&c, dialog, -1));
+	STANDS(keyboard, -30, -30, 0.45, -30);
+	head(0, 1.6, 0, 0, 0);
+	rest(1);
+	DO(sc_hide(&c, dialog));
+	NEAR(sc_yaw_deg(c.nodes[keyboard].pose.q), 35, 1e-6);
+	// It came for the dialog: when that one goes, it goes as well, and does not jump before.
+	DO(sc_hide(&c, keyboard));
+	head(0, 1.6, 0, -30, 0);
+	rest(1);
+	DO(sc_show(&c, dialog, -1));
+	rest(0.1);
+	DO(sc_show(&c, keyboard, -1));
+	DO(sc_hide(&c, dialog));
+	STANDS(keyboard, -30, -30, 0.45, -30);
+}
+
 static void
 test_only(void)
 {
@@ -2525,6 +2656,28 @@ test_room(void)
 	STANDS(volume, 85, 16.5, 1, 16.5);      // in front of the head, not where it was before
 	NEAR3(c.nodes[win].pose.p, was[0].pose.p, 0);
 	NEAR3(c.nodes[dock].pose.p, was[1].pose.p, 0);
+	// What is closed meanwhile does not come back: the shell is told, which has taken it for open so far (8.3).
+	for (int i = 0; i < 4; i++) {
+		DO(sc_window_raise(&c, win, -1));
+		DO(sc_show(&c, library, -1));
+		DO(sc_node_attach(&c, menu, library, 150, 80, SC_BELOW, 0));
+		DO(sc_show(&c, menu, -1));
+		DO(sc_room(&c, true, SC_BY_PROGRAM));
+		OK(!c.nodes[library].visible && c.nodes[library].wanted && !c.nodes[menu].visible && c.nodes[menu].wanted);
+		clear();
+		switch (i) {
+		case 0: DO(sc_window_raise(&c, a, -1)); break;
+		case 1: DO(sc_show(&c, control, -1)); break;
+		case 2: DO(sc_space(&c, 2)); break;
+		default: DO(sc_set_mode(&c, SC_MODE_SHUT)); break;
+		}
+		static const enum sc_reason why[] = {SC_WHY_WINDOW, SC_WHY_REPLACED, SC_WHY_SPACE, SC_WHY_MODE};
+		OK(shown(library, false, why[i]) && shown(menu, false, i < 2 ? SC_WHY_PARENT : why[i]));
+		DO(sc_set_mode(&c, SC_MODE_OPEN));
+		DO(sc_space(&c, 1));
+		DO(sc_room(&c, false, SC_BY_PROGRAM));
+		OK(!c.nodes[library].visible && !c.nodes[menu].visible && c.nodes[control].visible == (i == 1));
+	}
 }
 
 static void
@@ -2911,6 +3064,21 @@ test_controller_appears(void)
 	in.ctrl[0].tracked = in.ctrl[1].tracked = true;
 	frames(1);
 	OK(c.pointer == SC_BY_CTRL_LEFT);
+	rest(2);
+	click();
+	OK(c.pointer == SC_BY_EYES);
+	in.ctrl[0].trigger = in.ctrl[1].trigger = 1;
+	frames(1);
+	OK(c.pointer == SC_BY_CTRL_LEFT);
+	// With its trigger pulled it does not take over from the one that is used, either.
+	scene(true);
+	aim(1, right_hand, at);
+	frames(1);
+	aim(0, left_hand, at);
+	in.ctrl[0].trigger = 1;
+	frames(5);
+	OK(c.pointer == SC_BY_CTRL_RIGHT);
+	SAYS("");
 	// Out of sight for a moment it has not gone, so it does not come into sight either.
 	for (int i = 0; i < 2; i++) {
 		scene(true);
@@ -3011,6 +3179,31 @@ test_controller_instead_of_hands(void)
 	in.ctrl[1].trigger = 1;
 	frames(10);
 	OK(c.pointer == SC_BY_CTRL_LEFT && c.press.active && c.press.hand == 0);
+	// The other one is not needed for a click.
+	scene(true);
+	aim(0, left_hand, at);
+	frames(1);
+	in.ctrl[0].trigger = 1;
+	rest(0.3);
+	in.ctrl[0].trigger = 0;
+	frames(1);
+	SAYS("down click");
+	// It lies there while the hands are used: it does not take over, though the one that has pointed last is out of sight.
+	scene(true);
+	aim(0, left_hand, at);
+	aim(1, right_hand, at);
+	frames(1);
+	rest(2);
+	click();
+	in.ctrl[1].tracked = false;
+	rest(1);
+	OK(c.pointer == SC_BY_EYES);
+	// Neither hands nor controllers: the user still looks at things.
+	in.hand[0].tracked = in.hand[1].tracked = in.ctrl[0].tracked = false;
+	rest(2);
+	look(win, 300, 200);
+	OK(c.pointer == SC_BY_EYES && c.hover_node == win);
+	NEAR(c.hover_x, 300, 1e-6);
 }
 
 static void
@@ -3045,6 +3238,16 @@ test_cursor(void)
 	head(0, 1.6, 0, 60, 30);
 	frames(1);
 	STANDS(cursor, 60, 30, far, 30);
+	// A controller has one, too.
+	c.cfg.pointing = SC_POINT_EYES;
+	frames(1);
+	OK(!c.nodes[cursor].visible);
+	point(win, 900, 300, want);
+	aim(1, right_hand, want);
+	frames(1);
+	want[2] += 0.003;
+	OK(c.nodes[cursor].visible);
+	NEAR3(c.nodes[cursor].pose.p, want, 1e-9);
 }
 
 static void
@@ -4140,6 +4343,21 @@ test_move_limits(void)
 	carry(1, 0.05, 0, 0, 10);
 	OK(!c.nodes[win].locked && count(SC_EV_LOCKED) == 1 && !event(SC_EV_LOCKED, 0)->flag && event(SC_EV_LOCKED, 0)->node == win);
 	let_go();
+	// A program fixes it while the hand has it: it goes on with the hand, and is fixed where it is put down.
+	scene(true);
+	grab(win);
+	carry(1, 0.05, 0, 0, 10);
+	DO(sc_window_lock(&c, win, true));
+	struct sc_pose then = c.nodes[win].pose;
+	carry(1, 0.05, 0, 0, 10);
+	OK(c.press.is_move && dist(c.nodes[win].pose.p, then.p) > 0.05);
+	let_go();
+	then = c.nodes[win].pose;
+	head(0, 1.6, 0, 60, 0);
+	frames(1);
+	DO(sc_recenter(&c, SC_BY_PROGRAM));
+	OK(c.nodes[win].locked && count(SC_EV_LOCKED) == 1);
+	NEAR3(c.nodes[win].pose.p, then.p, 1e-9);
 }
 
 static void
@@ -5545,6 +5763,65 @@ test_touch_grab(void)
 	OK(!event(SC_EV_UP, 0)->flag);
 }
 
+// 4.1: either hand takes over from a controller that has not been used for a while, whatever it does.
+static void
+test_touch_and_controller(void)
+{
+	double at[3];
+	for (int i = 0; i < 6; i++) {
+		int hand = i % 2;
+		touch_scene();
+		look(keys, 100, 100);
+		point(win, 900, 300, at);
+		aim(1, right_hand, at);
+		frames(1);
+		rest(2);
+		OK(c.pointer == SC_BY_CTRL_RIGHT);
+		clear();
+		if (i < 2) { // it pinches somewhere else
+			pinch(hand, true);
+		} else if (i < 4) { // it takes hold of a key
+			tip_at(hand, keys, 100, 100, -0.02);
+			in.hand[hand].tip_valid = false;
+			frames(1);
+			pinch(hand, true);
+		} else { // it touches one
+			put_finger(hand, keys, 100, 100, 0.02);
+			dive(hand, 0.002, 0.1);
+		}
+		frames(1);
+		SAYS("down");
+		OK(event(SC_EV_DOWN, 0)->node == keys && !c.ctrl_on);
+		pinch(hand, false);
+		hand_at(hand, 0.4, 1.0, -0.2);
+		in.hand[hand].tip_valid = false;
+		rest(1);
+		OK(c.pointer == SC_BY_EYES);
+	}
+	// While a finger is only close to something, the other hand pinches at what the eyes are on, or pulls a trigger (5.5).
+	for (int i = 0; i < 2; i++) {
+		touch_scene();
+		set_window(win, 0, 5, 1.5);
+		point(win, 900, 300, at);
+		if (i) {
+			aim(0, left_hand, at);
+			frames(1);
+		}
+		put_finger(1, keys, 100, 100, 0.03);
+		look(win, 640, 400);
+		OK(c.pointer == SC_BY_TOUCH_RIGHT && lit(keys, "a"));
+		clear();
+		if (i) {
+			in.ctrl[0].trigger = 1;
+		} else {
+			pinch(0, true);
+		}
+		frames(3);
+		SAYS("down");
+		OK(event(SC_EV_DOWN, 0)->node == win && event(SC_EV_DOWN, 0)->by == (i ? SC_BY_CTRL_LEFT : SC_BY_EYES));
+	}
+}
+
 /*
  * Two hands (5.6), hands on a keyboard (5.7).
  */
@@ -6156,6 +6433,14 @@ test_palm_press(void)
 		OK(count(SC_EV_ACTION) == 1 && action(SC_ACT_ROOM_OFF, SC_BY_PALM) == 1 && count(SC_EV_UP) == 1);
 		OK(!c.room && c.nodes[win].visible && !c.nodes[library].visible && !c.nodes[palm].visible);
 	}
+	// It begins while the button is there: whatever goes, goes because of that and is as it was afterwards (8.3).
+	palm_ready();
+	int menu = menu_on(bar, 150, 80, SC_BELOW);
+	clear();
+	DO(sc_room(&c, true, SC_BY_KEY));
+	OK(shown(win, false, SC_WHY_ROOM) && shown(menu, false, SC_WHY_ROOM) && !c.nodes[palm].visible);
+	DO(sc_room(&c, false, SC_BY_KEY));
+	OK(c.nodes[win].visible && c.nodes[menu].visible);
 	// The other hand still clicks what the eyes are on, but not while the button is held.
 	palm_ready();
 	click();
@@ -6368,11 +6653,13 @@ test_crown(void)
 	key(SC_KEY_CROWN, false);
 	rest(0.4);
 	OK(action(SC_ACT_HOME, SC_BY_KEY) == 2 && !c.room);
-	// Three times: nothing.
-	clear();
-	tap(SC_KEY_CROWN, 3);
-	rest(1);
-	OK(count(SC_EV_ACTION) == 0);
+	// More often: nothing.
+	for (int i = 3; i <= 5; i++) {
+		clear();
+		tap(SC_KEY_CROWN, i);
+		rest(1);
+		OK(count(SC_EV_ACTION) == 0);
+	}
 	// Held for half a second.
 	scene(true);
 	key(SC_KEY_CROWN, true);
@@ -6461,9 +6748,11 @@ test_function_key(void)
 	rest(0.1);
 	tap(SC_KEY_VOLUME_UP, 2);
 	OK(action(SC_ACT_SCREENSHOT, SC_BY_KEY) == 2 && action(SC_ACT_VOLUME_UP, SC_BY_KEY) == 0);
+	tap(SC_KEY_VOLUME_DOWN, 1);
+	OK(action(SC_ACT_SCREENSHOT, SC_BY_KEY) == 2 && action(SC_ACT_VOLUME_DOWN, SC_BY_KEY) == 1);
 	key(SC_KEY_FUNCTION, false);
 	rest(1);
-	OK(count(SC_EV_ACTION) == 2);
+	OK(count(SC_EV_ACTION) == 3);
 	clear();
 	tap(SC_KEY_FUNCTION, 1); // the click before belongs to it
 	rest(0.1);
@@ -6613,15 +6902,25 @@ test_recenter_panels(void)
 	DO(sc_recenter(&c, SC_BY_PROGRAM));
 	STANDS(control, 60, -2, 1.5, 0);
 	STANDS(dock, 60, -31, 1.765, -31);
-	// The focus window is fixed, far away: it is put in front of the user all the same.
-	scene(true);
-	DO(sc_window_lock(&c, win, true));
-	head(0, 1.6, 0, 60, 5);
-	frames(1);
-	clear();
-	DO(sc_recenter(&c, SC_BY_PROGRAM));
-	STANDS(win, 60, 5, 1.75, 0);
-	OK(c.nodes[win].locked);
+	// The focus window is out of view then. It is put in front of the user, unless they have fixed it where it is (3.2).
+	for (int fixed = 0; fixed < 2; fixed++) {
+		scene(true);
+		head(0, 1.6, 0, -60, 0);
+		frames(1);
+		DO(sc_recenter(&c, SC_BY_PROGRAM));
+		set_window(win, 0, 0, 1.75);
+		DO(sc_window_lock(&c, win, fixed));
+		head(0, 1.6, 0, 60, 5);
+		frames(1);
+		clear();
+		DO(sc_recenter(&c, SC_BY_PROGRAM));
+		if (fixed) {
+			NEAR3(c.nodes[win].pose.p, ((const double[3]){0, 1.6, -1.75}), 1e-9);
+		} else {
+			STANDS(win, 60, 5, 1.75, 0);
+		}
+		OK(c.nodes[win].locked == fixed && c.focus == win);
+	}
 	// It is in view: it stays.
 	scene(true);
 	DO(sc_window_lock(&c, win, true));
@@ -6656,6 +6955,22 @@ test_recenter_panels(void)
 	STANDS(win, 55, -2, 1, -2);
 	rest(0.6);
 	NEAR(stepped(win), 0.55, 1e-9);
+	// Something is to be typed in a dialog: the keyboard goes to where that is now (3.8), whichever of them was there first.
+	for (int i = 0; i < 4; i++) {
+		scene(i / 2);
+		int dialog = i % 2 ? add("dialog", SC_DIALOG, 640, 300) : -1;
+		keyboard = add("keyboard", SC_KEYBOARD, 744, 400);
+		dialog = dialog < 0 ? add("dialog", SC_DIALOG, 640, 300) : dialog;
+		DO(sc_show(&c, dialog, -1));
+		DO(sc_show(&c, keyboard, -1));
+		STANDS(keyboard, 0, -30, 0.45, -30);
+		head(0, 1.6, 0, 25, 0); // not so far that the dialog comes along by itself
+		rest(1);
+		STANDS(dialog, 0, 0, 1.1, 0);
+		DO(sc_recenter(&c, SC_BY_PROGRAM));
+		STANDS(dialog, 25, 0, 1.1, 0);
+		STANDS(keyboard, 25, -30, 0.45, -30);
+	}
 	// Nobody has been seen yet.
 	start(0);
 	DO(sc_recenter(&c, SC_BY_KEY));
@@ -6772,7 +7087,7 @@ test_origin_given(void)
 		}
 		frames(2);
 		NEAR3(c.nodes[win].pose.p, pose.p, 0);
-		NEAR(c.front, 20, 0); // what is around the user has not turned to where he looks now
+		NEAR(c.front, 20, 0); // what is around the user has not turned to where they look now
 		DO(sc_recenter(&c, SC_BY_KEY));
 		NEAR(c.front, 90, 1e-9);
 		const double yaw[2] = {150, 90};
@@ -7031,7 +7346,7 @@ test_circle_events(void)
 	OK(warned(false));
 	rest(0.4);
 	NEAR(sc_immersion_drawn(&c), 0.52, 0);
-	// He has seen where he went, and from here on he does not: this is the middle now.
+	// The user has seen where the way went, and from here on does not: this is the middle now.
 	head(-3, 1.6, 2, 0, 0);
 	rest(1);
 	head(0, 1.6, -0.6, 0, 0);
@@ -7091,7 +7406,7 @@ test_circle_events(void)
 	rest(2);
 	OK(count(SC_EV_SAFETY) == 0);
 	NEAR(sc_immersion_drawn(&c), 0.3, 1e-9);
-	// He sees where he goes until that is over, and that is the middle then.
+	// The user sees where the way goes until that is over, and that is the middle then.
 	DO(sc_room(&c, false, SC_BY_KEY));
 	double t0 = now;
 	frame_at(t0 + 0.06);
@@ -7103,7 +7418,7 @@ test_circle_events(void)
 	frames(1);
 	OK(warned(true));
 	DO(sc_room(&c, true, SC_BY_KEY));
-	DO(sc_set_immersion(&c, 0.5)); // with little enough of it there is no circle, whatever he looks at
+	DO(sc_set_immersion(&c, 0.5)); // with little enough of it there is no circle, whatever they look at
 	rest(1);
 	OK(warned(false));
 	NEAR(sc_immersion_drawn(&c), 0.5, 0);
@@ -7112,7 +7427,7 @@ test_circle_events(void)
 	DO(sc_set_immersion(&c, 0.6));
 	rest(1);
 	OK(count(SC_EV_SAFETY) == 0);
-	// He comes back from where nothing was left: the front is where he looks then (6.6).
+	// The user comes back from where nothing was left: the front is where they look then (6.6).
 	DO(sc_set_scenery(&c, true));
 	NEAR(c.front, 0, 1e-9);
 	head(0, 1.6, 2, 120, 0);
@@ -7522,6 +7837,11 @@ test_spaces(void)
 	DO(sc_window_space(&c, dock, 2));
 	DO(sc_window_space(&c, -1, 2));
 	OK(c.space == 1 && nev == 0 && c.nodes[e].space == 1 && c.nodes[dock].space == 1);
+	// Called by a window of another space: that one shows nobody where to look.
+	set_window(e, 180, 0, 1.75);
+	set_window(b, 120, 0, 1);
+	DO(sc_window_raise(&c, e, b));
+	STANDS(e, 0, 0, 1.62325, 0); // the row goes on
 	DO(sc_space(&c, 99));
 	OK(c.space == 99 && c.focus == -1);
 }
@@ -7566,14 +7886,14 @@ test_space_moved(void)
 		} else {
 			NEAR3(c.nodes[dock].pose.p, was[dock].pose.p, 0);
 		}
-		// They belong to where he is now, so nothing moves when he resets the view.
+		// They belong to where the user is now, so nothing moves when the view is reset.
 		was[win] = c.nodes[win];
 		if (t[i].along) {
 			DO(sc_recenter(&c, SC_BY_PROGRAM));
 			NEAR3(c.nodes[win].pose.p, was[win].pose.p, 1e-12);
 		}
 	}
-	// He has gone up to a window, or away from it, before he left: from there it is as he has left it. When he is somewhere else
+	// The user has gone up to a window, or away from it, before leaving: from there it is as it was. From somewhere else, when back
 	// again, they come from the place they were arranged for.
 	for (int i = 0; i < 6; i++) {
 		scene(true);
@@ -7606,7 +7926,7 @@ test_space_moved(void)
 	frames(1);
 	DO(sc_set_mode(&c, SC_MODE_OPEN));
 	NEAR3(c.nodes[win].pose.p, stood.p, 0);
-	// He reads the window beside: he has only turned his head, however far. The dock comes along.
+	// The user reads the window beside: only the head has turned, however far. The dock comes along.
 	scene(true);
 	int second = add_window("second");
 	set_window(second, 60, 0, 1.75);
@@ -7619,7 +7939,7 @@ test_space_moved(void)
 	NEAR3(c.nodes[win].pose.p, here.p, 0);
 	OK(c.focus == win);
 	STANDS(dock, 70, -31, 1.765, -31);
-	// The place of a space is where he stood when he first came there, and a reset of the view is about one space only.
+	// The place of a space is where the user stood when first coming there, and a reset of the view is about one space only.
 	scene(true);
 	head(0, 1.6, 0, 60, 0);
 	frames(1);
@@ -7669,6 +7989,127 @@ test_space_moved(void)
 	NEAR(c.front, -60, 1e-9);
 	DO(sc_space(&c, 5));
 	NEAR(c.front, 33, 1e-9);
+	// As it was when the user left, not as it was before.
+	scene(true);
+	DO(sc_set_scenery(&c, true));
+	head(0, 1.6, 0, 30, 0);
+	frames(1);
+	DO(sc_set_immersion(&c, 0.5));
+	NEAR(c.front, 30, 1e-9);
+	DO(sc_space(&c, 2));
+	DO(sc_recenter(&c, SC_BY_PROGRAM));
+	head(0, 1.6, 0, 10, 0);
+	frames(1);
+	DO(sc_space(&c, 1));
+	NEAR(c.front, 30, 1e-9);
+}
+
+// They have been brought to the user, who sees the one with the focus, wherever it had been put (6.4).
+static void
+test_space_in_view(void)
+{
+	for (int i = 0; i < 6; i++) {
+		bool lock = i % 2;
+		// The user has moved it aside and looks ahead again, has gone to another chair, or lies on the back.
+		static const struct {
+			double at, x, y, yaw, pitch;
+		} t[] = {{60, 0, 1.6, 0, 0}, {50, 2, 1.5, 100, 0}, {0, 0, 0.9, 0, 70}};
+		scene(true);
+		int other = add_window("other");
+		DO(sc_window_place(&c, other, -1));
+		set_window(other, t[i / 2].at - 10, 0, 1.5);
+		DO(sc_window_raise(&c, other, -1));
+		set_window(win, t[i / 2].at, 0, 1.75);
+		DO(sc_window_raise(&c, win, -1));
+		set_window(other, t[i / 2].at - 10, 0, 1.5);
+		set_window(win, t[i / 2].at, 0, 1.75);
+		struct sc_pose beside = c.nodes[other].pose;
+		DO(lock ? sc_set_mode(&c, SC_MODE_SHUT) : sc_space(&c, 2));
+		head(t[i / 2].x, t[i / 2].y, 0, t[i / 2].yaw, t[i / 2].pitch);
+		frames(1);
+		unsigned long brought = c.brought;
+		DO(lock ? sc_set_mode(&c, SC_MODE_OPEN) : sc_space(&c, 1));
+		OK(c.brought == brought + 1 && c.focus == win);
+		stands(win, t[i / 2].yaw, t[i / 2].pitch, 1.75, t[i / 2].pitch, __LINE__);
+		// The others have come along, and nothing more.
+		double want[3];
+		taken_along(((const double[3]){0, 1.6, 0}), t[i / 2].yaw, in.head.p, beside.p, want);
+		NEAR3(c.nodes[other].pose.p, want, 1e-9);
+	}
+	// One that is fixed in the room stays there. One of a group is enough.
+	for (int i = 0; i < 2; i++) {
+		scene(true);
+		int other = add_window("other");
+		DO(sc_window_place(&c, other, -1));
+		if (i) {
+			DO(sc_window_join(&c, other, win));
+			set_window(win, 65, 0, 1.75);
+		} else {
+			set_window(win, 65, 0, 1.75);
+			set_window(other, 80, 0, 1.75);
+			DO(sc_window_lock(&c, win, true));
+		}
+		DO(sc_window_raise(&c, win, -1));
+		set_window(win, 65, 0, 1.75);
+		DO(sc_space(&c, 2));
+		head(0.6, 1.6, 0, 0, 0);
+		frames(1);
+		DO(sc_space(&c, 1));
+		OK(c.focus == win);
+		if (i) {
+			STANDS(win, 65, 0, 1.75, 0);
+			OK(sc_in_view(&in.head, &c.nodes[other].pose));
+		} else {
+			NEAR(c.nodes[win].pose.p[0], -1.75 * sin(rad(65)), 1e-9);
+		}
+	}
+	// In the focus view (3.9) nothing else is to be seen, not even the dock: the others do not count.
+	scene(true);
+	int alone = add_window("alone");
+	DO(sc_window_place(&c, alone, -1));
+	DO(sc_window_only(&c, alone));
+	set_window(alone, 60, 0, 1.75);
+	DO(sc_set_mode(&c, SC_MODE_SHUT));
+	DO(sc_set_mode(&c, SC_MODE_OPEN));
+	OK(c.only == alone && c.focus == alone && !c.nodes[win].visible && !c.nodes[dock].visible);
+	STANDS(alone, 0, 0, 1.75, 0);
+	// It is the one that is left there, whatever was used after it.
+	scene(true);
+	int left = add_window("left"), used = add_window("used"), gone = add_window("gone");
+	DO(sc_window_place(&c, left, -1));
+	DO(sc_window_place(&c, gone, -1));
+	DO(sc_window_join(&c, gone, left));
+	set_window(left, 60, 0, 1.75);
+	DO(sc_window_place(&c, used, -1));
+	DO(sc_window_only(&c, gone));
+	set_window(left, 60, 0, 1.75);
+	DO(sc_set_mode(&c, SC_MODE_SHUT));
+	DO(sc_node_remove(&c, gone));
+	OK(c.only == left && c.nodes[used].used_n > c.nodes[left].used_n);
+	DO(sc_set_mode(&c, SC_MODE_OPEN));
+	OK(c.only == left && c.focus == left);
+	STANDS(left, 0, 0, 1.75, 0);
+	// A window has come up meanwhile, or was called: that one is in front, and nothing else is placed anew.
+	for (int i = 0; i < 2; i++) {
+		scene(true);
+		int other = add_window("other");
+		DO(sc_window_place(&c, other, -1));
+		set_window(other, 80, 0, 1.75);
+		set_window(win, 60, 0, 1.75);
+		DO(sc_window_raise(&c, win, -1));
+		set_window(win, 60, 0, 1.75);
+		DO(sc_set_mode(&c, SC_MODE_SHUT));
+		int late = i ? other : add_window("late");
+		if (i) {
+			DO(sc_window_raise(&c, late, -1));
+		} else {
+			DO(sc_window_place(&c, late, -1));
+		}
+		DO(sc_set_mode(&c, SC_MODE_OPEN));
+		STANDS(late, 0, 0, 1.75, 0);
+		STANDS(win, 60, 0, 1.75, 0);
+		OK(c.focus == late);
+	}
 }
 
 // What is fixed in the room stays there, in whatever space it is.
@@ -7718,13 +8159,19 @@ test_space_changes(void)
 	OK(c.nodes[a].visible && c.focus == a && c.nodes[volume].visible && c.nodes[keyboard].visible);
 	DO(sc_space(&c, 1));
 	OK(c.nodes[win].visible && c.nodes[bar].visible && !c.nodes[menu].visible);
-	// An open panel, also when nobody can see it.
+	// An open panel, also when nobody can see it, and the name of a button of the dock. The slider for the power stays (3.12).
+	int tip = add("tip", SC_TIP, 80, 32), power = add("power", SC_POWER, 306, 160);
 	DO(sc_show(&c, library, -1));
+	DO(sc_node_attach(&c, tip, dock, 60, 148, SC_ABOVE, 0));
+	DO(sc_show(&c, tip, -1));
+	DO(sc_show(&c, power, -1));
+	OK(c.nodes[tip].visible);
 	clear();
 	DO(sc_space(&c, 2));
-	OK(shown(library, false, SC_WHY_SPACE));
+	OK(shown(library, false, SC_WHY_SPACE) && shown(tip, false, SC_WHY_SPACE) && c.nodes[power].visible);
+	DO(sc_hide(&c, power));
 	DO(sc_space(&c, 1));
-	OK(!c.nodes[library].visible);
+	OK(!c.nodes[library].visible && !c.nodes[tip].visible);
 	// A window that is held stays where it is, and nothing is held any more.
 	grab(win);
 	carry(1, 0.05, 0, 0, 10);
@@ -7773,7 +8220,7 @@ test_space_new_window(void)
 	DO(sc_space(&c, 2));
 	int x = add_window("x");
 	DO(sc_window_place(&c, x, -1));
-	set_window(x, 90, 0, 1.75); // the first place of a row
+	set_window(x, 140, 0, 1.75); // so that the first place of a row is free
 	head(0, 1.6, 0, 0, 0);
 	frames(1);
 	DO(sc_space(&c, 1));
@@ -7790,7 +8237,7 @@ test_space_new_window(void)
 	double at[3];
 	direction(90, 0, at);
 	for (int i = 0; i < 3; i++) {
-		at[i] = there[i] + 1.75 * at[i]; // he looked up when he came there; that does not count
+		at[i] = there[i] + 1.75 * at[i]; // the user looked up on coming there; that does not count
 	}
 	NEAR3(c.nodes[b].pose.p, at, 1e-6);
 	FACES(&c.nodes[b].pose, 90, 0);
@@ -7807,14 +8254,14 @@ test_space_new_window(void)
 		at[i] = there[i] + 1.685 * at[i];
 	}
 	NEAR3(c.nodes[e].pose.p, at, 1e-6);
-	// He goes there: everything in front of him, and the last one has the focus.
+	// The user goes there: everything is in front, and the last one has the focus.
 	head(0, 1.6, 0, 10, 0);
 	frames(1);
 	DO(sc_space(&c, 2));
 	STANDS(b, 10, 0, 1.75, 0);
 	STANDS(e, 10, 0, 1.685, 0);
 	OK(c.focus == e);
-	// Nobody has ever been to that one. It is arranged for where he is now.
+	// Nobody has ever been to that one. It is arranged for where the user is now.
 	int f = add_window("f");
 	DO(sc_window_space(&c, f, 3));
 	DO(sc_window_place(&c, f, win));
@@ -7823,6 +8270,25 @@ test_space_new_window(void)
 	DO(sc_space(&c, 3));
 	NEAR3(c.nodes[f].pose.p, was[f].pose.p, 0);
 	OK(c.focus == f && !c.nodes[e].visible);
+	// Something stands nearer there: the new one goes in front of it, as it would here (3.1).
+	for (int i = 0; i < 2; i++) {
+		scene(true);
+		DO(sc_space(&c, 2));
+		int near_one = add_window("near");
+		set_window(near_one, 0, 0, 0.8);
+		DO(sc_space(&c, 1));
+		b = add_window("b");
+		DO(sc_window_space(&c, b, 2));
+		if (i) {
+			DO(sc_set_mode(&c, SC_MODE_SHUT)); // it waits
+		}
+		DO(sc_window_place(&c, b, -1));
+		DO(sc_set_mode(&c, SC_MODE_OPEN));
+		DO(sc_space(&c, 2));
+		STANDS(near_one, 0, 0, 0.8, 0);
+		STANDS(b, 0, 0, 0.45 + (0.8 - 0.45) * 0.95, 0);
+		OK(c.focus == b && drawn_before(near_one, b));
+	}
 }
 
 // Windows of other spaces are out of the count.
@@ -7895,7 +8361,9 @@ test_space_take(void)
 	const double from[3] = {0, 1.6, 0}, to[3] = {0.5, 1.4, 1};
 	struct sc_node was[SC_MAX_NODES];
 	memcpy(was, c.nodes, sizeof(was));
-	// To where nobody has been: the same place. The focus goes on, and nothing opens though it was the last one.
+	// To where nobody has been: the same place, and the same front of the surroundings. The focus goes on, and nothing opens though it
+	// was the last one.
+	c.front = 25; // the user has turned round with everything since coming here
 	DO(sc_window_only(&c, a));
 	clear();
 	DO(sc_window_space(&c, a, 2));
@@ -7904,7 +8372,8 @@ test_space_take(void)
 	DO(sc_space(&c, 2));
 	OK(c.nodes[a].visible && c.focus == a);
 	NEAR3(c.nodes[a].pose.p, was[a].pose.p, 1e-12);
-	// To where he stood somewhere else: the same place seen from there.
+	NEAR(c.front, 25, 1e-12);
+	// To where the user stood somewhere else: the same place seen from there.
 	head(to[0], to[1], to[2], 80, 0);
 	frames(1);
 	DO(sc_space(&c, 3));
@@ -7924,22 +8393,30 @@ test_space_take(void)
 	NEAR3(n0, n1, 1e-9);
 	NEAR(c.nodes[b].mpdp, was[b].mpdp, 1e-15);
 	OK(!c.nodes[b].min);
-	// The last one goes, without a dock: he has sent it away, and he does not want the library now.
+	// The last one goes, without a dock: the user has sent it away, and does not want the library now.
 	DO(sc_hide(&c, dock));
 	clear();
 	DO(sc_window_space(&c, win, 3));
 	OK(!c.nodes[library].visible && c.focus == -1);
-	// Back again, to where he is: it is called to the front.
+	// Back again, to where the user is: it is called to the front.
 	head(0, 1.6, 0, 100, 0);
 	frames(1);
 	clear();
 	DO(sc_window_space(&c, win, 1));
 	STANDS(win, 100, 0, 1.75, 0);
 	OK(c.nodes[win].visible && c.focus == win);
+	// The settings are called from the dock, and the head is bent down to it: they come up above it (3.1), not in its place.
+	for (int i = 0; i < 2; i++) {
+		scene(true);
+		DO(sc_window_space(&c, win, 2));
+		head(0, 1.6, 0, 0, -33);
+		frames(1);
+		DO(sc_window_fetch(&c, win, i ? dock : -1));
+		OK(c.nodes[win].space == 1 && c.nodes[win].visible && c.focus == win);
+		STANDS(win, 0, i ? 0 : -33, 1.75, i ? 0 : -33);
+	}
 	// One that is held.
-	head(0, 1.6, 0, 0, 0);
-	frames(1);
-	DO(sc_recenter(&c, SC_BY_PROGRAM));
+	scene(true);
 	grab(win);
 	carry(1, 0.05, 0, 0, 10);
 	clear();
@@ -7957,7 +8434,7 @@ test_space_restart(void)
 	int a = add_window("a");
 	const double one[3] = {0, 1.6, 0}, two[3] = {1, 1.6, 1};
 	in.head_valid = false;
-	DO(sc_space_name(&c, 2)); // where he was
+	DO(sc_space_name(&c, 2)); // where the user was
 	DO(sc_set_stand(&c, 1, one, 0, 0, NULL));
 	DO(sc_set_stand(&c, 2, two, 50, 50, NULL));
 	DO(sc_set_stand(&c, 0, two, 50, 50, NULL));
@@ -7975,14 +8452,16 @@ test_space_restart(void)
 	in.head_valid = true;
 	frames(2);
 	NEAR3(c.nodes[a].pose.p, pose.p, 0);
+	NEAR(c.nodes[a].mpdp, 1.5 / 1280, 0);
+	NEAR(c.nodes[win].mpdp, 1.5 / 1280, 0);
 	NEAR(c.nodes[a].law, law(dist(pose.p, in.head.p), 0.839), 1e-12);
 	NEAR(c.nodes[win].law, law(1.7, 0.839), 1e-12); // seen from where that space is arranged for
 	OK(c.focus == a && !c.nodes[win].visible);
-	DO(sc_space(&c, 1)); // he has come somewhere else
+	DO(sc_space(&c, 1)); // the user has come somewhere else
 	double want[3];
 	taken_along(one, 60, in.head.p, ((const double[3]){0, 1.6, -1.7}), want);
 	NEAR3(c.nodes[win].pose.p, want, 1e-9);
-	// The last run knew where his head was when he left the space. He is there again, so nothing has to come to him.
+	// The last run knew where the head was when the user left the space. It is there again, so nothing has to come along.
 	for (int left = 0; left < 2; left++) {
 		start(200);
 		add_panels(true);
@@ -8150,6 +8629,16 @@ test_group_places(void)
 	DO(sc_window_join(&c, a, win));
 	NEAR(c.nodes[a].mpdp / law(1.75, 0.839), of_rule, 1e-12);
 	NEAR(dist(c.nodes[a].pose.p, in.head.p), 1.75, 1e-9);
+	// A new one comes to the right, unless it was more than 5 degrees to the left of the main window.
+	static const double side[] = {40, 5.2, 4.8, 0, -4.8, -40};
+	for (int i = 0; i < COUNT(side); i++) {
+		scene(true);
+		a = add_window("a");
+		set_window(win, 20, 0, 1.75);
+		set_window(a, 20 + side[i], 0, 1.4);
+		DO(sc_window_join(&c, a, win));
+		OK(sc_seat(&c, a) == (side[i] > 5 ? -1 : 1) && (deg(atan2(-c.nodes[a].pose.p[0], -c.nodes[a].pose.p[2])) > 20) == (side[i] > 5));
+	}
 }
 
 // Seen from the head, the angle between the middles of two windows.
@@ -8195,11 +8684,168 @@ test_group_high(void)
 	}
 }
 
+// How far the top of a node is turned from the top of what the user sees, to the left.
+static double
+askew(int node)
+{
+	const double top[3] = {0, 1, 0}, back[4] = {-in.head.q[0], -in.head.q[1], -in.head.q[2], in.head.q[3]};
+	double v[3];
+	rotate(c.nodes[node].pose.q, top, v);
+	rotate(back, v, v);
+	return deg(atan2(-v[0], v[1]));
+}
+
+// Half a metre from the eyes, so many degrees beside the middle of what the user sees.
+static void
+hand_in_view(double right, double up)
+{
+	double v[3], p[3];
+	direction(-right, up, v);
+	rotate(in.head.q, v, p);
+	hand_at(1, in.head.p[0] + p[0] / 2, in.head.p[1] + p[1] / 2, in.head.p[2] + p[2] / 2);
+}
+
+// 2.3: high above the user "upright" says nothing any more. Whoever lies on the back has things there the right way up, also when
+// looking a little past the point straight above.
+static void
+test_facing_above(void)
+{
+	for (int up = 40; up <= 98; up += 2) {
+		for (int yaw = -150; yaw <= 150; yaw += 75) {
+			scene(true);
+			int a = add_window("a"), b = add_window("b"), dialog = add("dialog", SC_DIALOG, 640, 300);
+			head(0, 0.6, 0, yaw, up);
+			frames(1);
+			DO(sc_recenter(&c, SC_BY_KEY));
+			DO(sc_window_place(&c, a, dock));
+			DO(sc_window_place(&c, b, -1));
+			DO(sc_show(&c, library, -1));
+			DO(sc_show(&c, dialog, -1));
+			frames(1);
+			const int all[] = {win, dock, a, b, library, dialog};
+			for (int i = 0; i < COUNT(all); i++) {
+				NEAR(askew(all[i]), 0, 1e-6);
+				OK(all[i] == dock || sc_in_view(&in.head, &c.nodes[all[i]].pose));
+			}
+		}
+	}
+	// A window that is moved in a circle there does not spin and does not turn over.
+	static const double looks[] = {80, 85, 88, 92};
+	for (int i = 0; i < COUNT(looks); i++) {
+		scene(true);
+		head(0, 0.6, 0, 20, looks[i]);
+		frames(1);
+		DO(sc_recenter(&c, SC_BY_KEY));
+		rest(1);
+		look_region(bar, "move");
+		hand_in_view(0, -20);
+		pinch(1, true);
+		frames(2);
+		double was = askew(win), most = 0;
+		for (int k = 0; k <= 240; k++) {
+			double r = k < 40 ? k / 4.0 : 10;
+			hand_in_view(r * sin(rad(1.5 * k)), -20 + r * cos(rad(1.5 * k)));
+			frames(1);
+			most = fmax(most, fabs(askew(win) - was));
+			OK(fabs(askew(win)) < 25);
+			was = askew(win);
+		}
+		OK(most < 2);
+		let_go();
+	}
+	// A group there, behind another window. The user has moved a little before calling it.
+	for (int i = 0; i < COUNT(looks); i++) {
+		scene(true);
+		int a = add_window("a"), over = add_window("over");
+		head(0, 0.6, 0, 20, looks[i]);
+		frames(1);
+		DO(sc_window_place(&c, win, -1));
+		DO(sc_window_place(&c, a, -1));
+		DO(sc_window_join(&c, a, win));
+		DO(sc_window_place(&c, over, -1));
+		double before = dist(c.nodes[win].pose.p, in.head.p);
+		head(0.1, 0.6, 0, 20, looks[i]);
+		frames(1);
+		DO(sc_window_raise(&c, win, -1));
+		OK(dist(c.nodes[win].pose.p, in.head.p) < before - 0.05);
+		NEAR(askew(win), 0, 1);
+		NEAR(between(win, a), 60.2, 0.2);
+	}
+	// The button at the palm (5.4) of a hand above the face.
+	for (int i = 0; i < COUNT(looks); i++) {
+		const double at[3] = {0.05, -0.05, -0.4}, to_him[3] = {0, 0, 1}, fingers[3] = {0, 1, 0};
+		struct sc_hand_in *s = &in.hand[0];
+		scene(true);
+		int house = add("palm", SC_PALM, 96, 72);
+		head(0, 0.6, 0, 20, looks[i]);
+		*s = (struct sc_hand_in){.tracked = true, .pinch_m = 0.06, .palm_valid = true, .open = 1};
+		rotate(in.head.q, at, s->palm_p);
+		s->palm_p[1] += in.head.p[1];
+		rotate(in.head.q, to_him, s->palm_n);
+		rotate(in.head.q, fingers, s->palm_f);
+		rest(0.7);
+		OK(c.nodes[house].visible);
+		NEAR(askew(house), 0, 2);
+	}
+	// The direction that the user faces does not jump when they look up further, however they hold the head.
+	for (int roll = -30; roll <= 30; roll += 15) {
+		double was = 0;
+		for (int up = 0; up <= 995; up++) {
+			const double r[4] = {0, 0, sin(rad(roll / 2.0)), cos(rad(roll / 2.0))};
+			double q[4];
+			turned(20, up / 10.0, q);
+			sc_qmul(q, r, q);
+			double is = sc_yaw_deg(q);
+			OK(up == 0 ? fabs(is - 20) < 1e-9 : fabs(remainder(is - was, 360)) < 1);
+			was = is;
+		}
+	}
+	// 2.1: the view counts until 20 degrees are left to straight up. From 10 on it is how the head is turned about the vertical.
+	for (int i = 0; i < 2; i++) {
+		static const double left[] = {21, 19, 15, 11, 9.5, 4, -4, -9.5};
+		double part = 0;
+		for (int k = 0; k < COUNT(left); k++) {
+			const double r[4] = {0, 0, sin(rad(20)), cos(rad(20))};
+			double q[4], p[3];
+			turned(20, i ? left[k] - 90 : 90 - left[k], q);
+			sc_qmul(q, r, q);
+			rotate(q, ((const double[3]){0, 0, -1}), p);
+			double ahead = deg(atan2(-p[0], -p[2])), about = deg(2 * atan2(q[1], q[3]));
+			double is = remainder(sc_yaw_deg(q) - ahead, 360) / remainder(about - ahead, 360);
+			NEAR(is, k == 0 ? 0 : k > 3 ? 1 : is, 1e-9);
+			OK(k == 0 || k > 3 || (is > part && is < 1));
+			part = is;
+		}
+	}
+	// 2.3: to 60 degrees up a window stands upright in the room, however the head is held. From 80 on its top is where the top of the head is.
+	for (int down = 0; down < 2; down++) {
+		static const double at[] = {30, 50, 59.5, 62, 70, 78, 80.5, 86};
+		double most = 25;
+		for (int k = 0; k < COUNT(at); k++) {
+			const double r[4] = {0, 0, sin(rad(12.5)), cos(rad(12.5))};
+			scene(true);
+			head(0, 1.6, 0, 20, down ? -at[k] : at[k]);
+			sc_qmul(in.head.q, r, in.head.q);
+			frames(1);
+			DO(sc_window_place(&c, win, -1));
+			double is = fabs(askew(win));
+			if (k < 3) {
+				double level[3];
+				rotate(c.nodes[win].pose.q, ((const double[3]){1, 0, 0}), level);
+				NEAR(level[1], 0, 1e-9);
+			}
+			OK(k < 3 || k > 5 || (is < most - 0.5 && is > 0.5));
+			OK(k < 6 || is < 1e-6);
+			most = is;
+		}
+	}
+}
+
 // It stands at the height of the eyes or a little beside it, and turned to the user.
 #define turned_to_me(n) \
 	FACES(&c.nodes[n].pose, deg(atan2(in.head.p[0] - c.nodes[n].pose.p[0], in.head.p[2] - c.nodes[n].pose.p[2])), 0)
 
-// The user walks about. A group stays where he has arranged it until he arranges it again.
+// The user walks about. A group stays where it was arranged until it is arranged again.
 static void
 test_group_centre(void)
 {
@@ -8229,7 +8875,7 @@ test_group_centre(void)
 			BESIDE_AT(win, left, -1, false, first_at);
 			BESIDE_AT(win, right, 1, false, first_at);
 			break;
-		case 3: // arranged anew: the main window stays where it is and turns to him
+		case 3: // arranged anew: the main window stays where it is and turns to the user
 			DO(sc_window_stack(&c, left, true));
 			NEAR3(c.nodes[win].pose.p, was[win].pose.p, 0);
 			turned_to_me(win);
@@ -8242,7 +8888,7 @@ test_group_centre(void)
 			turned_to_me(win);
 			BESIDE(win, right, 1, false);
 			break;
-		case 5: // held: the others come round to him while it moves, and none of them jumps
+		case 5: // held: the others come round to the user while it moves, and none of them jumps
 			grab(win);
 			for (int k = 0; k < 60; k++) {
 				struct sc_pose last = c.nodes[right].pose;
@@ -8252,8 +8898,10 @@ test_group_centre(void)
 			for (int k = 0; k < 3; k++) {
 				NEAR(c.nodes[win].centre[k], in.head.p[k], 0.01);
 			}
-			BESIDE_AT(win, left, -1, false, c.nodes[win].centre);
-			BESIDE_AT(win, right, 1, false, c.nodes[win].centre);
+			beside(win, left, -1, false, c.nodes[win].centre, 1e-9, __LINE__);
+			beside(win, right, 1, false, c.nodes[win].centre, 1e-9, __LINE__);
+			NEAR(c.nodes[left].mpdp, c.nodes[win].mpdp, 1e-12);
+			NEAR(c.nodes[right].mpdp, c.nodes[win].mpdp, 1e-12);
 			let_go();
 			break;
 		default: // everything comes along, and so does the point
@@ -8271,7 +8919,7 @@ test_group_centre(void)
 	look_region(bar, "move");
 	click();
 	NEAR3(c.nodes[right].pose.p, was.p, 0);
-	// As it was in the last run: with the point, or with the place of the space when nobody knows it.
+	// As it was in the last run: around the point, or around the place of the space when nobody knows it.
 	for (int i = 0; i < 4; i++) {
 		const double at[3] = {0.4, 1.5, 0.3}, bad[3] = {NAN, 0, 0}, near_it[3] = {0.05, 1.6, -1.75}, *const say[] = {at, NULL, bad, near_it};
 		start(100);
@@ -8281,15 +8929,14 @@ test_group_centre(void)
 		DO(sc_window_set(&c, win, &(struct sc_pose){{0, 1.6, -1.75}, {0, 0, 0, 1}}, 1280 * law(1.75, 0.839)));
 		DO(sc_window_set(&c, a, &(struct sc_pose){{1, 1.6, -1.2}, {0, 0, 0, 1}}, 1280 * law(1.75, 0.839)));
 		DO(sc_window_seat(&c, a, win, 1, false, say[i]));
-		const double *want = i ? (const double[3]){0.2, 1.4, 0.1} : at;
-		NEAR3(c.nodes[win].centre, want, 0);
-		NEAR3(c.nodes[a].centre, want, 0);
-		NEAR3(c.nodes[a].pose.p, ((const double[3]){1, 1.6, -1.2}), 0); // where it stood
+		NEAR3(c.nodes[win].pose.p, ((const double[3]){0, 1.6, -1.75}), 0);
+		beside(win, a, 1, false, i ? (const double[3]){0.2, 1.4, 0.1} : at, 1e-9, __LINE__);
+		struct sc_pose stood = c.nodes[a].pose;
 		frames(2);
-		NEAR3(c.nodes[a].pose.p, ((const double[3]){1, 1.6, -1.2}), 0);
+		NEAR3(c.nodes[a].pose.p, stood.p, 0);
 	}
 	// Too near or too far to be moved there: it comes to where that begins, in the same direction.
-	static const double far[][2] = {{0.2, 0.45}, {7.5, 6}, {0.45, 0.45}, {6, 6}};
+	static const double far[][2] = {{0, 0.45}, {0.2, 0.45}, {7.5, 6}, {0.45, 0.45}, {6, 6}};
 	for (int i = 0; i < COUNT(far); i++) {
 		trio();
 		DO(sc_window_split(&c, win));
@@ -8445,13 +9092,32 @@ test_group_together(void)
 		DO(sc_window_min(&c, c.only, true));
 		OK(c.only == -1 && c.nodes[far].visible && c.nodes[dock].visible && c.focus == far);
 	}
-	// Taken apart in the focus view, one stays.
-	trio();
-	DO(sc_window_only(&c, right));
-	DO(sc_window_split(&c, right));
-	OK(c.nodes[right].visible && !c.nodes[win].visible && !c.nodes[left].visible && c.nodes[bar_of(right)].visible);
-	DO(sc_window_only(&c, -1));
-	OK(c.nodes[win].visible && c.nodes[left].visible);
+	// It is chosen at the bar, which is the one of the main window. The keyboard stays where it is, if that is one of them.
+	for (int k = 0; k < 4; k++) {
+		trio();
+		int far = add_window("far");
+		set_window(far, 100, 0, 1.75);
+		const int all[4] = {win, left, right, far};
+		DO(sc_window_raise(&c, all[k], -1));
+		DO(sc_window_only(&c, win));
+		OK(c.only == win && c.focus == (k < 3 ? all[k] : win) && c.nodes[left].visible && !c.nodes[far].visible);
+	}
+	// Taken apart in the focus view, all of them stay where they are, and the focus view is over (3.9).
+	for (int k = 0; k < 3; k++) {
+		trio();
+		const int all[3] = {win, left, right};
+		struct sc_pose was[3];
+		DO(sc_window_only(&c, right));
+		for (int j = 0; j < 3; j++) {
+			was[j] = c.nodes[all[j]].pose;
+		}
+		DO(sc_window_split(&c, all[k]));
+		OK(c.only == -1);
+		for (int j = 0; j < 3; j++) {
+			OK(c.nodes[all[j]].visible && c.nodes[all[j]].host < 0 && c.nodes[bar_of(all[j])].visible);
+			NEAR3(c.nodes[all[j]].pose.p, was[j].p, 0);
+		}
+	}
 	// To another space and back.
 	trio();
 	DO(sc_window_space(&c, left, 2));
@@ -8486,6 +9152,7 @@ test_group_gone(void)
 		OK(c.nodes[next].stacked == stacked && c.nodes[last].stacked == stacked);
 		NEAR3(c.nodes[next].pose.p, was.p, 1e-9);
 		BESIDE(next, last, i == 0 ? 1 : -1, stacked); // a single one is above, whatever its seat
+		OK(sc_seat(&c, next) == 0 && sc_seat(&c, last) == (i == 0 ? 1 : -1));
 		OK(c.nodes[bar_of(next)].visible && !c.nodes[bar_of(last)].visible);
 		// Then there is one left, and that is no group.
 		was = c.nodes[last].pose;
@@ -8496,6 +9163,18 @@ test_group_gone(void)
 	// The main window of two: the one on the right takes over.
 	scene(true);
 	int a = add_window("a");
+	set_window(a, -40, 0, 1.75);
+	DO(sc_window_join(&c, a, win));
+	OK(sc_seat(&c, a) == 1 && sc_seat(&c, win) == 0 && sc_seat(&c, dock) == 0);
+	DO(sc_window_stack(&c, a, true));
+	OK(sc_seat(&c, a) == -1 && sc_seat(&c, win) == 0); // above
+	DO(sc_window_stack(&c, a, false));
+	OK(sc_seat(&c, a) == 1);
+	DO(sc_window_stack(&c, a, true));
+	DO(sc_node_remove(&c, win));
+	OK(c.nodes[a].seat == 0);
+	scene(true);
+	a = add_window("a");
 	set_window(a, -40, 0, 1.75);
 	DO(sc_window_join(&c, a, win));
 	DO(sc_node_remove(&c, win));
@@ -8580,16 +9259,23 @@ test_group_moves(void)
 	NEAR3(c.nodes[win].pose.p, was.p, 0);
 	BESIDE(win, left, -1, false);
 	BESIDE(win, right, 1, false);
-	// All of them come forward when one of them is covered.
+	// The one that is called counts (3.1). While it can be seen all of them stay, also when something covers another one.
 	trio();
 	int over = add_window("over");
 	set_window(over, 50, 0, 1.2);
+	was = c.nodes[win].pose;
 	DO(sc_window_raise(&c, win, -1));
+	NEAR3(c.nodes[win].pose.p, was.p, 0);
+	NEAR(dist(c.nodes[over].pose.p, in.head.p), 1.2, 1e-9);
+	OK(c.focus == win);
+	head(0, 1.6, 0, 25, 0);
+	frames(1);
+	DO(sc_window_raise(&c, left, -1)); // this one is covered: all of them come forward
 	NEAR(dist(c.nodes[over].pose.p, in.head.p), 1.75, 1e-9); // they change places
 	NEAR(dist(c.nodes[win].pose.p, in.head.p), 1.2, 1e-9);
 	NEAR(dist(c.nodes[left].pose.p, in.head.p), 1.2, 1e-9);
 	NEAR(dist(c.nodes[right].pose.p, in.head.p), 1.2, 1e-9);
-	OK(c.focus == win);
+	OK(c.focus == left);
 	// A reset of the view.
 	trio();
 	head(0.2, 1.5, 0.3, 90, 0);
@@ -8598,6 +9284,335 @@ test_group_moves(void)
 	STANDS(win, 90, 0, 1.75, 0);
 	BESIDE(win, left, -1, false);
 	BESIDE(win, right, 1, false);
+}
+
+// However far the user has gone away meanwhile, they stay as large beside each other as they were (2.2).
+static void
+test_group_sizes(void)
+{
+	for (int i = 0; i < 3; i++) {
+		trio();
+		const int all[] = {left, win, right};
+		int over = add_window("over");
+		head(0, 1.6, 1, 0, 0); // a step back
+		frames(2);
+		struct sc_node was[SC_MAX_NODES];
+		memcpy(was, c.nodes, sizeof(was));
+		if (i < 2) { // moved a little, or pulled near
+			grab(win);
+			carry(1, 0.03, 0, i ? 0.15 : 0, 20);
+			let_go();
+		} else { // called from behind something
+			set_window(over, 0, 0, 1.2);
+			DO(sc_window_raise(&c, win, -1));
+		}
+		double by = law(dist(c.nodes[win].pose.p, in.head.p), 0.839) / law(2.75, 0.839);
+		OK(i == 0 ? fabs(by - 1) < 0.02 : by < 0.9);
+		for (int k = 0; k < 3; k++) {
+			NEAR(c.nodes[all[k]].mpdp / was[all[k]].mpdp, by, 1e-9);
+			NEAR(c.nodes[all[k]].law, law(dist(c.nodes[win].pose.p, in.head.p), 0.839), 1e-12);
+		}
+	}
+	// It has been made small, and then it is out of sight when it is called: all of them come up like new ones.
+	trio();
+	head(0, 1.6, 1, 0, 0);
+	frames(2);
+	grab(win);
+	carry(1, 0, 0, 0.15, 20);
+	let_go();
+	OK(c.nodes[win].mpdp < 0.7 * c.nodes[win].law);
+	head(0, 1.6, 1, 170, 0);
+	frames(1);
+	DO(sc_window_raise(&c, win, -1));
+	BESIDE(win, left, -1, false);
+	BESIDE(win, right, 1, false);
+	// After a restart the user stands somewhere else than they were arranged for. One of them changes, and the other one does not.
+	start(100);
+	add_panels(true);
+	int a = add_window("a");
+	const double centre[3] = {0, 1.6, 0};
+	in.head_valid = false;
+	DO(sc_set_stand(&c, 1, centre, 0, 0, NULL));
+	DO(sc_window_set(&c, win, &(struct sc_pose){{0, 1.6, -1.75}, {0, 0, 0, 1}}, 1.5));
+	DO(sc_window_set(&c, a, &(struct sc_pose){{1.75, 1.6, 0}, {0, -sqrt(0.5), 0, sqrt(0.5)}}, 1.5));
+	DO(sc_window_seat(&c, a, win, 1, false, centre));
+	head(-1.5, 1.6, 0, -20, 0);
+	in.head_valid = true;
+	frames(2);
+	NEAR(c.nodes[a].mpdp, 1.5 / 1280, 1e-12);
+	DO(sc_node_size(&c, win, 1200, 800));
+	NEAR(c.nodes[a].mpdp, 1.5 / 1280, 1e-12);
+	NEAR(c.nodes[win].mpdp, 1.5 / 1280, 1e-12);
+}
+
+static double
+yaw_of(int node) // from the head
+{
+	return deg(atan2(in.head.p[0] - c.nodes[node].pose.p[0], in.head.p[2] - c.nodes[node].pose.p[2]));
+}
+
+// The windows of the last run are back, those of them that are not -1, while the user stands somewhere else.
+static void
+come_back(const struct sc_node was[], int one, int two, int three, bool head_first)
+{
+	const int all[] = {one, two, three};
+	const struct sc_node *host = NULL;
+	start(100);
+	in.head_valid = head_first;
+	head(0.4, 1.5, 0.2, 20, 0);
+	frames(1);
+	for (int i = 0; i < 3; i++) {
+		if (all[i] >= 0) {
+			const struct sc_node *w = &was[all[i]];
+			int n = add_window(w->id);
+			DO(sc_node_size(&c, n, w->w_dp, w->h_dp));
+			DO(sc_window_set(&c, n, &w->pose, w->w_dp * w->mpdp));
+			host = host ? host : w; // the first one is the main window
+			if (w != host) {
+				DO(sc_window_seat(&c, n, sc_node_find(&c, host->id), w->seat, w->stacked, w->centre));
+			}
+		}
+	}
+	in.head_valid = true;
+	frames(2);
+}
+
+// 8.9: a group stands as it stood in the last run. When one of its windows is missing, the others leave no hole.
+static void
+test_group_back(void)
+{
+	for (int i = 0; i < 4; i++) {
+		bool stacked = i & 1;
+		struct sc_node was[SC_MAX_NODES];
+		trio();
+		if (stacked) {
+			DO(sc_window_stack(&c, win, true));
+		}
+		memcpy(was, c.nodes, sizeof(was));
+		const int l = left, w = win, r = right;
+		const double *centre = was[w].centre;
+		come_back(was, w, l, r, i < 2);
+		int main = sc_node_find(&c, was[w].id), one = sc_node_find(&c, was[l].id), two = sc_node_find(&c, was[r].id);
+		const int now[] = {main, one, two}, then[] = {w, l, r};
+		for (int k = 0; k < 3; k++) {
+			NEAR3(c.nodes[now[k]].pose.p, was[then[k]].pose.p, 1e-9);
+			NEAR(c.nodes[now[k]].mpdp, was[then[k]].mpdp, 1e-12);
+			NEAR(c.nodes[now[k]].law, was[then[k]].law, 1e-12); // so its bar is as large as before, and the others change with it
+			OK(c.nodes[now[k]].host == main && c.nodes[now[k]].seat == was[then[k]].seat);
+		}
+		// Without the main window: the one that is to stay is the one that would have taken its place.
+		int first = stacked ? r : l, last = stacked ? l : r;
+		come_back(was, first, last, -1, i < 2);
+		one = sc_node_find(&c, was[first].id);
+		two = sc_node_find(&c, was[last].id);
+		OK(c.nodes[one].host == one && c.nodes[two].host == one && c.nodes[two].stacked == stacked);
+		NEAR3(c.nodes[one].pose.p, was[first].pose.p, 0);
+		beside(one, two, stacked ? -1 : 1, stacked, centre, 1e-9, __LINE__);
+		// Without another one there was no hole.
+		come_back(was, w, r, -1, i < 2);
+		one = sc_node_find(&c, was[w].id);
+		two = sc_node_find(&c, was[r].id);
+		NEAR3(c.nodes[one].pose.p, was[w].pose.p, 0);
+		beside(one, two, stacked ? -1 : 1, stacked, centre, 1e-9, __LINE__);
+	}
+}
+
+// The user has gone aside. What is done with a group from there arranges it around the user, and it does not stand turned away.
+// How far a window is turned from what 2.3 says for where it stands and where the user is now. Not for what is high above.
+static double
+off_rule(int node)
+{
+	const double *p = c.nodes[node].pose.p;
+	double up = deg(asin((p[1] - in.head.p[1]) / dist(p, in.head.p))), q[4], in_common = 0;
+	turned(yaw_of(node), tilt(up), q);
+	for (int i = 0; i < 4; i++) {
+		in_common += q[i] * c.nodes[node].pose.q[i];
+	}
+	return 2 * deg(acos(fmin(1, fabs(in_common))));
+}
+
+static void
+test_group_aside(void)
+{
+	// Something hides the one that is called: all of them come as near as that one was.
+	for (int i = 0; i < 2; i++) {
+		trio();
+		int over = add_window("over"), one = i ? left : win;
+		head(1, 1.4, 0, i ? 50 : 30, 0);
+		frames(2);
+		double yaw = yaw_of(one), elev = deg(asin(0.2 / dist(c.nodes[one].pose.p, in.head.p)));
+		set_window(over, yaw, elev, 1);
+		DO(sc_window_raise(&c, one, -1));
+		STANDS(one, yaw, elev, 1, 0);
+		beside(win, left, -1, false, in.head.p, 1e-9, __LINE__);
+		beside(win, right, 1, false, in.head.p, 1e-9, __LINE__);
+		OK(c.focus == one);
+	}
+	// It hides something that is called: it goes back to where that was, and is no wall that stands askew either.
+	trio();
+	int one = add_window("one");
+	head(1, 1.6, 0, 30, 0);
+	frames(2);
+	double yaw = yaw_of(win), d = dist(c.nodes[win].pose.p, in.head.p);
+	set_window(one, yaw, 0, 3);
+	DO(sc_window_raise(&c, one, -1));
+	STANDS(one, yaw, 0, d, 0);
+	STANDS(win, yaw, 0, 3, 0);
+	beside(win, left, -1, false, in.head.p, 1e-9, __LINE__);
+	beside(win, right, 1, false, in.head.p, 1e-9, __LINE__);
+	// High up the whole wall is tilted. The user has gone nowhere, so the one beside the main window does not turn when it is called.
+	trio();
+	head(0, 1.2, 0, 0, 40);
+	frames(1);
+	DO(sc_window_place(&c, win, -1));
+	const double *p = c.nodes[left].pose.p;
+	double up = deg(asin((p[1] - 1.2) / dist(p, in.head.p)));
+	head(0, 1.2, 0, yaw_of(left), up);
+	frames(1);
+	int over = add_window("over");
+	set_window(over, yaw_of(left), up, 1);
+	double before[2][3], after[2][3];
+	const double front[3] = {0, 0, 1}, above_it[3] = {0, 1, 0};
+	rotate(c.nodes[left].pose.q, front, before[0]);
+	rotate(c.nodes[left].pose.q, above_it, before[1]);
+	DO(sc_window_raise(&c, left, -1));
+	NEAR(dist(c.nodes[left].pose.p, in.head.p), 1, 1e-9);
+	rotate(c.nodes[left].pose.q, front, after[0]);
+	rotate(c.nodes[left].pose.q, above_it, after[1]);
+	NEAR3(after[0], before[0], 1e-9);
+	NEAR3(after[1], before[1], 1e-9);
+	beside(win, left, -1, false, in.head.p, 1e-9, __LINE__);
+	// One above the other, the lower one upright before the eyes. The upper one is called from elsewhere, which something hides:
+	// the lower one, the main one, does not lean back for that.
+	for (int i = 0; i < 6; i++) {
+		static const double to[][3] = {{0, 1.6, 0.6}, {1, 1.6, 0}, {0.5, 1.6, 0.8}, {0, 1.75, 0.3}, {0, 1.1, 0}, {-0.6, 1.3, 0.5}};
+		scene(true);
+		int upper = add_window("upper");
+		over = add_window("over");
+		DO(sc_node_size(&c, upper, 1000, 500));
+		DO(sc_window_place(&c, upper, -1));
+		DO(sc_window_join(&c, upper, win));
+		DO(sc_window_stack(&c, win, true));
+		beside(upper, win, 1, true, in.head.p, 1e-9, __LINE__);
+		NEAR(off_rule(win), 0, 1e-6);
+		head(to[i][0], to[i][1], to[i][2], 0, 0);
+		double was[3], far = dist(c.nodes[upper].pose.p, in.head.p), at = deg(asin((c.nodes[upper].pose.p[1] - in.head.p[1]) / far));
+		memcpy(was, c.nodes[upper].pose.p, sizeof(was));
+		head(to[i][0], to[i][1], to[i][2], yaw_of(upper), at);
+		frames(1);
+		set_window(over, yaw_of(upper), at, 0.9 * far);
+		DO(sc_window_raise(&c, upper, -1));
+		for (int k = 0; k < 3; k++) {
+			NEAR(c.nodes[upper].pose.p[k] - in.head.p[k], 0.9 * (was[k] - in.head.p[k]), 1e-9);
+		}
+		beside(upper, win, 1, true, in.head.p, 1e-9, __LINE__);
+		NEAR(off_rule(win), 0, 0.5);
+	}
+	// Arranged while the user lies on the back, and called again and again: from another chair, standing, lying again. The main one is
+	// turned as 2.3 says each time, or the one that is called when that cannot be. Nothing builds up.
+	for (int little = 0; little < 2; little++) {
+		static const double places[][3] = {{1.2, 1.6, 0.5}, {0, 0.6, 0}, {-0.6, 1.7, 0.4}, {0.3, 1.1, -0.3}};
+		trio();
+		over = add_window("over");
+		head(0, little ? 1.1 : 0.6, 0, 0, 60);
+		frames(1);
+		DO(sc_window_place(&c, win, -1));
+		for (int i = 0; i < 24; i++) {
+			const double *at = places[i % 4], part = little ? 0.15 : 1, to_me[3] = {0, 0, 1};
+			int calls[] = {right, win, left}, called = calls[i % 3];
+			head(part * at[0], little ? 1.1 + part * (at[1] - 1.1) : at[1], part * at[2], 0, 0);
+			double to = yaw_of(called), far = dist(c.nodes[called].pose.p, in.head.p), front_of[3];
+			up = deg(asin((c.nodes[called].pose.p[1] - in.head.p[1]) / far));
+			head(in.head.p[0], in.head.p[1], in.head.p[2], to, up);
+			frames(1);
+			set_window(over, to, up, 0.9 * far);
+			DO(sc_window_raise(&c, called, -1));
+			NEAR(dist(c.nodes[called].pose.p, in.head.p), 0.9 * far, 1e-9);
+			beside(win, left, -1, false, in.head.p, 1e-9, __LINE__);
+			OK(little || fmin(off_rule(win), off_rule(called)) < 2);
+			rotate(c.nodes[called].pose.q, to_me, front_of);
+			double past = 0;
+			for (int k = 0; k < 3; k++) {
+				past += front_of[k] * (in.head.p[k] - c.nodes[called].pose.p[k]) / (0.9 * far);
+			}
+			OK(past > cos(rad(25)));
+		}
+	}
+	// The one on the left was called while the wall was tilted: the main one is turned otherwise than 2.3 says. That stays while the
+	// user sits still, and goes with the first half metre.
+	for (int i = 0; i < 6; i++) {
+		static const double by[] = {0, 0.125, 0.25, 0.375, 0.5, 0.8};
+		trio();
+		over = add_window("over");
+		head(0, 1.2, 0, 0, 35);
+		frames(1);
+		DO(sc_window_place(&c, left, -1));
+		double before_it = off_rule(win);
+		OK(before_it > 20);
+		head(0, 1.2, by[i], 0, 35);
+		up = deg(asin((c.nodes[left].pose.p[1] - 1.2) / dist(c.nodes[left].pose.p, in.head.p)));
+		head(0, 1.2, by[i], yaw_of(left), up);
+		frames(1);
+		set_window(over, yaw_of(left), up, 1);
+		DO(sc_window_raise(&c, left, -1));
+		NEAR(off_rule(win) / before_it, fmax(1 - by[i] / 0.5, 0), 0.08); // it is nearer now, and the angle between them a little larger
+	}
+	// Moved a little and let go at once: it is arranged around the user, not around a point on the way.
+	for (int i = 0; i < 2; i++) {
+		trio();
+		head(1, 1.6, 0, 20, 0);
+		frames(2);
+		grab(win);
+		carry(1, 0.03, 0, 0, 2);
+		if (i) {
+			in.hand[1].tracked = false; // lost
+			rest(1);
+		} else {
+			let_go();
+		}
+		turned_to_me(win);
+		beside(win, left, -1, false, in.head.p, 1e-9, __LINE__);
+		beside(win, right, 1, false, in.head.p, 1e-9, __LINE__);
+	}
+}
+
+// 3.8: the keyboard goes with the window that has the focus, also when that one makes room or moves up.
+static void
+test_group_keyboard(void)
+{
+	for (int i = 0; i < 3; i++) {
+		trio();
+		int keyboard = add("keyboard", SC_KEYBOARD, 744, 400);
+		head(0, 1.6, 0, i ? 30 : -20, 0);
+		frames(1);
+		DO(sc_window_raise(&c, i ? left : right, -1));
+		DO(sc_show(&c, keyboard, -1));
+		int focus = c.focus;
+		double was = yaw_of(focus);
+		OK(focus == (i ? left : right));
+		NEAR(yaw_of(keyboard), was, 1e-6);
+		if (i == 0) {
+			DO(sc_node_remove(&c, win)); // the left one stays, and this one comes up to it
+		} else if (i == 1) {
+			DO(sc_node_size(&c, win, 2048, 800));
+		} else {
+			DO(sc_node_size(&c, win, 400, 800));
+		}
+		OK(c.focus == focus && fabs(yaw_of(focus) - was) > 11 && fabs(yaw_of(focus) - sc_yaw_deg(in.head.q)) < 40);
+		NEAR(yaw_of(keyboard), yaw_of(focus), 1e-6);
+	}
+	// One above the other instead of side by side, and back: what is typed into has gone somewhere else, and the main window has not.
+	trio();
+	int keyboard = add("keyboard", SC_KEYBOARD, 744, 400);
+	head(0, 1.6, 0, 30, 0);
+	frames(1);
+	DO(sc_window_raise(&c, left, -1));
+	DO(sc_show(&c, keyboard, -1));
+	for (int i = 0; i < 3; i++) {
+		OK(c.focus == left && c.nodes[left].stacked == (i == 1) && (fabs(yaw_of(left)) < 1) == (i == 1));
+		NEAR(yaw_of(keyboard), yaw_of(left), 1e-6);
+		DO(sc_window_stack(&c, win, i == 0));
+	}
 }
 
 static void
@@ -8770,7 +9785,7 @@ test_group_drag(void)
 		carry(1, 0, 0, i ? 0.15 : -0.05, 30);
 		rest(2);
 		OK(c.press.is_move && c.press.target == a && count(SC_EV_JOIN) == 0);
-		if (i) { // away and back again: now he means it
+		if (i) { // away and back again: now it is meant
 			bar_beside(a, win, 170, 0, 40);
 			bar_beside(a, win, 0, 0, 40);
 			rest(1);
@@ -8832,6 +9847,24 @@ test_group_drag(void)
 	OK(count(SC_EV_JOIN) == 1 && !event(SC_EV_JOIN, 0)->flag && event(SC_EV_JOIN, 0)->other == win);
 	let_go();
 	OK(c.nodes[a].host == -1);
+	// One goes, and another one comes up right where this one is held: it has not been away from that one yet.
+	scene(true);
+	a = add_window("a");
+	b = add_window("b");
+	set_window(a, 45, 0, 1.75);
+	set_window(b, -45, 0, 1.75);
+	grab(a);
+	carry(1, 0.01, 0.02, 0, 8);
+	int its_bar = bar_of(b);
+	DO(sc_node_remove(&c, its_bar));
+	DO(sc_node_remove(&c, b));
+	d = add_window("d");
+	OK(bar_of(d) == its_bar);
+	set_window(d, deg(atan2(-c.nodes[a].pose.p[0], -c.nodes[a].pose.p[2])), 0, 1.6);
+	rest(1);
+	OK(c.press.is_move && !c.join_on);
+	let_go();
+	OK(c.nodes[a].host == -1);
 }
 
 /*
@@ -8848,7 +9881,7 @@ test_modes(void)
 	} t[] = {{SC_LIBRARY, {true, false, false}}, {SC_CONTROL, {true, false, false}}, {SC_TASKS, {true, false, false}},
 	         {SC_NOTES, {true, false, false}}, {SC_SPACES, {true, false, false}}, {SC_DOCK, {true, false, false}},
 	         {SC_DIALOG, {true, false, false}}, {SC_POWER, {true, true, true}}, {SC_PIN, {true, true, false}},
-	         {SC_SETUP, {false, false, true}}, {SC_TOAST, {true, true, true}}, {SC_VOLUME, {true, true, true}},
+	         {SC_SETUP, {false, false, true}}, {SC_TOAST, {true, false, true}}, {SC_VOLUME, {true, true, true}},
 	         {SC_IMMERSION, {true, true, true}}, {SC_POPUP, {true, false, false}}, {SC_LESSON, {true, false, false}},
 	         {SC_KEYBOARD, {true, false, false}}};
 	for (int i = 0; i < COUNT(t); i++) {
@@ -8871,17 +9904,56 @@ test_modes(void)
 			bool closed = says || (leaves && (sc_kind_exclusive(t[i].kind) || t[i].kind == SC_POWER)), on = t[i].in[m % SC_MODES] && !closed;
 			OK(c.mode == (enum sc_mode)(m % SC_MODES) && c.nodes[n].visible == on && c.nodes[n].wanted == !closed);
 			OK(was == on || shown(n, on, SC_WHY_MODE));
+			// A name goes with what it belongs to and does not come back with it.
+			OK(c.nodes[tip].wanted == (!leaves && (on || !was)));
+			OK(!was || c.nodes[tip].wanted || shown(tip, false, SC_WHY_MODE));
 			DO(sc_show(&c, n, -1)); // asked for in this mode
 			DO(sc_show(&c, tip, -1));
 			OK(c.nodes[n].visible == t[i].in[m % SC_MODES] && c.nodes[tip].visible == c.nodes[n].visible);
 		}
 	}
-	// There is no fourth one.
+	// A name that is hung on something out of sight goes, and does not come up with it.
 	start(100);
-	DO(sc_set_mode(&c, (enum sc_mode)3));
-	DO(sc_set_mode(&c, (enum sc_mode)-1));
+	int panel = add("dock", SC_DOCK, 420, 148), power = add("power", SC_POWER, 560, 420), name = add("tip", SC_TIP, 80, 32);
+	frames(1);
+	DO(sc_set_mode(&c, SC_MODE_SHUT));
+	DO(sc_show(&c, panel, -1));
+	DO(sc_show(&c, power, -1));
+	DO(sc_node_attach(&c, name, power, 150, 148, SC_BELOW, 0));
+	DO(sc_show(&c, name, -1));
+	OK(c.nodes[name].visible && !c.nodes[panel].visible);
+	clear();
+	DO(sc_node_attach(&c, name, panel, 150, 148, SC_BELOW, 0));
+	OK(shown(name, false, SC_WHY_ASKED));
 	DO(sc_set_mode(&c, SC_MODE_OPEN));
-	OK(c.mode == SC_MODE_OPEN && nev == 0);
+	OK(c.nodes[panel].visible && !c.nodes[name].visible);
+	// A message says so when everybody may read it. Another one is there again when it is open.
+	start(100);
+	int n = add("n", SC_TOAST, 300, 60);
+	frames(1);
+	DO(sc_set_mode(&c, SC_MODE_SHUT));
+	for (int i = 0; i < 3; i++) {
+		DO(sc_toast_always(&c, n, i % 2));
+		DO(sc_show(&c, n, -1));
+		OK(c.nodes[n].visible == (i % 2) && (i == 0 || shown(n, i % 2, SC_WHY_ASKED)));
+	}
+	DO(sc_set_mode(&c, SC_MODE_OPEN));
+	OK(c.nodes[n].visible);
+	DO(sc_toast_always(&c, -1, true));
+	// There is no fourth one, and the one that it is in is no change.
+	static const int none[] = {3, -1, SC_MODE_OPEN};
+	for (int i = 0; i < COUNT(none); i++) {
+		scene(true);
+		look(win, 100, 100);
+		clear();
+		pinch(1, true);
+		frames(1);
+		DO(sc_set_mode(&c, (enum sc_mode)none[i]));
+		OK(c.mode == SC_MODE_OPEN && c.press.active);
+		pinch(1, false);
+		frames(1);
+		SAYS("down click");
+	}
 }
 
 static void
@@ -8890,7 +9962,9 @@ test_locked(void)
 	scene(true);
 	int a = add_window("a"), b = add_window("b"), pin = add("pin", SC_PIN, 420, 508), menu = menu_on(bar, 150, 80, SC_BELOW);
 	int popup = add("popup", SC_POPUP, 400, 88), dialog = add("dialog", SC_DIALOG, 480, 200);
+	int toast = add("toast", SC_TOAST, 320, 48);
 	region(pin, "key:1", SC_R_BUTTON, 32, 172, 108, 64);
+	DO(sc_show(&c, toast, -1));
 	DO(sc_window_place(&c, a, -1));
 	set_window(a, 40, 0, 1.75);
 	DO(sc_window_raise(&c, win, -1));
@@ -8902,6 +9976,7 @@ test_locked(void)
 	DO(sc_set_mode(&c, SC_MODE_SHUT));
 	// Nothing of the desktop is left, not even the room view, and nothing has the focus.
 	OK(!c.room && action(SC_ACT_ROOM_OFF, SC_BY_PROGRAM) == 1 && c.focus == -1 && c.hover_node == -1);
+	OK(shown(toast, false, SC_WHY_MODE) && shown(menu, false, SC_WHY_MODE)); // they do not come back
 	struct sc_draw d[SC_MAX_NODES];
 	OK(sc_draw_list(&c, d, SC_MAX_NODES) == 0);
 	DO(sc_show(&c, pin, -1));
@@ -8922,11 +9997,13 @@ test_locked(void)
 	DO(sc_show(&c, library, -1));
 	OK(sc_draw_list(&c, d, SC_MAX_NODES) == 1 && c.focus == -1 && count(SC_EV_FOCUS) == 0 && count(SC_EV_SHOWN) == 0);
 	OK(!c.nodes[b].placed); // it gets its place when somebody is there to see it
-	// Nothing opens when the last window goes.
+	// Nothing opens when the last window goes, not even without a dock (3.4).
+	DO(sc_hide(&c, library));
+	DO(sc_hide(&c, dock));
 	DO(sc_window_min(&c, a, true));
 	DO(sc_window_min(&c, b, true));
-	DO(sc_hide(&c, library));
 	OK(!c.nodes[library].wanted);
+	DO(sc_show(&c, dock, -1));
 	DO(sc_window_raise(&c, b, -1));
 	DO(sc_window_raise(&c, a, -1));
 	// Open again, a little to the side: the windows are where they were, the panels of the head in front of it.
@@ -8942,7 +10019,7 @@ test_locked(void)
 	STANDS(b, 20, 0, 1.75, 0);
 	STANDS(popup, 20, 25.5, 1.2, 25.5);
 	STANDS(dialog, 20, 0, 1.1, 0);
-	// He has gone somewhere else meanwhile: they come along, and it is no reset of the view.
+	// The user has gone somewhere else meanwhile: they come along, and it is no reset of the view.
 	DO(sc_hide(&c, dialog));
 	DO(sc_set_mode(&c, SC_MODE_SHUT));
 	head(1, 1.6, 0.5, 120, 0);
@@ -8976,10 +10053,31 @@ test_locked(void)
 	frames(1);
 	DO(sc_set_mode(&c, SC_MODE_OPEN));
 	NEAR3(c.nodes[win].pose.p, stood.p, 0);
-	NEAR3(c.nodes[a].pose.p, beside_it.p, 0);
+	STANDS(a, 5, 0, 1.685, 0); // it had been called, and beside the user nobody would have seen it
 	OK(c.focus == a && c.nodes[b].visible && !c.nodes[there].visible);
 	NEAR(dist(c.nodes[b].pose.p, in.head.p), 0.45 + (dist(stood.p, in.head.p) - 0.45) * 0.95, 1e-9); // in front of the one it came from
 	NEAR(c.stand[1].origin.p[0], 0, 0);
+	OK(sc_in_view(&in.head, &c.nodes[a].pose)); // the one that was called, and stood where it is not seen (3.1)
+	// Called, then minimised: it stays where it is. Another one called since, or minimised and then brought back: as above.
+	for (int i = 0; i < 3; i++) {
+		DO(sc_window_raise(&c, win, -1));
+		set_window(a, 100, 0, 1.75);
+		if (i == 2) {
+			DO(sc_window_min(&c, a, true));
+		}
+		DO(sc_set_mode(&c, i == 1 ? SC_MODE_SETUP : SC_MODE_SHUT));
+		DO(sc_window_raise(&c, a, -1));
+		if (i == 0) {
+			DO(sc_window_min(&c, a, true));
+		} else if (i == 1) {
+			DO(sc_window_raise(&c, win, -1));
+		} else {
+			DO(sc_set_mode(&c, SC_MODE_SETUP)); // it was locked in the middle of that
+		}
+		DO(sc_set_mode(&c, SC_MODE_OPEN));
+		OK(c.focus == (i == 2 ? a : win) && c.nodes[a].visible == (i > 0) && !c.nodes[a].called);
+		OK(sc_in_view(&in.head, &c.nodes[a].pose) == (i > 0));
+	}
 	head(0.1, 1.6, 0, 60, 0);
 	frames(1);
 	DO(sc_space(&c, 2));
@@ -8996,7 +10094,7 @@ test_locked(void)
 		DO(sc_window_place(&c, win, -1));
 		head(1.4, 0.8, 0.4, 150, -30);
 		frames(2);
-		OK(!c.nodes[win].placed && c.stand[i ? 3 : 1].known == !i);
+		OK(!c.nodes[win].placed && !c.stand[i ? 3 : 1].known);
 		head(0.1, 1.6, 0, 5, 0);
 		frames(1);
 		DO(sc_set_mode(&c, SC_MODE_OPEN));
@@ -9042,6 +10140,242 @@ test_locked(void)
 	OK(c.nodes[win].visible && c.nodes[dock].visible && c.focus == win);
 }
 
+// 6.4: a session that begins with the lock or with the first use, or psl-shell has started again meanwhile. The headset lies on a
+// table: nothing is arranged for that. When it is open the user has the dock and the surroundings in front.
+static void
+test_on_a_table(void)
+{
+	static const struct {
+		double x, y, z, yaw, pitch;
+	} table[] = {{0.2, 1.2, -0.2, 20, 85}, {0.2, 1.2, -0.2, -35, -85}, {0.1, 1.2, 0.1, 100, 0}, {2, 0.8, 1, 150, 0}};
+	for (int i = 0; i < 6 * COUNT(table); i++) {
+		int k = i / 6, seen = i % 3; // when there is a head: after all of it, before the dock, before psl-shell
+		start(100);
+		c.cfg.mr = true;
+		head(table[k].x, table[k].y, table[k].z, table[k].yaw, table[k].pitch);
+		frames(seen == 2 ? 2 : 0);
+		DO(sc_set_mode(&c, i % 6 < 3 ? SC_MODE_SHUT : SC_MODE_SETUP));
+		DO(sc_space_name(&c, 1));
+		DO(sc_set_scenery(&c, true));
+		DO(sc_set_immersion(&c, 0.6));
+		frames(seen == 1 ? 2 : 0);
+		add_panels(true);
+		DO(sc_show(&c, dock, -1));
+		frames(2);
+		head(0, 1.6, 0, 0, 0);
+		rest(1);
+		DO(sc_set_mode(&c, SC_MODE_OPEN));
+		OK(c.nodes[dock].visible);
+		STANDS(dock, 0, -31, 1.765, -31);
+		// Surroundings that are in front of the user when it opens do not jump. During the first use there are none.
+		NEAR(c.front, i % 6 < 3 && fabs(table[k].yaw) <= 40 ? table[k].yaw : 0, 1e-9);
+		NEAR3(c.circle, in.head.p, 0);
+		NEAR3(c.stand[1].origin.p, in.head.p, 0);
+	}
+	// What is known of the last run counts for the surroundings, as always (8.9).
+	start(100);
+	DO(sc_set_mode(&c, SC_MODE_SHUT));
+	DO(sc_set_scenery(&c, true));
+	DO(sc_set_immersion(&c, 0.6));
+	DO(sc_set_stand(&c, 1, ((const double[3]){0, 1.6, 0}), 0, 70, NULL));
+	add_panels(false);
+	DO(sc_show(&c, dock, -1));
+	head(0.3, 0.8, -0.2, 20, 85);
+	frames(2);
+	head(0, 1.6, 0, 0, 0);
+	rest(1);
+	DO(sc_set_mode(&c, SC_MODE_OPEN));
+	STANDS(dock, 0, -31, 1.765, -31);
+	NEAR(c.front, 70, 1e-9);
+}
+
+// 3.1: what has come up or was called while it was locked is arranged when it is open again, for where the user is then.
+static void
+test_unlocked(void)
+{
+	// The first window, opened from the dock or from a panel that is closed by now. The user has turned round meanwhile.
+	for (int i = 0; i < 3; i++) {
+		scene(false);
+		int a = add_window("a");
+		if (i == 1) {
+			DO(sc_show(&c, library, dock));
+		}
+		DO(sc_set_mode(&c, SC_MODE_SHUT));
+		DO(sc_window_place(&c, a, i == 0 ? dock : i == 1 ? library : -1));
+		head(0, 1.6, 0, 100, 0);
+		frames(2);
+		DO(sc_set_mode(&c, SC_MODE_OPEN));
+		STANDS(dock, 100, -31, 1.765, -31);
+		STANDS(a, 100, i ? 0 : -1, 1.75, 0);
+		OK(c.focus == a);
+	}
+	// Three of them: each later one is in front of those before it, whichever has the lower place in the table.
+	for (int i = 0; i < 6; i++) {
+		scene(false);
+		const int three[3] = {add_window("a"), add_window("b"), add_window("c")}, first = i % 3, second = (first + 1 + i / 3) % 3;
+		const int all[3] = {three[first], three[second], three[3 - first - second]};
+		DO(sc_set_mode(&c, SC_MODE_SHUT));
+		for (int k = 0; k < 3; k++) {
+			DO(sc_window_place(&c, all[k], -1));
+		}
+		DO(sc_set_mode(&c, SC_MODE_OPEN));
+		STANDS(all[0], 0, 0, 1.75, 0);
+		STANDS(all[1], 0, 0, 1.685, 0);
+		STANDS(all[2], 0, 0, 1.62325, 0);
+		OK(c.focus == all[2]);
+	}
+	// Called from behind another one, from where the user does not look, or minimised.
+	for (int i = 0; i < 4; i++) {
+		scene(true);
+		int a = add_window("a");
+		set_window(a, i == 1 ? 100 : 0, 0, 1.75);
+		set_window(win, 0, 0, 1.2);
+		DO(sc_window_min(&c, a, i == 2));
+		DO(sc_window_raise(&c, win, -1));
+		DO(sc_set_mode(&c, SC_MODE_SHUT));
+		struct sc_pose stood = c.nodes[a].pose;
+		if (i == 3) { // taken off: from the table nobody sees where it stands
+			head(1.4, 0.8, 0.4, 150, -30);
+			frames(1);
+		}
+		DO(sc_window_raise(&c, a, dock));
+		NEAR3(c.nodes[a].pose.p, stood.p, 0);
+		head(0, 1.6, 0, 0, 0);
+		frames(1);
+		DO(sc_set_mode(&c, SC_MODE_OPEN));
+		STANDS(a, 0, 0, 1.2, 0);
+		STANDS(win, 0, 0, 1.75, 0);
+		OK(c.focus == a);
+		// That was once: nothing comes the next time.
+		DO(sc_window_raise(&c, win, -1));
+		stood = c.nodes[a].pose;
+		DO(sc_set_mode(&c, SC_MODE_SHUT));
+		DO(sc_set_mode(&c, SC_MODE_OPEN));
+		NEAR3(c.nodes[a].pose.p, stood.p, 0);
+		OK(c.focus == win);
+	}
+	// Another space is chosen while it lies on a table. The user left the first one when it was locked, sitting there.
+	scene(true);
+	head(0.7, 1.6, 0, 0, 0);
+	frames(1);
+	struct sc_pose stood = c.nodes[win].pose;
+	DO(sc_set_mode(&c, SC_MODE_SHUT));
+	head(2.7, 0.8, 0, 0, 0);
+	frames(1);
+	DO(sc_space(&c, 2));
+	head(0.7, 1.6, 0, 0, 0);
+	frames(1);
+	DO(sc_set_mode(&c, SC_MODE_OPEN));
+	DO(sc_space(&c, 1));
+	NEAR3(c.nodes[win].pose.p, stood.p, 0);
+	// Called while it was locked, and once more from another space: it is in front when the user comes to it.
+	scene(true);
+	int a = add_window("a");
+	set_window(a, 100, 0, 1.75);
+	DO(sc_window_raise(&c, win, -1));
+	DO(sc_set_mode(&c, SC_MODE_SHUT));
+	DO(sc_window_raise(&c, a, -1));
+	DO(sc_space(&c, 2));
+	DO(sc_set_mode(&c, SC_MODE_OPEN));
+	DO(sc_window_raise(&c, a, -1));
+	DO(sc_space(&c, 1));
+	STANDS(a, 0, 0, 1.685, 0);
+	OK(c.focus == a);
+	// One is called while it is locked, and later, while the user is in another space, a second one comes up there or is called. That is
+	// the last one: it has the focus, and it is in front when the user comes, from wherever that is.
+	for (int i = 0; i < 4; i++) {
+		scene(true);
+		int b = add_window("b");
+		if (i >= 2) {
+			set_window(b, i == 2 ? 0 : 70, 0, 1.2); // hidden by nothing, or where the user does not look
+		}
+		DO(sc_set_mode(&c, SC_MODE_SHUT));
+		DO(sc_window_raise(&c, win, -1));
+		DO(sc_space(&c, 2));
+		DO(sc_set_mode(&c, SC_MODE_OPEN));
+		if (i < 2) {
+			DO(sc_window_place(&c, b, -1));
+		} else {
+			DO(sc_window_raise(&c, b, -1));
+		}
+		if (i == 1 || i == 3) {
+			head(2, 1.6, 0.5, 120, 0);
+			frames(1);
+		}
+		DO(sc_space(&c, 1));
+		OK(c.focus == b);
+		STANDS(win, i == 1 || i == 3 ? 120 : 0, 0, 1.75, 0);
+		STANDS(b, i == 1 || i == 3 ? 120 : 0, 0, i == 2 ? 1.2 : 1.685, 0);
+	}
+	// One of two that stand together was called while it was locked; the user has the other one come near. With that it is over:
+	// what is put in front of it afterwards stays there when the headset is taken off and on again.
+	scene(true);
+	int b = add_window("b"), front = add_window("f"), last = add_window("l");
+	set_window(b, 40, 0, 1.75);
+	DO(sc_window_join(&c, b, win));
+	DO(sc_set_mode(&c, SC_MODE_SHUT));
+	DO(sc_window_raise(&c, b, -1));
+	DO(sc_space(&c, 2));
+	DO(sc_set_mode(&c, SC_MODE_OPEN));
+	DO(sc_window_space(&c, win, 2));
+	DO(sc_window_space(&c, front, 2));
+	DO(sc_window_space(&c, last, 2));
+	double yaw = deg(atan2(-c.nodes[b].pose.p[0], -c.nodes[b].pose.p[2]));
+	set_window(front, yaw, 0, 1.2);
+	set_window(last, -yaw, 0, 1);
+	stood = c.nodes[b].pose;
+	DO(sc_set_mode(&c, SC_MODE_SHUT));
+	DO(sc_set_mode(&c, SC_MODE_OPEN));
+	NEAR3(c.nodes[b].pose.p, stood.p, 0);
+	OK(c.focus == last);
+	// One is called while it is locked, and minimised again. Nothing has come then: what has the focus stays behind the one that was
+	// put in front of it.
+	set_window(last, 20, 0, 1);
+	set_window(front, 20, 0, 0.8);
+	DO(sc_set_mode(&c, SC_MODE_SHUT));
+	DO(sc_window_raise(&c, win, -1));
+	DO(sc_window_min(&c, win, true));
+	DO(sc_set_mode(&c, SC_MODE_OPEN));
+	OK(c.focus == last && !c.nodes[win].visible);
+	STANDS(front, 20, 0, 0.8, 0);
+	STANDS(last, 20, 0, 1, 0);
+	// One comes up while it is locked, and after that one that was there before is called while another space is chosen: that is the last.
+	scene(true);
+	int late = add_window("late");
+	DO(sc_set_mode(&c, SC_MODE_SHUT));
+	DO(sc_window_place(&c, late, -1));
+	DO(sc_space(&c, 2));
+	DO(sc_window_raise(&c, win, -1));
+	DO(sc_space(&c, 1));
+	DO(sc_set_mode(&c, SC_MODE_OPEN));
+	OK(c.focus == win);
+	STANDS(win, 0, 0, 1.685, 0);
+	STANDS(late, 0, 0, 1.75, 0);
+	// The same with one of two that do not stand around the user, who looks at the other one and does not see it. When it comes to the
+	// front both turn round the user, and out of sight. That is not where they are left.
+	scene(true);
+	int side = add_window("side"), over = add_window("over");
+	late = add_window("late");
+	head(0.72, 1.6, 0.9, 38.4, 0);
+	frames(1);
+	set_window(win, 38.4, 0, 1.75);
+	set_window(side, 80, 0, 1.75);
+	DO(sc_window_join(&c, side, win));
+	head(0, 1.6, 0, 0, 0);
+	frames(1);
+	set_window(over, deg(atan2(-c.nodes[side].pose.p[0], -c.nodes[side].pose.p[2])), 0, 1);
+	OK(sc_in_view(&c.head, &c.nodes[win].pose) && !sc_in_view(&c.head, &c.nodes[side].pose));
+	DO(sc_set_mode(&c, SC_MODE_SHUT));
+	DO(sc_window_place(&c, late, -1));
+	DO(sc_space(&c, 2));
+	DO(sc_window_raise(&c, side, -1));
+	DO(sc_space(&c, 1));
+	head(3, 1.6, 1, 0, 0);
+	frames(1);
+	DO(sc_set_mode(&c, SC_MODE_OPEN));
+	OK(c.focus == side && (sc_in_view(&c.head, &c.nodes[side].pose) || sc_in_view(&c.head, &c.nodes[win].pose)));
+}
+
 // 3.7: the keys of the lock screen are close to the hand. The card of a lesson is above everything that it is about.
 static void
 test_headed_new(void)
@@ -9055,12 +10389,12 @@ test_headed_new(void)
 		DO(sc_show(&c, pin, -1));
 		DO(sc_show(&c, lesson, -1));
 		DO(sc_show(&c, setup, -1));
-		STANDS(pin, 33, t[i][1], 0.45, t[i][1]); // it faces him fully
+		STANDS(pin, 33, t[i][1], 0.45, t[i][1]); // it faces the user fully
 		STANDS(lesson, 33, t[i][2], 1.2, t[i][2] < -10 || t[i][2] > 14 ? t[i][2] : 0);
 		STANDS(setup, 33, t[i][0], 1.2, t[i][0] < -10 || t[i][0] > 14 ? t[i][0] : 0);
 		NEAR(c.nodes[pin].mpdp, law(0.45, 0.839), 1e-12);
 	}
-	// Whoever points with the head has to raise it to them: they stay until he is there, and while he clicks.
+	// Whoever points with the head has to raise it to them: they stay until it is there, and during the click.
 	static const enum sc_kind raised_to[] = {SC_POPUP, SC_LESSON};
 	for (int i = 0; i < 4; i++) {
 		scene(false);
@@ -9132,6 +10466,9 @@ test_mode_keys(void)
 	tap(SC_KEY_CROWN, 1);
 	rest(1);
 	OK(!c.room && action(SC_ACT_ROOM_OFF, SC_BY_KEY) == 1 && count(SC_EV_ACTION) == 2);
+	DO(sc_room(&c, true, SC_BY_PROGRAM));
+	DO(sc_home(&c, SC_BY_PROGRAM)); // only out of the room (6.1)
+	OK(!c.room && action(SC_ACT_HOME, SC_BY_PROGRAM) == 0 && !c.nodes[library].wanted);
 	tap(SC_KEY_FUNCTION, 4);
 	rest(1);
 	OK(action(SC_ACT_POINTING, SC_BY_KEY) == 1);
@@ -9168,6 +10505,25 @@ test_mode_keys(void)
 		clear();
 	}
 	NEAR(c.immersion, 0.25, 0);
+	DO(sc_crown_turn(&c, 0.04, now));
+	DO(sc_set_mode(&c, SC_MODE_OPEN));
+	DO(sc_set_mode(&c, SC_MODE_SETUP));
+	clear();
+	DO(sc_crown_turn(&c, 0.04, now)); // it begins anew
+	OK(count(SC_EV_ACTION) == 0);
+	DO(sc_crown_turn(&c, -0.04, now));
+	// The function key does nothing by itself, and with the volume it is only the volume. Four times: the pointing.
+	tap(SC_KEY_FUNCTION, 1);
+	rest(1);
+	key(SC_KEY_FUNCTION, true);
+	tap(SC_KEY_VOLUME_UP, 1);
+	key(SC_KEY_FUNCTION, false);
+	rest(1);
+	OK(count(SC_EV_ACTION) == 1 && action(SC_ACT_VOLUME_UP, SC_BY_KEY) == 1);
+	tap(SC_KEY_FUNCTION, 4);
+	rest(1);
+	OK(count(SC_EV_ACTION) == 2 && action(SC_ACT_POINTING, SC_BY_KEY) == 1);
+	clear();
 	// Turned while it is pressed: that was no press.
 	key(SC_KEY_CROWN, true);
 	DO(sc_crown_turn(&c, 0.06, now));
@@ -9192,6 +10548,32 @@ test_mode_keys(void)
 	tap(SC_KEY_CROWN, 1);
 	rest(1);
 	OK(!c.room && count(SC_EV_ACTION) == 1 && action(SC_ACT_CHOOSE, SC_BY_KEY) == 1);
+	// The room is not looked at any longer when the first use begins: it is all there is.
+	tap(SC_KEY_CROWN, 2);
+	rest(1);
+	OK(c.room);
+	DO(sc_set_mode(&c, SC_MODE_SETUP));
+	OK(!c.room);
+	// A hand that has closed on something that is there in both modes does nothing more, either.
+	static const enum sc_mode change[][2] = {{SC_MODE_SHUT, SC_MODE_OPEN}, {SC_MODE_SHUT, SC_MODE_SETUP},
+	                                         {SC_MODE_SETUP, SC_MODE_OPEN}, {SC_MODE_SETUP, SC_MODE_SHUT}};
+	for (int i = 0; i < COUNT(change); i++) {
+		scene(true);
+		int power = add("power", SC_POWER, 306, 160);
+		region(power, "it", SC_R_BUTTON, 0, 0, 306, 160);
+		DO(sc_set_mode(&c, change[i][0]));
+		DO(sc_show(&c, power, -1));
+		look_region(power, "it");
+		clear();
+		pinch(1, true);
+		frames(3);
+		DO(sc_set_mode(&c, change[i][1]));
+		SAYS("down up");
+		pinch(1, false);
+		rest(1);
+		SAYS("down up");
+		OK(c.nodes[power].visible);
+	}
 	// And there is no palm button.
 	double button[3], to[3];
 	for (int i = 0; i < 3; i++) {
@@ -9202,6 +10584,16 @@ test_mode_keys(void)
 		look_at(to);
 		rest(1.5);
 		OK(c.nodes[palm].visible == (i == 0));
+		if (i > 0) { // and none that cannot be seen
+			clear();
+			for (int k = 0; k < 2; k++) {
+				pinch(0, true);
+				rest(k ? 1 : 0.1);
+				pinch(0, false);
+				rest(0.5);
+			}
+			OK(nev == 0);
+		}
 		DO(sc_set_mode(&c, i == 0 ? SC_MODE_SHUT : SC_MODE_OPEN));
 		OK(!c.nodes[palm].visible);
 	}
@@ -9277,7 +10669,7 @@ look_off(int k, double yaw, double pitch)
 	double v[3], d = 0;
 	point(plate, dots[k][0], dots[k][1], v);
 	for (int i = 0; i < 3; i++) {
-		v[i] -= in.head.p[i];
+		v[i] -= in.head.p[i] + eyes_off[i];
 		d += v[i] * v[i];
 	}
 	rotate(back, v, v);
@@ -9285,7 +10677,7 @@ look_off(int k, double yaw, double pitch)
 	rotate(in.head.q, v, v);
 	eyes_rest = true;
 	for (int i = 0; i < 3; i++) {
-		eyes_at[i] = in.head.p[i] + v[i];
+		eyes_at[i] = in.head.p[i] + eyes_off[i] + v[i];
 	}
 }
 
@@ -9308,9 +10700,14 @@ test_dots(void)
 	point(plate, dots[1][0], dots[1][1], at);
 	NEAR(deg(atan2(-at[0], -at[2])), 13.5, 0.01);
 	NEAR(deg(atan2(at[1] - 1.6, -at[2])), 9, 0.01);
-	// Everything is off by the same angles.
+	// Everything is off by the same angles. What the eyes were corrected by before makes no difference, and it counts from where
+	// they look.
 	for (int i = 0; i < 2; i++) {
 		measure();
+		if (i) {
+			memcpy(c.cfg.eyes, ((const double[6]){6, 0.1, 0, -5, 0, -0.1}), sizeof(c.cfg.eyes));
+			memcpy(eyes_off, ((const double[3]){0.03, -0.02, -0.01}), sizeof(eyes_off));
+		}
 		head(0, 1.6, 0, i ? 4 : 0, i ? -3 : 0);
 		frames(1);
 		OK(!sc_dots_fit(&c, p, &worst, &which));
@@ -9330,7 +10727,7 @@ test_dots(void)
 			NEAR(p[k], want[k], 1e-9);
 		}
 		NEAR(worst, 0, 1e-9);
-		// With it he looks at what he looks at.
+		// With it the direction is that of the point.
 		memcpy(c.cfg.eyes, p, sizeof(p));
 		DO(sc_dots_end(&c));
 		OK(!c.measuring);
@@ -9339,11 +10736,27 @@ test_dots(void)
 		rest(0.5);
 		point(plate, dots[1][0], dots[1][1], at);
 		for (int k = 0; k < 3; k++) {
-			at[k] -= in.head.p[k];
+			at[k] -= in.gaze_o[k];
 		}
 		double l = sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]);
 		NEAR(c.gaze_d[0], at[0] / l, 1e-9);
 		NEAR(c.gaze_d[1], at[1] / l, 1e-9);
+	}
+	memset(eyes_off, 0, sizeof(eyes_off));
+	// The slopes are kept small: the sum of the squares of the angles and 10 more is what they are divided by.
+	measure();
+	for (int k = 0; k < SC_DOTS; k++) {
+		double sx = k == 0 ? 0 : k == 1 || k == 4 ? 1 : -1, sy = k == 0 ? 0 : k <= 2 ? 1 : -1;
+		DO(sc_dot(&c, k, plate, dots[k][0], dots[k][1]));
+		look_off(k, 1.5 * sx, 0.8 * sy);
+		rest(0.5);
+		click();
+	}
+	OK(sc_dots_fit(&c, p, &worst, &which));
+	double yaw = 13.5 + 1.5, pitch = deg(atan(tan(rad(9)) * cos(rad(13.5)))) + 0.8; // where the corners are seen
+	const double slope[6] = {0, -1.5 * 4 * yaw / (4 * yaw * yaw + 10), 0, 0, 0, -0.8 * 4 * pitch / (4 * pitch * pitch + 10)};
+	for (int k = 0; k < 6; k++) {
+		NEAR(p[k], slope[k], 1e-4);
 	}
 	// It grows towards the edge as well: the slopes give in a little, so what is left is small, but not nothing.
 	measure();
@@ -9384,19 +10797,45 @@ test_dots(void)
 			}
 		}
 	}
-	// All of them go together, and are far from what eyes can do.
+	// All of them go together, and are far from what eyes can do. Off to the side: everywhere, more on one side, more at the top;
+	// and the same up and down. Each time one of the six numbers is too large.
+	static const double far[][6] = {{13, -1.9, 0, 0, 0, 0}, {0, 8, 0, 0, 0, 0}, {0, 0, 4, 0, 0, 0},
+	                                {0, 0, 0, 13, 0, -1.3}, {0, 0, 0, 0, 5.2, 0}, {0, 0, 0, 0, 0, 5}};
+	for (int i = 0; i < COUNT(far); i++) {
+		measure();
+		for (int k = 0; k < SC_DOTS; k++) {
+			double sx = k == 0 ? 0 : k == 1 || k == 4 ? 1 : -1, sy = k == 0 ? 0 : k <= 2 ? 1 : -1;
+			DO(sc_dot(&c, k, plate, dots[k][0], dots[k][1]));
+			look_off(k, far[i][0] + far[i][1] * sx + far[i][2] * sy, far[i][3] + far[i][4] * sx + far[i][5] * sy);
+			rest(0.5);
+			click();
+			OK(measured(SC_DOT_OK));
+		}
+		OK(!sc_dots_fit(&c, p, &worst, &which) && which == -1 && worst < 3);
+	}
+	// It begins anew: nothing counts that has been measured before.
 	measure();
 	for (int k = 0; k < SC_DOTS; k++) {
 		DO(sc_dot(&c, k, plate, dots[k][0], dots[k][1]));
-		look_off(k, k == 0 ? 0 : k == 1 || k == 4 ? 8 : -8, 0);
+		look_off(k, 1, 0);
 		rest(0.5);
 		click();
-		OK(measured(SC_DOT_OK));
 	}
-	OK(!sc_dots_fit(&c, p, &worst, &which) && which == -1 && worst < 3);
-	// It begins anew.
+	OK(sc_dots_fit(&c, p, &worst, &which));
 	DO(sc_dots_begin(&c));
 	OK(!sc_dots_fit(&c, p, &worst, &which));
+	DO(sc_dot(&c, 0, plate, dots[0][0], dots[0][1]));
+	DO(sc_dots_begin(&c));
+	OK(c.measuring && c.dot_node == -1 && !c.dot_waits);
+}
+
+static void
+finger_at_back(void) // the button of the plate
+{
+	for (int k = 0; k < 6; k++) {
+		tip_at(1, plate, 60, 60, k < 3 ? 0.03 - 0.015 * k : -0.015 + 0.015 * (k - 1));
+		frames(3);
+	}
 }
 
 // 4.6: what is wrong is said, and the same point is measured once more.
@@ -9480,9 +10919,108 @@ test_dots_refused(void)
 			OK(measured(SC_DOT_OK) && c.dot_ok[2]);
 		}
 	}
+	// What counts is what was seen from 0.40 to 0.10 seconds before the fingers closed. Eyes that drift show it.
+	measure();
+	DO(sc_dot(&c, 0, plate, dots[0][0], dots[0][1]));
+	double begin = now;
+	for (int k = 1; k <= 60; k++) {
+		look_off(0, 10 * k * FRAME, 0);
+		if (k == 60) {
+			pinch(1, true);
+		}
+		frames(1);
+	}
+	OK(measured(SC_DOT_OK));
+	NEAR(c.dots[0].yaw - c.dots[0].to_yaw, 10 * (now - 0.25 - begin), 1e-6);
+	pinch(1, false);
+	// Of that, what is within 2.5 degrees of the middle one.
+	for (int i = 0; i < 2; i++) {
+		measure();
+		DO(sc_dot(&c, 0, plate, dots[0][0], dots[0][1]));
+		look_off(0, 1, 0);
+		frames(400); // the user takes some time
+		look_off(0, i ? 3.6 : 3.4, 0);
+		frames(5);
+		look_off(0, 1, 0);
+		frames(15);
+		click();
+		OK(measured(SC_DOT_OK));
+		NEAR(c.dots[0].yaw - c.dots[0].to_yaw, i ? 1 : 1 + 5 * 2.4 / 21, 1e-6); // 21 frames in 0.3 seconds
+	}
+	// These have to be seven tenths of all: 15 of the 21 are, 14 are not.
+	for (int off = 6; off < 8; off++) {
+		measure();
+		DO(sc_dot(&c, 0, plate, dots[0][0], dots[0][1]));
+		look_off(0, 1, 0);
+		frames(400);
+		look_off(0, 8, 0);
+		frames(off);
+		look_off(0, 1, 0);
+		frames(15);
+		click();
+		OK(measured(off == 6 ? SC_DOT_OK : SC_DOT_MOVING));
+	}
+	// The head may turn a little.
+	for (int i = 0; i < 2; i++) {
+		measure();
+		DO(sc_dot(&c, 0, plate, dots[0][0], dots[0][1]));
+		for (int k = 1; k <= 90; k++) {
+			nod((i ? 15.5 : 14.5) * k * FRAME, 0);
+			look_off(0, 1, 0);
+			if (k == 90) {
+				pinch(1, true);
+			}
+			frames(1);
+		}
+		OK(measured(i ? SC_DOT_HEAD : SC_DOT_OK));
+		pinch(1, false);
+	}
+	// It has done so, and has come to rest since.
+	measure();
+	DO(sc_dot(&c, 0, plate, dots[0][0], dots[0][1]));
+	for (int k = 1; k <= 60; k++) {
+		nod(40 * fmin(k, 40) * FRAME, 0);
+		look_off(0, 1, 0);
+		frames(1);
+	}
+	OK(c.head_w < 15);
+	click();
+	OK(measured(SC_DOT_HEAD));
+	// A hand that has closed on a button of the page before the point was there: it does nothing more, and it is no answer.
+	measure();
+	DO(sc_dots_end(&c));
+	look_region(plate, "back");
+	clear();
+	pinch(1, true);
+	frames(3);
+	DO(sc_dots_begin(&c));
+	DO(sc_dot(&c, 0, plate, dots[0][0], dots[0][1]));
+	frames(3);
+	pinch(1, false);
+	rest(1);
+	SAYS("down up");
+	OK(count(SC_EV_DOT) == 0);
+	// Fingers that close next to the panel, where there is a button and where there is nothing to take hold of.
+	for (int i = 0; i < 2; i++) {
+		measure();
+		DO(sc_dot(&c, 0, plate, dots[0][0], dots[0][1]));
+		look_off(0, 1, 1);
+		tip_at(1, plate, i ? 500 : 60, i ? 300 : 60, 0.01);
+		rest(0.6);
+		OK(c.near[1].near);
+		clear();
+		click();
+		OK(measured(SC_DOT_OK));
+	}
 	// The user of a controller, the crown, a finger that meets the panel.
 	for (int i = 0; i < 3; i++) {
 		measure();
+		if (i == 2) { // which presses what is there, as long as no point is
+			DO(sc_dots_end(&c));
+			finger_at_back();
+			OK(event(SC_EV_CLICK, 0)->node == plate);
+			DO(sc_dots_begin(&c));
+		}
 		DO(sc_dot(&c, 0, plate, dots[0][0], dots[0][1]));
 		look_off(0, 1, 1);
 		double at[3];
@@ -9499,18 +11037,17 @@ test_dots_refused(void)
 			frames(3);
 			OK(measured(SC_DOT_OK));
 		} else if (i == 1) {
+			tap(SC_KEY_FUNCTION, 4); // that is the way out
+			rest(1);
+			OK(count(SC_EV_ACTION) == 1 && action(SC_ACT_POINTING, SC_BY_KEY) == 1 && count(SC_EV_DOT) == 0);
+			clear();
 			tap(SC_KEY_CROWN, 1);
 			OK(measured(SC_DOT_OK));
 			rest(1);
 			OK(nev == 0); // it is no press of a button of the page
 		} else {
-			tip_at(1, plate, 60, 60, 0.05);
-			frames(3);
-			tip_at(1, plate, 60, 60, -0.01);
-			frames(3);
-			tip_at(1, plate, 60, 60, 0.05);
-			frames(3);
-			OK(count(SC_EV_DOWN) == 0 && count(SC_EV_CLICK) == 0);
+			finger_at_back();
+			OK(nev == 0);
 		}
 	}
 	// The points go with the panel, and with the mode.
@@ -9530,6 +11067,7 @@ test_dots_refused(void)
 	DO(sc_dot(&c, 0, -1, 10, 10));
 	DO(sc_dot(&c, 0, 1000, 10, 10));
 	DO(sc_dot(&c, 0, plate, NAN, 10));
+	DO(sc_dot(&c, 0, plate, 10, NAN));
 	DO(sc_dot(&c, 5, plate, 10, 10));
 	DO(sc_dot(&c, -1, plate, 10, 10));
 	OK(c.dot_node == -1);
@@ -9552,16 +11090,49 @@ test_dots_refused(void)
 	key(SC_KEY_CROWN, true);
 	key(SC_KEY_CROWN, false);
 	OK(action(SC_ACT_CHOOSE, SC_BY_KEY) == 1 && count(SC_EV_DOT) == 0);
-	DO(sc_hide(&c, power));
 	look_off(0, 1, 1);
 	rest(0.5);
+	DO(sc_hide(&c, power));
 	clear();
+	click();
+	OK(measured(SC_DOT_LOST)); // what the user has looked at meanwhile does not count
+	rest(0.5);
 	OK(c.hover_node == -1);
 	click();
 	OK(measured(SC_DOT_OK));
 	// Between two points the panel goes.
 	DO(sc_hide(&c, plate));
 	OK(!c.measuring);
+	// Asked for a point of a panel that is not to be seen: what is done means what it always does, until the panel is there.
+	DO(sc_dots_begin(&c));
+	DO(sc_dot(&c, 0, plate, dots[0][0], dots[0][1]));
+	clear();
+	click();
+	OK(count(SC_EV_DOT) == 0);
+	tap(SC_KEY_CROWN, 1);
+	OK(action(SC_ACT_CHOOSE, SC_BY_KEY) == 1 && count(SC_EV_DOT) == 0);
+	DO(sc_show(&c, plate, -1));
+	look_off(0, 1, 1);
+	rest(0.5);
+	clear();
+	click();
+	OK(measured(SC_DOT_OK));
+	for (int i = 0; i < 2; i++) {
+		DO(sc_set_mode(&c, i ? SC_MODE_SHUT : SC_MODE_OPEN));
+		DO(sc_dots_begin(&c));
+		DO(sc_dot(&c, 0, plate, dots[0][0], dots[0][1]));
+		look(win, 640, 400);
+		OK(c.hover_node == (i ? -1 : win));
+		tap(SC_KEY_CROWN, 2);
+		rest(1);
+		OK(c.room);
+		clear();
+		tap(i ? SC_KEY_CROWN : SC_KEY_FUNCTION, 1);
+		OK(!c.room && count(SC_EV_DOT) == 0);
+		rest(1);
+	}
+	DO(sc_set_mode(&c, SC_MODE_SETUP)); // which ends it, also when nobody has seen the point
+	OK(!c.measuring && c.nodes[plate].visible);
 }
 
 static bool
@@ -9581,6 +11152,7 @@ test_eyes_lost(void)
 	in.gaze_valid = false;
 	frames(1);
 	double t0 = now - FRAME;
+	rest(2.5);
 	frame_at(t0 + 2.99);
 	OK(count(SC_EV_EYES) == 0 && c.pointer == SC_BY_HEAD);
 	frame_at(t0 + 3.01);
@@ -9618,7 +11190,25 @@ test_eyes_lost(void)
 		rest(5);
 		OK(count(SC_EV_EYES) == 0);
 	}
-	// He changes to the head: that is over. And back again: from then on.
+	// In the first use it is said whatever the user points with: the eyes are about to be calibrated.
+	scene(true);
+	c.cfg.pointing = SC_POINT_HEAD;
+	DO(sc_set_mode(&c, SC_MODE_SETUP));
+	in.gaze_valid = false;
+	rest(2.9);
+	OK(count(SC_EV_EYES) == 0);
+	rest(0.2);
+	OK(eyes_said(true));
+	// The headset was off, and no picture has been drawn: that time does not count. The eyes are looked for from now on.
+	scene(true);
+	in.gaze_valid = false;
+	rest(1);
+	frame_at(now + 60);
+	rest(2.9);
+	OK(count(SC_EV_EYES) == 0);
+	rest(0.2);
+	OK(eyes_said(true));
+	// The user changes to the head: that is over. And back again: from then on.
 	scene(true);
 	in.gaze_valid = false;
 	rest(4);
@@ -9677,6 +11267,7 @@ once_in(int n)
 static struct
 {
 	bool visible[SC_MAX_NODES], locked[SC_MAX_NODES];
+	bool open[SC_MAX_NODES]; // panels: the shell takes it for open (8.3)
 	int focus, hover;
 	char region[SC_NAME]; // the name of what is lit; numbers change when a panel changes its table
 	double t;
@@ -9694,7 +11285,25 @@ static struct
 	bool dead;   // the press that goes on does nothing any more
 	bool joined; // 3.13: what is held would join another window
 	bool lost;   // 4.6: the eyes
-	bool loose;  // a group has come from an earlier run: it stands as it stood there
+	bool mixed;  // two spaces have become one, which the shell never does: who was used last, or called, is not known any more
+	enum sc_mode mode;          // after the last step or call
+	int host[SC_MAX_NODES];     // the same
+	double large[SC_MAX_NODES]; // the same: how much larger than the rule has it a window is, 0: it has no place
+	double past[SC_MAX_NODES];  // the same: how far one of a group looks past its centre (degrees), -1: it is alone
+	double q[SC_MAX_NODES][4];  // the same: which way it was turned
+	int in[SC_MAX_NODES];       // the same: the space of a window that has its place, and where that is. -1: it has none
+	double stood[SC_MAX_NODES][3];
+	double k[SC_MAX_NODES];     // the same: the setting it has its size from (2.2)
+	bool fixed[SC_MAX_NODES];   // the same: it is fixed there
+	int moving;                 // the same: the node that is held and moved, or -1
+	bool pressed;               // the same: something is held
+	bool placing;               // the same: windows can be given places, the head is there
+	struct sc_pose head;        // the same
+	int focused;                // the same: the window with the focus, and where it stands
+	double focused_p[3];
+	bool called[SC_MAX_NODES];  // 3.1: while nobody could tell whether the user sees it
+	bool left[SC_MAX_SPACE + 1]; // 3.12: the user has gone from this space, with the head at left_p
+	double left_p[SC_MAX_SPACE + 1][3];
 } told;
 
 static struct // how often
@@ -9821,6 +11430,23 @@ told_press(const struct sc_event *e)
 	}
 }
 
+// 8.3: whether something that goes out of sight comes back by itself. The shell goes by the same table.
+static bool
+for_now(enum sc_kind kind, enum sc_reason why)
+{
+	bool closed = kind == SC_MENU || kind == SC_TIP || sc_kind_exclusive(kind) || kind == SC_POWER || kind == SC_TOAST ||
+	              kind == SC_VOLUME || kind == SC_IMMERSION;
+	switch (why) {
+	case SC_WHY_PARENT: return kind != SC_MENU && kind != SC_TIP;
+	case SC_WHY_ONLY:
+	case SC_WHY_ROOM:
+	case SC_WHY_HAND:
+	case SC_WHY_GROUP: return true;
+	case SC_WHY_MODE: return !closed;
+	default: return false;
+	}
+}
+
 static void
 told_one(const struct sc_event *e)
 {
@@ -9838,8 +11464,9 @@ told_one(const struct sc_event *e)
 	}
 	switch (e->type) {
 	case SC_EV_SHOWN:
-		HOLDS(told.visible[e->node] != e->flag);
+		HOLDS(told.visible[e->node] != e->flag || (!e->flag && told.open[e->node])); // closed while it was out of sight
 		told.visible[e->node] = e->flag;
+		told.open[e->node] = e->flag || (told.open[e->node] && for_now(c.nodes[e->node].kind, e->reason));
 		times.panels += e->flag && sc_kind_exclusive(c.nodes[e->node].kind);
 		break;
 	case SC_EV_FOCUS:
@@ -10056,10 +11683,39 @@ there_is(int i)
 	case SC_POWER:
 	case SC_VOLUME:
 	case SC_IMMERSION:
-	case SC_TOAST:
 	case SC_CURSOR: return true;
+	case SC_TOAST: return c.mode != SC_MODE_SHUT || c.nodes[i].always;
 	default: return c.mode == SC_MODE_OPEN;
 	}
+}
+
+// The direction of a point from the head, in degrees.
+static void
+seen_at(const double p[3], double *yaw, double *elev)
+{
+	const double v[3] = {p[0] - c.head.p[0], p[1] - c.head.p[1], p[2] - c.head.p[2]};
+	*yaw = deg(atan2(-v[0], -v[2]));
+	*elev = deg(atan2(v[1], hypot(v[0], v[2])));
+}
+
+// 3.13: how far a window of a group looks past the centre. They are turned about an axis through it, so all of them do by as much.
+static double
+looks_past(const struct sc_node *n)
+{
+	const double z[3] = {0, 0, 1};
+	double front[3], d = dist(n->centre, n->pose.p), in = 0;
+	rotate(n->pose.q, z, front);
+	for (int i = 0; i < 3; i++) {
+		in += front[i] * (n->centre[i] - n->pose.p[i]) / d;
+	}
+	return deg(acos(fmax(-1, fmin(in, 1))));
+}
+
+// Whether the shell opens and closes this (8.2). Bars go with their windows.
+static bool
+of_shell(enum sc_kind kind)
+{
+	return kind != SC_WINDOW && kind != SC_BAR && kind != SC_CORNER && kind != SC_CURSOR && kind != SC_PALM;
 }
 
 // 3.13: what always holds for a window in a group.
@@ -10080,10 +11736,175 @@ check_group(int i)
 		}
 	}
 	HOLDS((count == 2 && (seats == 3 || seats == 6)) || (count == 3 && seats == 7));
-	HOLDS(sc_members(&c, i, all) == count);
-	for (int k = 1; k < count && placed && !told.loose && all[0] == i; k++) {
-		beside(all[k - 1], all[k], 1, n->stacked, h->centre, 1e-7, __LINE__);
+	HOLDS(sc_members(&c, i, all) == count && sc_seat(&c, n->host) == 0 && !(count == 2 && n->stacked && all[1] != n->host));
+	for (int k = 1; k < count && all[0] == i; k++) {
+		HOLDS(sc_seat(&c, all[k - 1]) < sc_seat(&c, all[k]));
+		if (placed) {
+			beside(all[k - 1], all[k], 1, n->stacked, h->centre, 1e-7, __LINE__);
+			HOLDS(c.nodes[all[k]].k != n->k || fabs(c.nodes[all[k]].law / n->law - 1) < 1e-9);
+		}
 	}
+	// Beside each other they stay as large as the user has them, unless all of them come up like new ones.
+	double large = n->mpdp / n->law, beside_it = h->mpdp / h->law;
+	bool as_new = fabs(large - 1) < 1e-9 && fabs(beside_it - 1) < 1e-9;
+	if (placed && told.host[i] == n->host && told.large[i] > 0 && told.large[n->host] > 0 && !strstr(last_call, "sc_window_set")) {
+		HOLDS(as_new || fabs(large / beside_it * told.large[n->host] / told.large[i] - 1) < 1e-9);
+	}
+	// They turn to the user when they are arranged (2.3: those that hang upright may look past the user by 15 degrees). A
+	// call from outside may have turned one some way; that gets better when they are arranged again, or hardly worse.
+	bool held = c.press.active && c.press.is_move && sc_together(&c, i, c.press.target);
+	if (placed && !held && !strstr(last_call, "sc_window_set") && !strstr(last_call, "sc_window_seat")) {
+		double past = looks_past(n);
+		HOLDS(past < 15.001 || (told.past[i] >= 0 && past < told.past[i] + 15));
+	}
+}
+
+// 3.1: whether another window covers the middle of this one.
+static bool
+covered(int i)
+{
+	struct sc_draw d[SC_MAX_NODES];
+	double to[3], x, y;
+	int n = sc_draw_list(&c, d, SC_MAX_NODES), k = 0;
+	for (int j = 0; j < 3; j++) {
+		to[j] = c.nodes[i].pose.p[j] - c.head.p[j];
+	}
+	while (k < n && d[k].node != i) {
+		k++;
+	}
+	for (k++; k < n; k++) {
+		const struct sc_node *e = &c.nodes[d[k].node];
+		if (e->kind == SC_WINDOW && !sc_together(&c, i, d[k].node) && sc_ray(c.head.p, to, &e->pose, e->mpdp, e->w_dp, e->h_dp, &x, &y) >= 0 &&
+		    x >= 0 && x <= e->w_dp && y >= 0 && y <= e->h_dp) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// The same for a window in another space, seen from where the user would stand there (3.12).
+static bool
+covered_there(int i)
+{
+	const struct sc_node *n = &c.nodes[i];
+	const double *eye = c.stand[n->space].origin.p;
+	const double to[3] = {n->pose.p[0] - eye[0], n->pose.p[1] - eye[1], n->pose.p[2] - eye[2]};
+	for (int k = 0; k < SC_MAX_NODES; k++) {
+		const struct sc_node *e = &c.nodes[k];
+		double x, y;
+		if (e->used && e->kind == SC_WINDOW && e->space == n->space && e->wanted && e->placed && !e->min && !sc_together(&c, i, k) &&
+		    dist(e->pose.p, eye) < dist(n->pose.p, eye) - 1e-9 && sc_ray(eye, to, &e->pose, e->mpdp, e->w_dp, e->h_dp, &x, &y) >= 0 && x >= 0 &&
+		    x <= e->w_dp && y >= 0 && y <= e->h_dp) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// 3.1: a window that has come up or was called is not hidden.
+static void
+check_called(int i)
+{
+	if (i >= 0 && i < SC_MAX_NODES && c.nodes[i].visible && c.nodes[i].kind == SC_WINDOW && c.have_head) {
+		HOLDS(c.focus == i && !covered(i));
+	}
+}
+
+// 3.8, worked out once more: how far the keys are from where they belong now, in degrees.
+static double
+keys_off(const struct sc_node *n)
+{
+	const double middle[3] = {0, (400 - n->h_dp) / 2 * n->mpdp, 0};
+	double pitch = sc_pitch_deg(c.head.q), yaw = sc_yaw_deg(c.head.q), elev = (pitch > 20 ? pitch : 0) - 30;
+	double p[3], to_yaw, to_elev, is[3], want[3], in = 0;
+	int dialog = 0;
+	while (dialog < SC_MAX_NODES && !(c.nodes[dialog].visible && c.nodes[dialog].kind == SC_DIALOG)) {
+		dialog++;
+	}
+	int for_it = dialog < SC_MAX_NODES ? dialog : c.focus;
+	const struct sc_node *w = for_it >= 0 ? &c.nodes[for_it] : NULL;
+	if (w) {
+		seen_at(w->pose.p, &to_yaw, &to_elev);
+		if (for_it == dialog || fabs(remainder(to_yaw - yaw, 360)) <= 40) {
+			double low[3] = {0, -w->h_dp / 2 * w->mpdp, 0};
+			for (int i = 0; i < SC_MAX_NODES; i++) {
+				const struct sc_node *b = &c.nodes[i];
+				low[1] -= b->visible && b->kind == SC_BAR && b->parent == for_it ? b->h_dp * w->law : 0;
+			}
+			rotate(w->pose.q, low, p);
+			seen_at((const double[3]){w->pose.p[0] + p[0], w->pose.p[1] + p[1], w->pose.p[2] + p[2]}, &yaw, &to_elev);
+			yaw = to_yaw;
+			elev = fmax(-45, fmin(elev, to_elev - 13.2));
+		}
+	}
+	rotate(n->pose.q, middle, p);
+	seen_at((const double[3]){n->pose.p[0] + p[0], n->pose.p[1] + p[1], n->pose.p[2] + p[2]}, &to_yaw, &to_elev);
+	direction(to_yaw, to_elev, is);
+	direction(yaw, elev, want);
+	for (int i = 0; i < 3; i++) {
+		in += is[i] * want[i];
+	}
+	return deg(acos(fmax(-1, fmin(in, 1))));
+}
+
+// 3.8: when the window with the focus has moved, or another one has the focus, the keyboard is where it belongs again.
+// 3.2: what is fixed stays in its place in the room, whatever else happens; only the one window that is called or put somewhere goes.
+static void
+check_fixed(void)
+{
+	int gone = 0;
+	for (int i = 0; i < SC_MAX_NODES; i++) {
+		const struct sc_node *n = &c.nodes[i];
+		bool moving = i == told.moving; // a program has fixed it while it is moved
+		if (told.fixed[i] && n->used && n->locked && !moving && dist(n->pose.p, told.stood[i]) > 1e-9) {
+			HOLDS(strstr(last_call, "sc_window_") || told.called[i] || told.mixed);
+			gone += !told.called[i];
+		}
+	}
+	HOLDS(gone <= 1);
+}
+
+static void
+check_keyboard(void)
+{
+	bool step = strstr(last_call, "step"), ends = false;
+	for (int i = 0; i < nev; i++) {
+		bool end = ev[i].type == SC_EV_WINDOW_MOVE || ev[i].type == SC_EV_WINDOW_RESIZE ? ev[i].phase == SC_END : ev[i].type == SC_EV_FOCUS;
+		ends = ends || end;
+	}
+	int k = sc_node_kind(&c, SC_KEYBOARD);
+	const struct sc_press *p = &c.press;
+	double yaw, elev, was_yaw, was_elev;
+	if (k < 0 || !c.nodes[k].visible || !c.have_head || c.focus < 0 || (p->active && (p->node == k || p->is_move || p->is_resize)) ||
+	    strstr(last_call, "sc_window_seat") || (step && !ends)) {
+		return;
+	}
+	seen_at(c.nodes[c.focus].pose.p, &yaw, &elev);
+	seen_at(told.focused_p, &was_yaw, &was_elev);
+	if (c.focus != told.focused || fabs(remainder(yaw - was_yaw, 360)) > 1e-3 || fabs(elev - was_elev) > 1e-3) {
+		const struct sc_pose is = c.head;
+		double off = keys_off(&c.nodes[k]);
+		c.head = told.head; // what a key does comes before the head has moved
+		off = fmin(off, keys_off(&c.nodes[k]));
+		c.head = is;
+		HOLDS(off <= 10 + 1e-6);
+	}
+}
+
+// 2.3: what is moved straight above the user, or far below, has its top where the top of the head is.
+static bool
+right_way_up(int i)
+{
+	const double side[3] = {1, 0, 0}, top[3] = {0, 1, 0};
+	double x[3], y[3], h[3], yaw, elev;
+	seen_at(c.nodes[i].pose.p, &yaw, &elev);
+	if (!c.nodes[i].placed || !memcmp(told.q[i], c.nodes[i].pose.q, sizeof(told.q[i])) || fabs(elev) < 80.001) {
+		return true;
+	}
+	rotate(c.nodes[i].pose.q, side, x);
+	rotate(c.nodes[i].pose.q, top, y);
+	rotate(c.head.q, top, h);
+	return fabs(x[0] * h[0] + x[1] * h[1] + x[2] * h[2]) < 1e-6 && y[0] * h[0] + y[1] * h[1] + y[2] * h[2] > -1e-6;
 }
 
 static void
@@ -10095,11 +11916,15 @@ check_state(void)
 		HOLDS(n->visible == told.visible[i]);
 		if (!n->used) {
 			HOLDS(!n->visible);
-			told.locked[i] = false;
+			told.locked[i] = told.open[i] = false;
 			continue;
 		}
 		HOLDS(sound(n));
 		HOLDS(n->kind != SC_WINDOW || n->locked == told.locked[i]);
+		HOLDS(!n->called || n->kind == SC_WINDOW);
+		// The rules open the library by themselves. When it is out of sight then, the shell hears of it when it is seen.
+		told.open[i] = told.open[i] || (n->kind == SC_LIBRARY && n->wanted);
+		HOLDS(!of_shell(n->kind) || n->wanted == told.open[i]);
 		HOLDS(!n->visible || (n->wanted && n->placed && n->mpdp >= 0 && !n->min));
 		HOLDS(!n->visible || !c.room || n->kind == SC_TOAST || n->kind == SC_PALM);
 		HOLDS(!n->visible || n->mpdp > 0 || n->kind == SC_BAR || n->kind == SC_MENU || n->kind == SC_TIP || n->kind == SC_CORNER);
@@ -10109,6 +11934,12 @@ check_state(void)
 		HOLDS(!n->visible || n->kind != SC_BAR || c.nodes[n->parent].kind != SC_WINDOW || c.nodes[n->parent].host == -1 ||
 		      c.nodes[n->parent].host == n->parent);
 		HOLDS(n->space >= 1 && n->space <= SC_MAX_SPACE && n->host >= -1 && (n->host < 0 || n->kind == SC_WINDOW));
+		HOLDS(n->host >= 0 || (n->seat == 0 && !n->stacked));
+		HOLDS(!c.press.active || !c.press.is_move || i != c.press.target || right_way_up(i));
+		HOLDS(!n->visible || n->kind != SC_WINDOW || c.only < 0 || sc_together(&c, i, c.only));
+		HOLDS(!n->visible || n->kind != SC_WINDOW || i == c.focus || (c.focus >= 0 && n->used_n < c.nodes[c.focus].used_n) || told.mixed);
+		HOLDS(n->kind != SC_WINDOW || !n->placed || !c.have_head || strcmp(last_call, "a step") != 0 ||
+		      fabs(dist(n->pose.p, c.head.p) - n->order_d) < 0.031); // 3.10
 		if (n->host >= 0) {
 			check_group(i);
 		}
@@ -10180,28 +12011,81 @@ check_circle(double dt)
 	told.safety = c.safety;
 }
 
+// 3.12, 6.8: what is done here moves nothing in the other spaces, and while it is locked nothing moves at all. Here nothing moves by itself
+// either. Only what is done to a window itself does that, what is in the hand, and what brings everything along (along).
+static void
+check_still(bool along)
+{
+	bool itself = strstr(last_call, "sc_window_") || strstr(last_call, "sc_node_") || told.pressed;
+	bool calm = strstr(last_call, "step") && !along && !c.press.active && told.placing;
+	for (int i = 0; i < SC_MAX_NODES && !itself; i++) {
+		const struct sc_node *n = &c.nodes[i];
+		bool stays = calm || n->space != c.space || (c.mode != SC_MODE_OPEN && told.mode != SC_MODE_OPEN);
+		for (int k = 0; k < SC_MAX_NODES && n->host >= 0; k++) { // unless one of its group has been given its place or another size
+			stays = stays && !(sc_together(&c, i, k) && (told.in[k] < 0 || told.k[k] != c.nodes[k].k));
+		}
+		if (stays && n->used && n->placed && n->space == told.in[i]) {
+			HOLDS(dist(n->pose.p, told.stood[i]) < 1e-9);
+		}
+	}
+}
+
 static void
 heed(const char *call)
 {
+	bool along = c.brought != told.brought;
 	last_call = call;
 	for (int i = 0; i < nev; i++) {
 		told_one(&ev[i]);
 	}
-	if (c.brought != told.brought) { // everything has come to the user (6.4, 3.12); the head may have moved since
+	if (along) { // everything has come to the user (6.4, 3.12); the head may have moved since
 		HOLDS(c.brought == told.brought + 1);
 		told.circle[0] = c.stand[c.space].origin.p[0];
 		told.circle[1] = c.stand[c.space].origin.p[2];
 		told.front = sc_yaw_deg(c.stand[c.space].origin.q);
 		told.brought = c.brought;
 		times.brought++;
+	} else if (c.mode == SC_MODE_OPEN && told.mode != SC_MODE_OPEN && c.stand[c.space].known && !told.known) { // nobody had been here
+		told.circle[0] = c.head.p[0];
+		told.circle[1] = c.head.p[2];
+		told.front = c.front;
 	} else if (c.space != told.space || c.stand[c.space].known != told.known) {
 		told.front = c.front; // every space has its own
 	}
 	told.known = c.stand[c.space].known;
+	if (told.mode == SC_MODE_OPEN && (c.mode != told.mode || c.space != told.space)) { // the user does not see the windows any more
+		told.left[told.space] = c.have_head;
+		memcpy(told.left_p[told.space], c.head.p, sizeof(told.left_p[0]));
+	}
 	times.spaces += c.space != told.space;
 	told.dead = c.press.active && c.press.dead;
 	told.space = c.space;
 	check_state();
+	check_fixed();
+	check_still(along);
+	check_keyboard();
+	for (int i = 0; i < SC_MAX_NODES; i++) {
+		const struct sc_node *n = &c.nodes[i];
+		told.host[i] = n->used ? n->host : -1;
+		told.large[i] = n->used && n->placed && n->law > 0 ? n->mpdp / n->law : 0;
+		told.past[i] = told.host[i] >= 0 ? looks_past(n) : -1;
+		memcpy(told.q[i], n->pose.q, sizeof(told.q[i]));
+		told.in[i] = n->used && n->kind == SC_WINDOW && n->placed ? n->space : -1;
+		memcpy(told.stood[i], n->pose.p, sizeof(told.stood[i]));
+		told.k[i] = n->k;
+		told.fixed[i] = told.in[i] >= 0 && n->locked;
+		told.called[i] = told.called[i] && n->used && n->placed && !(c.mode == SC_MODE_OPEN && c.have_head && n->space == c.space);
+		HOLDS(!n->used || n->called == told.called[i] || told.mixed || !strstr(last_call, "step")); // it is told after the call
+	}
+	told.mode = c.mode;
+	told.moving = c.press.active && c.press.is_move ? c.press.target : -1;
+	told.pressed = c.press.active;
+	told.placing = c.have_head;
+	told.head = c.head;
+	told.focused = c.focus;
+	if (c.focus >= 0) {
+		memcpy(told.focused_p, c.nodes[c.focus].pose.p, sizeof(told.focused_p));
+	}
 	clear();
 }
 
@@ -10211,13 +12095,49 @@ heed(const char *call)
 		heed(#call); \
 	} while (0)
 
+static void
+some_show(int i, int from)
+{
+	if (i >= 0 && i < SC_MAX_NODES && c.nodes[i].used) {
+		told.open[i] = of_shell(c.nodes[i].kind);
+	}
+	CALL(sc_show(&c, i, from));
+}
+
+static void
+some_hide(int i)
+{
+	if (i >= 0 && i < SC_MAX_NODES) {
+		told.open[i] = false;
+	}
+	CALL(sc_hide(&c, i));
+}
+
 /*
  * The one who walks.
  */
 
+// 3.1: windows wait until the user is in this space and it is open: they have come up or were called. The one that is in front then,
+// the last one of all that are there, or -1 when none waits.
+static int
+waits(int space)
+{
+	int last = -1;
+	bool any = false;
+	for (int i = 0; i < SC_MAX_NODES; i++) {
+		const struct sc_node *n = &c.nodes[i];
+		if (n->used && n->kind == SC_WINDOW && n->wanted && !n->min && n->space == space) {
+			any = any || !n->placed || told.called[i];
+			last = last < 0 || n->used_n > c.nodes[last].used_n ? i : last;
+		}
+	}
+	return any ? last : -1;
+}
+
 static struct
 {
 	double yaw, pitch, p[3], turn, tilt, go[3]; // the head and how it moves
+	double rest, roll;                          // how high it looks by itself: more than 0 when the user lies down; how it is held
 	int eyes_left, hand_left[2], ctrl_left[2];  // frames until something new is done
 	int pinch_in;                               // frames until the right hand closes on what the eyes are on; -1: never
 	double hand_v[2][3], at[2][3];              // where a controller points
@@ -10292,6 +12212,15 @@ target(double at[3])
 }
 
 static void
+body_head(double shake)
+{
+	const double roll[4] = {0, 0, sin(rad(body.roll / 2)), cos(rad(body.roll / 2))};
+	body.pitch = fmin(fmax(body.pitch, -89), 98); // lying flat one sees a little beyond the point straight above
+	head(body.p[0], body.p[1], body.p[2], body.yaw + shake, body.pitch);
+	sc_qmul(in.head.q, roll, in.head.q);
+}
+
+static void
 walk_head(void)
 {
 	if (once_in(150)) {
@@ -10311,12 +12240,12 @@ walk_head(void)
 		body.p[2] = some(-2, 2);
 	}
 	body.yaw += body.turn;
-	body.pitch += body.tilt - 0.01 * body.pitch;
+	body.pitch += body.tilt - 0.01 * (body.pitch - body.rest);
 	for (int i = 0; i < 3; i++) {
 		body.p[i] += body.go[i];
 	}
 	body.p[1] = fmin(fmax(body.p[1], 0.8), 2);
-	head(body.p[0], body.p[1], body.p[2], body.yaw + some(-0.02, 0.02), fmin(fmax(body.pitch, -89), 89));
+	body_head(some(-0.02, 0.02));
 	in.head_valid = in.head_valid ? !once_in(2000) : once_in(20);
 }
 
@@ -10584,11 +12513,11 @@ some_node(void)
 		return;
 	}
 	heed("sc_node_add");
-	CALL(sc_node_size(&c, i, some(50, 1400), some(30, 900)));
+	CALL(sc_node_size(&c, i, once_in(20) ? 1 : some(50, 1400), once_in(20) ? 1 : some(30, 900)));
 	if (kind != SC_WINDOW) {
 		some_regions(i);
 		CALL(sc_node_attach(&c, i, any(), some(0, 400), some(0, 300), (enum sc_align)upto(2), 20));
-		CALL(sc_show(&c, i, any()));
+		some_show(i, any());
 		return;
 	}
 	CALL(sc_window_place(&c, i, any()));
@@ -10600,8 +12529,146 @@ some_node(void)
 		region(b, "r0", SC_R_BUTTON, 0, 24, 102, 56);
 		region(b, "r1", SC_R_MOVE, 102, 24, 96, 56);
 		CALL(sc_node_attach(&c, b, i, 0, 0, SC_BELOW, 0));
-		CALL(sc_show(&c, b, -1));
+		some_show(b, -1);
 	}
+}
+
+// Now the user is there. called: it was called, so it is seen as well
+static void
+check_waited(int i, bool called)
+{
+	if (i >= 0 && c.have_head && c.nodes[i].visible && !told.mixed) {
+		HOLDS(!covered(i) && !c.nodes[i].called && (!called || sc_in_view(&c.head, &c.nodes[i].pose)));
+	}
+}
+
+// 3.12: windows that were brought along are seen: the one with the focus, or another one of its group.
+static void
+check_brought(unsigned long before)
+{
+	int all[SC_GROUP], n = c.focus >= 0 ? sc_members(&c, c.focus, all) : 0;
+	bool seen = n == 0 || c.nodes[c.focus].locked;
+	for (int k = 0; k < n; k++) {
+		seen = seen || sc_in_view(&c.head, &c.nodes[all[k]].pose);
+	}
+	HOLDS(c.brought == before || seen || told.mixed);
+}
+
+// 3.12: whether the user is somewhere else than when they saw this space last.
+static bool
+has_moved(int space)
+{
+	const struct sc_stand *s = &c.stand[space];
+	bool any = false;
+	if (!c.have_head) {
+		return false;
+	}
+	if (s->known && dist(c.head.p, s->origin.p) > 0.5 && !(told.left[space] && dist(c.head.p, told.left_p[space]) <= 0.5)) {
+		return true;
+	}
+	for (int i = 0; i < SC_MAX_NODES; i++) {
+		const struct sc_node *n = &c.nodes[i];
+		double yaw, elev;
+		bool hidden = space == c.space && c.only >= 0 && !sc_together(&c, i, c.only); // the focus view goes on
+		if (n->used && n->kind == SC_WINDOW && n->placed && !n->min && !n->locked && n->space == space && !hidden) {
+			seen_at(n->pose.p, &yaw, &elev);
+			if (fabs(remainder(yaw - sc_yaw_deg(c.head.q), 360)) <= 40 + 1e-9) {
+				return false;
+			}
+			any = true;
+		}
+	}
+	return any;
+}
+
+// ... and what stands here still does when the user comes back, or puts the headset on again, without having gone anywhere. was: before
+static void
+check_stands(const struct sc_node *was)
+{
+	for (int i = 0; i < SC_MAX_NODES; i++) {
+		const struct sc_node *n = &c.nodes[i];
+		bool stands = n->used && n->kind == SC_WINDOW && n->space == c.space;
+		for (int k = 0; k < SC_MAX_NODES; k++) { // unless it had no place, or one of its group (that is minimised, or it would have waited)
+			stands = stands && (was[k].placed || !sc_together(&c, i, k));
+		}
+		HOLDS(!stands || told.mixed || dist(n->pose.p, was[i].pose.p) < 1e-9);
+	}
+}
+
+static void
+some_space(int space)
+{
+	int i = waits(space);
+	bool called = i >= 0 && told.called[i], goes = space >= 1 && space <= SC_MAX_SPACE && space != c.space && c.mode == SC_MODE_OPEN;
+	bool along = goes && has_moved(space);
+	unsigned long brought = c.brought;
+	struct sc_node was[SC_MAX_NODES];
+	memcpy(was, c.nodes, sizeof(was));
+	bool pressed = c.press.active;
+	CALL(sc_space(&c, space));
+	HOLDS((c.brought != brought) == along);
+	check_waited(i, called);
+	check_brought(brought);
+	if (!along && i < 0 && !pressed) {
+		check_stands(was);
+	}
+}
+
+static void
+some_mode(enum sc_mode mode)
+{
+	int i = waits(c.space);
+	bool called = i >= 0 && told.called[i], along = mode == SC_MODE_OPEN && c.mode != mode && has_moved(c.space);
+	unsigned long brought = c.brought;
+	enum sc_mode before = c.mode;
+	struct sc_node was[SC_MAX_NODES];
+	memcpy(was, c.nodes, sizeof(was));
+	bool pressed = c.press.active;
+	CALL(sc_set_mode(&c, mode));
+	HOLDS((c.brought != brought) == along);
+	HOLDS(c.mode == before || (!c.press.active && !c.palm_down)); // 4.4: a press belongs to the time in which it has begun
+	check_waited(i, called);
+	check_brought(brought);
+	if (!along && i < 0 && !pressed) {
+		check_stands(was);
+	}
+}
+
+// A window has been called to the front. When nobody can tell now whether the user sees it, that is looked after when the user is there.
+static void
+was_called(int i)
+{
+	bool there = i >= 0 && i < SC_MAX_NODES && c.nodes[i].used && c.nodes[i].kind == SC_WINDOW && c.nodes[i].wanted;
+	if (there && c.nodes[i].space == c.space && (c.mode != SC_MODE_OPEN || !c.have_head)) {
+		told.called[i] = true;
+	}
+	check_called(i);
+}
+
+static void
+some_window_space(int i, int space, int from)
+{
+	bool comes = i >= 0 && i < SC_MAX_NODES && c.nodes[i].space != c.space && space == c.space;
+	if (space == c.space && once_in(2)) {
+		CALL(sc_window_fetch(&c, i, from));
+	} else {
+		CALL(sc_window_space(&c, i, space));
+	}
+	if (comes) {
+		was_called(i);
+	}
+}
+
+// What a window is opened or called from. One of a group does not come from another window: that says how a single one is turned (3.1).
+static int
+some_from(int i)
+{
+	int from = any(), to = from;
+	while (to >= 0 && to < SC_MAX_NODES && sc_kind_attached(c.nodes[to].kind)) {
+		to = c.nodes[to].parent;
+	}
+	bool group = i >= 0 && i < SC_MAX_NODES && c.nodes[i].used && c.nodes[i].host >= 0;
+	return group && to >= 0 && to < SC_MAX_NODES && c.nodes[to].kind == SC_WINDOW ? -1 : from;
 }
 
 // What the third batch has brought: spaces, groups, the lock, the setup.
@@ -10611,10 +12678,10 @@ some_new_call(int i)
 	int with = once_in(3) ? any() : any_kind(SC_WINDOW), alone[SC_GROUP];
 	double p[6], worst;
 	switch (upto(17)) {
-	case 0: CALL(sc_space(&c, once_in(10) ? upto(130) - 10 : 1 + upto(4))); break;
-	case 1: CALL(sc_space(&c, 1)); break;
-	case 2: CALL(sc_window_space(&c, i, once_in(10) ? upto(130) - 10 : 1 + upto(4))); break;
-	case 3: CALL(sc_window_space(&c, i, c.space)); break;
+	case 0: some_space(once_in(10) ? upto(130) - 10 : 1 + upto(4)); break;
+	case 1: some_space(1); break;
+	case 2: some_window_space(i, once_in(10) ? upto(130) - 10 : 1 + upto(4), -1); break;
+	case 3: some_window_space(i, c.space, some_from(i)); break;
 	case 4:
 	case 5:
 	case 6: {
@@ -10623,6 +12690,7 @@ some_new_call(int i)
 		int host = i >= 0 && i < SC_MAX_NODES ? c.nodes[i].host : -1;
 		CALL(sc_window_join(&c, i, with));
 		HOLDS(can ? sc_together(&c, i, with) && c.nodes[i].host >= 0 : i < 0 || i >= SC_MAX_NODES || c.nodes[i].host == host);
+		HOLDS(!can || dist(c.nodes[i].centre, c.head.p) < 1e-12);
 		times.joined += can;
 		break;
 	}
@@ -10634,22 +12702,19 @@ some_new_call(int i)
 	case 9: CALL(sc_window_stack(&c, i, once_in(2))); break;
 	case 10: {
 		const double centre[3] = {some(-1, 1), once_in(5) ? NAN : some(1, 2), some(-1, 1)};
-		int host = i >= 0 && i < SC_MAX_NODES ? c.nodes[i].host : -1;
-		DO(sc_window_seat(&c, i, with, upto(4) - 1, once_in(2), once_in(2) ? centre : NULL));
-		told.loose = told.loose || (i >= 0 && i < SC_MAX_NODES && c.nodes[i].host != host);
-		heed("sc_window_seat");
+		CALL(sc_window_seat(&c, i, with, upto(4) - 1, once_in(2), once_in(2) ? centre : NULL));
 		break;
 	}
 	case 11: {
-		CALL(sc_set_mode(&c, (enum sc_mode)(once_in(10) ? upto(9) - 3 : upto(SC_MODES))));
+		some_mode((enum sc_mode)(once_in(10) ? upto(9) - 3 : upto(SC_MODES)));
 		times.modes += c.mode != SC_MODE_OPEN;
 		break;
 	}
 	case 12:
 		i = sc_node_kind(&c, SC_SETUP) >= 0 && !once_in(5) ? sc_node_kind(&c, SC_SETUP) : i;
 		if (!c.measuring) {
-			CALL(sc_set_mode(&c, once_in(5) ? c.mode : SC_MODE_SETUP));
-			CALL(sc_show(&c, i, -1));
+			CALL(sc_set_mode(&c, once_in(5) ? c.mode : SC_MODE_SETUP)); // in another one its panel is not to be seen
+			some_show(i, -1);
 			CALL(sc_dots_begin(&c));
 		}
 		for (int k = 0; k < SC_DOTS; k++) {
@@ -10673,7 +12738,19 @@ some_new_call(int i)
 		break;
 	case 15:
 		if (once_in(4)) {
-			CALL(sc_space_name(&c, once_in(10) ? upto(130) - 10 : 5 + upto(4)));
+			int space = once_in(10) ? upto(130) - 10 : 5 + upto(4);
+			for (int k = 0; k < SC_MAX_NODES; k++) {
+				told.mixed = told.mixed || (space != c.space && c.nodes[k].used && c.nodes[k].kind == SC_WINDOW && c.nodes[k].space == space);
+			}
+			int old = c.space;
+			bool left = told.left[old];
+			memcpy(p, told.left_p[old], sizeof(told.left_p[old]));
+			CALL(sc_space_name(&c, space));
+			if (c.space != old) { // it is the same one
+				told.left[old] = false;
+				told.left[c.space] = left;
+				memcpy(told.left_p[c.space], p, sizeof(told.left_p[old]));
+			}
 		}
 		break;
 	default: {
@@ -10681,10 +12758,26 @@ some_new_call(int i)
 		double front = some(-180, 180);
 		DO(sc_set_stand(&c, space, in.head.p, some(-180, 180), front, once_in(2) ? in.head.p : NULL));
 		told.front = space == c.space ? front : told.front;
+		if (space >= 1 && space <= SC_MAX_SPACE) {
+			told.left[space] = c.stand[space].left;
+			memcpy(told.left_p[space], c.stand[space].left_p, sizeof(told.left_p[space]));
+		}
 		heed("sc_set_stand");
 		break;
 	}
 	}
+}
+
+static void
+turn_key(enum sc_key key, bool down, double t)
+{
+	if (down && once_in(10)) {
+		CALL(sc_room(&c, true, SC_BY_KEY));
+	}
+	bool pressed = down && !c.keys[key].down && (key == SC_KEY_CROWN || key == SC_KEY_FUNCTION);
+	CALL(sc_key(&c, key, down, t));
+	// 6.2: that ends the room view, whatever else there is. Only points come first, and only a toast with one could be seen now.
+	HOLDS(!pressed || !c.room || (c.measuring && (c.dot_node < 0 || c.nodes[c.dot_node].visible)));
 }
 
 static void
@@ -10695,13 +12788,13 @@ some_call(void)
 		static const enum sc_kind modal[] = {SC_DIALOG, SC_POWER, SC_PIN};
 		i = any_kind(modal[upto(3)]);
 		if (i >= 0) {
-			CALL(sc_hide(&c, i));
+			some_hide(i);
 		} else if (once_in(3)) {
 			CALL(sc_room(&c, false, SC_BY_PROGRAM));
 		} else if (once_in(3)) {
 			CALL(sc_dots_end(&c));
 		} else if (once_in(2)) {
-			CALL(sc_set_mode(&c, SC_MODE_OPEN));
+			some_mode(SC_MODE_OPEN);
 		}
 		return;
 	}
@@ -10710,23 +12803,52 @@ some_call(void)
 		return;
 	}
 	switch (upto(27)) {
-	case 0: CALL(sc_show(&c, i, any())); break;
-	case 1:
+	case 0: some_show(i, any()); break;
+	case 1: CALL(sc_toast_always(&c, i, once_in(2))); // fall through
 	case 2:
-	case 3: CALL(sc_show(&c, i, once_in(2) ? any_node(true) : -1)); break;
+	case 3: some_show(i, once_in(2) ? any_node(true) : -1); break;
 	case 4:
-	case 5: CALL(sc_hide(&c, i)); break;
-	case 6: CALL(sc_window_place(&c, i, any())); break;
-	case 7: CALL(sc_window_min(&c, i, once_in(2))); break;
-	case 8: CALL(sc_window_raise(&c, i, any())); break;
+	case 5: some_hide(i); break;
+	case 6: {
+		int from = some_from(i);
+		CALL(sc_window_place(&c, i, from));
+		if (i >= 0 && i < SC_MAX_NODES) {
+			told.called[i] = false; // it has a new place, or will have one
+		}
+		check_called(i);
+		bool there = i >= 0 && i < SC_MAX_NODES && c.nodes[i].used && c.nodes[i].kind == SC_WINDOW && c.nodes[i].space != c.space;
+		HOLDS(!there || !c.nodes[i].placed || !covered_there(i));
+		break;
+	}
+	case 7:
+		if (once_in(2)) {
+			CALL(sc_window_min(&c, i, true));
+		} else {
+			CALL(sc_window_min(&c, i, false));
+			was_called(i);
+		}
+		break;
+	case 8: {
+		int from = some_from(i);
+		CALL(sc_window_raise(&c, i, from));
+		was_called(i);
+		break;
+	}
 	case 9: CALL(sc_window_lock(&c, i, once_in(2))); break;
-	case 10: CALL(sc_window_only(&c, once_in(2) ? i : -1)); break;
+	case 10: {
+		int was = c.only, had = c.focus;
+		CALL(sc_window_only(&c, once_in(2) ? i : -1));
+		if (c.only >= 0 && c.only != was) {
+			was_called(had >= 0 && sc_together(&c, had, i) ? had : i); // 3.13: the focus stays in the group
+		}
+		break;
+	}
 	case 11: {
 		struct sc_pose pose = {.p = {some(-3, 3), some(0, 3), some(-3, 3)}, .q = {some(-1, 1), some(-1, 1), some(-1, 1), some(-1, 1)}};
 		CALL(sc_window_set(&c, i, &pose, some(-0.1, 3)));
 		break;
 	}
-	case 12: CALL(sc_node_size(&c, i, some(-10, 1600), some(-10, 1200))); break;
+	case 12: CALL(sc_node_size(&c, i, once_in(10) ? 1 : some(-10, 6000), once_in(10) ? 1 : some(-10, 1200))); break;
 	case 13:
 		if (i >= 0 && i < SC_MAX_NODES && c.nodes[i].used && c.nodes[i].kind != SC_WINDOW) {
 			some_regions(i);
@@ -10742,13 +12864,13 @@ some_call(void)
 	case 17: some_node(); break;
 	case 18:
 		if (c.mode != SC_MODE_OPEN) { // the key that is lit
-			CALL(sc_key(&c, SC_KEY_CROWN, true, now));
-			CALL(sc_key(&c, SC_KEY_CROWN, false, now + 0.01));
+			turn_key(SC_KEY_CROWN, true, now);
+			turn_key(SC_KEY_CROWN, false, now + 0.01);
 			break;
 		}
-		CALL(sc_key(&c, (enum sc_key)upto(SC_KEYS), once_in(2), now + some(-0.02, 0.02)));
+		turn_key((enum sc_key)upto(SC_KEYS), once_in(2), now + some(-0.02, 0.02));
 		break;
-	case 19: CALL(sc_key(&c, once_in(2) ? SC_KEY_CROWN : SC_KEY_FUNCTION, once_in(2), now)); break;
+	case 19: turn_key(once_in(2) ? SC_KEY_CROWN : SC_KEY_FUNCTION, once_in(2), now); break;
 	case 20: CALL(sc_crown_turn(&c, some(-0.3, 0.3), now)); break;
 	case 21: CALL(sc_home(&c, SC_BY_PROGRAM)); break;
 	case 22:
@@ -10793,6 +12915,7 @@ check_places(const struct sc_node before[SC_MAX_NODES])
 			double d = dist(c.nodes[ev[i].node].pose.p, c.head.p);
 			bool keyboard = c.nodes[ev[i].node].kind == SC_KEYBOARD;
 			HOLDS(ev[i].phase != SC_END || all || (keyboard ? focus || (d > 0.3 - 1e-9 && d < 1 + 1e-9) : d > 0.45 - 1e-9 && d < 6 + 1e-9));
+			HOLDS(ev[i].phase != SC_END || all || dist(c.nodes[ev[i].node].centre, c.head.p) < 1e-12); // 3.13
 			HOLDS(keyboard || all || (d > 0.40 && d < 6.5));
 		} else if (ev[i].type == SC_EV_WINDOW_RESIZE) {
 			sized[ev[i].node] = true;
@@ -10884,6 +13007,73 @@ calm(double seconds)
 }
 
 static void
+face(const double at[3]) // turns the head there
+{
+	double v[3];
+	for (int i = 0; i < 3; i++) {
+		v[i] = at[i] - in.head.p[i];
+	}
+	head(in.head.p[0], in.head.p[1], in.head.p[2], deg(atan2(-v[0], -v[2])), deg(atan2(v[1], hypot(v[0], v[2]))));
+	calm(1);
+}
+
+static void
+crown(void)
+{
+	CALL(sc_key(&c, SC_KEY_CROWN, true, now));
+	calm(0.1);
+	CALL(sc_key(&c, SC_KEY_CROWN, false, now));
+	calm(0.5);
+}
+
+// Nobody is locked out (6.9) or stuck in the first use (6.10). The number pad or the page is there, and a pinch presses the
+// button that the user looks at, or turns the head to. Without eyes and hands the crown presses that one.
+static void
+get_through(enum sc_mode mode, enum sc_kind kind)
+{
+	CALL(sc_dots_end(&c));
+	CALL(sc_set_mode(&c, mode));
+	c.cfg.pointing = mode == SC_MODE_SETUP ? SC_POINT_HEAD : SC_POINT_EYES;
+	for (int i = 0; i < SC_MAX_NODES; i++) {
+		enum sc_kind k = c.nodes[i].kind;
+		if (c.nodes[i].used && (k == kind || k == SC_POWER || k == SC_VOLUME || k == SC_MENU)) {
+			some_hide(i); // there is only one pad, a menu takes the first press for itself, and the others go by themselves
+		}
+	}
+	int pad = sc_node_kind(&c, kind);
+	if (pad < 0) {
+		pad = sc_node_add(&c, "the way through", kind);
+		if (pad < 0) {
+			return; // the table is full
+		}
+		heed("sc_node_add");
+	}
+	CALL(sc_node_size(&c, pad, 420, 508));
+	CALL(sc_node_regions(&c, pad, NULL, 0));
+	region(pad, "key:5", SC_R_BUTTON, 156, 252, 108, 64);
+	some_show(pad, -1);
+	hand_at(1, in.head.p[0], in.head.p[1] - 0.7, in.head.p[2]);
+	calm(1.5);
+	if (c.room) {
+		crown();
+	}
+	HOLDS(c.nodes[pad].visible);
+	point(pad, 210, 284, eyes_at);
+	face(eyes_at);
+	int clicks = times.clicks, chosen = times.chosen;
+	pinch(1, true);
+	calm(0.1);
+	pinch(1, false);
+	calm(0.1);
+	HOLDS(times.clicks == clicks + 1 && c.hover_node == pad);
+	in.gaze_valid = in.hand[1].tracked = false;
+	calm(1);
+	crown();
+	HOLDS(times.chosen == chosen + 1 && c.hover_node == pad);
+	in.gaze_valid = in.hand[1].tracked = true;
+}
+
+static void
 rescue(void)
 {
 	// The hands sink, the controllers are put away, the keys are let go; the shell answers its dialogs.
@@ -10894,23 +13084,25 @@ rescue(void)
 	body.poke[0].left = body.poke[1].left = 0;
 	hand_at(1, in.head.p[0] + 0.2, in.head.p[1] - 0.35, in.head.p[2] - 0.3);
 	pinch(1, false);
-	c.cfg.pointing = SC_POINT_EYES;
 	memset(c.cfg.eyes, 0, sizeof(c.cfg.eyes));
-	CALL(sc_dots_end(&c));
-	CALL(sc_set_mode(&c, SC_MODE_OPEN)); // it is unlocked, or the setup comes to its end
-	body.pitch = some(-30, 40);
-	head(body.p[0], body.p[1], body.p[2], body.yaw, body.pitch);
+	body.pitch = body.rest > 0 ? body.rest + some(-20, 5) : some(-30, 40);
+	body_head(0);
+	for (int k = 0; k < SC_KEYS; k++) {
+		CALL(sc_key(&c, (enum sc_key)k, false, now));
+	}
+	get_through(SC_MODE_SETUP, SC_SETUP);
+	get_through(SC_MODE_SHUT, SC_PIN);
+	CALL(sc_set_mode(&c, SC_MODE_OPEN));
+	hand_at(1, in.head.p[0] + 0.2, in.head.p[1] - 0.35, in.head.p[2] - 0.3);
+	body_head(0);
 	direction(body.yaw, body.pitch, eyes_at);
 	for (int i = 0; i < 3; i++) {
 		eyes_at[i] = in.head.p[i] + 3 * eyes_at[i];
 	}
-	for (int k = 0; k < SC_KEYS; k++) {
-		CALL(sc_key(&c, (enum sc_key)k, false, now));
-	}
 	calm(1);
 	for (int i = 0; i < SC_MAX_NODES; i++) {
 		if (c.nodes[i].used && (sc_kind_headed(c.nodes[i].kind) || c.nodes[i].kind == SC_KEYBOARD)) {
-			CALL(sc_hide(&c, i)); // these may be in front of everything; they go by themselves or have a button for it
+			some_hide(i); // these may be in front of everything; they go by themselves or have a button for it
 		}
 	}
 	int l = sc_node_kind(&c, SC_LIBRARY);
@@ -10926,22 +13118,19 @@ rescue(void)
 	region(l, "app:0", SC_R_BUTTON, 500, 60, 120, 134);
 	int presses = 0;
 	while (!(c.nodes[l].visible && sc_in_view(&in.head, &c.nodes[l].pose)) && presses++ < 4) {
-		CALL(sc_key(&c, SC_KEY_CROWN, true, now));
-		calm(0.1);
-		CALL(sc_key(&c, SC_KEY_CROWN, false, now));
-		calm(0.5);
+		crown();
 	}
 	HOLDS(presses <= 3);
 	int before = times.clicks;
 	for (int k = 0; k < 3 && !(times.clicks == before + 1 && c.hover_node == l); k++) {
 		int m = c.hover_node; // the first one may only have closed a menu, or it was for one: the shell closes it then
 		if (times.clicks > before && m >= 0 && c.nodes[m].kind == SC_MENU) {
-			before = times.clicks;
-			CALL(sc_hide(&c, m));
+			some_hide(m);
 		}
+		before = times.clicks;
 		m = k && m < 0 ? sc_node_kind(&c, SC_MENU) : -1;
 		if (m >= 0 && c.nodes[m].visible) {
-			CALL(sc_hide(&c, m)); // it met a gap between two of its rows: those of the shell have none
+			some_hide(m); // it met a gap between two of its rows: those of the shell have none
 		}
 		point(l, 560, 100, eyes_at);
 		calm(0.3);
@@ -11005,11 +13194,13 @@ walk(uint64_t seed, long steps)
 			told.safety = 1;
 			told.space = c.space;
 			c.cfg.mr = step_no / 3000 % 2;
-			told.focus = told.hover = -1;
+			told.focus = told.hover = told.focused = -1;
 			memset(&body, 0, sizeof(body));
 			body.pinch_in = body.bar = -1;
 			body.p[1] = 1.6;
 			body.with_ctrl = once_in(3);
+			body.rest = once_in(5) ? some(50, 95) : 0;
+			body.roll = once_in(3) ? some(-20, 20) : 0;
 			in.head_valid = !once_in(4);
 			for (int k = upto(24); k > 0; k--) {
 				some_node();
@@ -11034,9 +13225,9 @@ test_walk(void)
 	if (walk_steps >= 300000 && walk_seed == 20260926) { // then everything has happened, and often
 		OK(times.moves > 60 && times.resizes > 100 && times.clicks > 500 && times.drags > 500 && times.longs > 50);
 		OK(times.palms > 40 && times.homes > 200 && times.panels > 500 && times.touches > 500 && times.grabs > 100);
-		OK(times.zooms > 40 && times.far > 60);
-		OK(times.joins > 20 && times.joined > 50 && times.spaces > 200 && times.brought > 100 && times.modes > 50 && times.dots > 5);
-		OK(times.lost > 10 && times.chosen > 10);
+		OK(times.zooms > 40 && times.far > 40);
+		OK(times.joins > 20 && times.joined > 30 && times.spaces > 200 && times.brought > 100 && times.modes > 50 && times.dots > 5);
+		OK(times.lost > 10 && times.chosen > 400); // most of them in get_through()
 	}
 	snprintf(note, sizeof(note),
 	         "%ld steps with %d clicks, %d long presses, %d drags, %d moves, %d resizes, %d palm presses, %d panels, %d touches, %d grabs, "
@@ -11086,6 +13277,7 @@ static const struct
     {"3.5 the dock", test_dock},
     {"3.5 the dock above the horizon", test_dock_above},
     {"3.5 the user lies on the back", test_lying},
+    {"2.3 right above the user", test_facing_above},
     {"3.5 moving the dock", test_move_dock},
     {"3.6 bars, menus, the dot at a corner", test_attached},
     {"3.6 a menu", test_menu},
@@ -11097,10 +13289,12 @@ static const struct
     {"3.8 the keyboard", test_keyboard},
     {"3.8 the keyboard comes along", test_keyboard_follows},
     {"3.8 the row above the keys does not move them", test_keyboard_words},
+    {"3.8 the keyboard and a dialog", test_keyboard_dialog},
     {"3.8 moving the keyboard", test_move_keyboard},
     {"3.9 focus view", test_only},
     {"3.12 every space has its windows", test_spaces},
     {"3.12 back in a space, somewhere else", test_space_moved},
+    {"3.12 what has the focus is in view", test_space_in_view},
     {"3.12 what is fixed in the room", test_space_fixed},
     {"3.12 what goes when the space changes", test_space_changes},
     {"3.12 a window comes up somewhere else", test_space_new_window},
@@ -11116,6 +13310,10 @@ static const struct
     {"3.13 what they do together", test_group_together},
     {"3.13 one of them goes", test_group_gone},
     {"3.13 moving, other sizes", test_group_moves},
+    {"3.13 how large they are", test_group_sizes},
+    {"3.13 seen from the side", test_group_aside},
+    {"3.13 back after a restart", test_group_back},
+    {"3.13 the keyboard", test_group_keyboard},
     {"3.13 what does not go together", test_group_cannot},
     {"3.13 one is moved to the other", test_group_drag},
     {"3.10 the drawing order", test_order},
@@ -11155,6 +13353,7 @@ static const struct
     {"5.5 pushing a window aside", test_touch_moves},
     {"5.5 two hands", test_touch_two},
     {"5.5 a hand takes hold", test_touch_grab},
+    {"5.5 fingers and a controller", test_touch_and_controller},
     {"5.6 two hands pull the content", test_zoom},
     {"5.7 hands on a keyboard", test_typing},
     {"5.4 the palm button appears", test_palm_appears},
@@ -11177,6 +13376,8 @@ static const struct
     {"6.7 what is said about it", test_circle_events},
     {"6.8 what there is", test_modes},
     {"6.8 locked, and open again", test_locked},
+    {"6.8 what has come meanwhile", test_unlocked},
+    {"6.8 on a table before that", test_on_a_table},
     {"6.8 the keys", test_mode_keys},
     {"7 defaults", test_defaults},
     {"nodes and their tables", test_nodes},

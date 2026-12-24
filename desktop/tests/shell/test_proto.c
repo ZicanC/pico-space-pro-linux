@@ -438,6 +438,15 @@ test_disappears(void)
 	OK(say("anybody", 1, -1) == -1);
 	OK(sm_recv(here, &m, &fd) == -1);
 	hang_up();
+	// What it has said before counts then as well.
+	static struct sm_out o;
+	sm_begin(&o, "unread");
+	OK(call_up() && say("last", 1, -1) == 0 && sm_send(there, &o, -1) == 0);
+	close(here);
+	here = -1;
+	OK(sm_recv(there, &m, &fd) == 1 && !strcmp(m.verb, "last"));
+	OK(sm_recv(there, &m, &fd) == -1);
+	hang_up();
 	OK(sm_recv(-1, &m, &fd) == -1 && say("x", 1, -1) == -1);
 }
 

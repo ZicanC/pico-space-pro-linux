@@ -49,7 +49,7 @@
 
 #define VW_HZ 60
 #define VW_EYES FL_EYES     // m above the floor
-#define VW_UP 28.5          // degrees from the horizon to the upper edge: the notifications are there
+#define VW_UP 29.5          // degrees from the horizon to the upper edge: the notifications and the lessons are there
 #define VW_DOWN 48.0        // and to the lower one: the keyboard
 #define VW_OPEN 0.06        // m between the finger tips
 #define VW_CLOSED 0.005

@@ -2130,41 +2130,84 @@ handle_command(char *line, struct reply *r)
 	rprintf(r, "ERR unknown command or wrong number of arguments\n");
 }
 
-static void
-control_accept(void)
+/*
+ * A program that has connected says its line at once, as a rule. One that does not is asked again with every frame, for two
+ * seconds, and then answered by what it has said: the picture does not wait for it.
+ */
+#define MAX_CALLERS 8
+#define CALLER_NS 2000000000ll
+#define CALLER_FIRST_NS 250000000ll
+static struct caller
 {
-	for (;;) {
+	int64_t came; // 0: nobody
+	int fd;
+	size_t len;
+	char line[4096];
+} callers[MAX_CALLERS];
+static struct caller *last_caller = callers;
+
+// Where the next one goes. NULL: it has to wait. There is no room, or the one before it has only just come and is still
+// speaking: a key goes down before it goes up, and two programs say so
+static struct caller *
+caller_free(void)
+{
+	if (last_caller->came && ts_ns(now_mono()) - last_caller->came < CALLER_FIRST_NS) {
+		return NULL;
+	}
+	for (int i = 0; i < MAX_CALLERS; i++) {
+		if (!callers[i].came) {
+			return &callers[i];
+		}
+	}
+	return NULL;
+}
+
+static void
+caller_read(struct caller *c)
+{
+	for (bool all = false; !all;) {
+		ssize_t n = recv(c->fd, c->line + c->len, sizeof(c->line) - 1 - c->len, MSG_DONTWAIT);
+		if (n < 0 && errno == EAGAIN && ts_ns(now_mono()) - c->came < CALLER_NS) {
+			return;
+		}
+		c->len += n > 0 ? (size_t)n : 0;
+		all = n <= 0 || c->len == sizeof(c->line) - 1 || memchr(c->line, '\n', c->len);
+	}
+	c->line[c->len] = 0;
+	static struct reply r;
+	r.len = 0;
+	handle_command(c->line, &r);
+	for (size_t off = 0; off < r.len;) {
+		ssize_t n = write(c->fd, r.buf + off, r.len - off);
+		if (n <= 0) {
+			break;
+		}
+		off += (size_t)n;
+	}
+	close(c->fd);
+	c->came = 0;
+}
+
+static void
+control_pump(bool more)
+{
+	for (int i = 0; i < MAX_CALLERS; i++) {
+		if (callers[i].came) {
+			caller_read(&callers[i]);
+		}
+	}
+	for (struct caller *c; more && (c = caller_free());) {
 		int fd = accept4(g.listen_fd, NULL, NULL, SOCK_CLOEXEC);
 		if (fd < 0) {
 			return;
 		}
 		struct timeval tv = {2, 0};
-		setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 		setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-		char line[4096];
-		size_t len = 0;
-		while (len < sizeof(line) - 1) {
-			ssize_t n = read(fd, line + len, sizeof(line) - 1 - len);
-			if (n <= 0) {
-				break;
-			}
-			len += (size_t)n;
-			if (memchr(line, '\n', len)) {
-				break;
-			}
-		}
-		line[len] = 0;
-		static struct reply r;
-		r.len = 0;
-		handle_command(line, &r);
-		for (size_t off = 0; off < r.len;) {
-			ssize_t n = write(fd, r.buf + off, r.len - off);
-			if (n <= 0) {
-				break;
-			}
-			off += (size_t)n;
-		}
-		close(fd);
+		c->came = ts_ns(now_mono());
+		c->fd = fd;
+		c->len = 0;
+		last_caller = c;
+		caller_read(c);
 	}
 }
 
@@ -2197,8 +2240,15 @@ pump(int timeout_ms)
 		wl_display_dispatch_pending(g.display);
 	}
 	wl_display_flush(g.display);
-	struct pollfd fds[4] = {{.fd = wl_display_get_fd(g.display), .events = POLLIN}, {.fd = g.listen_fd, .events = POLLIN}};
-	int n = poll(fds, 2 + sh_poll_fds(fds + 2), timeout_ms);
+	struct pollfd fds[4 + MAX_CALLERS] = {{.fd = wl_display_get_fd(g.display), .events = POLLIN},
+	                                      {.fd = caller_free() ? g.listen_fd : -1, .events = POLLIN}};
+	nfds_t nfds = 2 + sh_poll_fds(fds + 2);
+	for (int i = 0; i < MAX_CALLERS; i++) {
+		if (callers[i].came) {
+			fds[nfds++] = (struct pollfd){.fd = callers[i].fd, .events = POLLIN};
+		}
+	}
+	int n = poll(fds, nfds, timeout_ms);
 	if (n > 0 && (fds[0].revents & POLLIN)) {
 		wl_display_read_events(g.display);
 	} else {
@@ -2210,9 +2260,7 @@ pump(int timeout_ms)
 	if (wl_display_dispatch_pending(g.display) < 0) {
 		DIE("Wayland protocol error");
 	}
-	if (n > 0 && (fds[1].revents & POLLIN)) {
-		control_accept();
-	}
+	control_pump(n > 0 && (fds[1].revents & POLLIN));
 	sh_pump();
 	struct timespec now = now_mono();
 	for (int i = 0; i < MAX_WINDOWS; i++) {

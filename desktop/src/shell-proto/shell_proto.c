@@ -344,7 +344,9 @@ sm_recv(int sock, struct sm_msg *m, int *fd)
 	ssize_t n;
 	do {
 		n = recvmsg(sock, &mh, flags);
-	} while (n < 0 && errno == EINTR);
+		// ECONNRESET is said once, before anything else: the other side has gone and has not read everything. What it has
+		// said itself is still there.
+	} while (n < 0 && (errno == EINTR || errno == ECONNRESET));
 	if (n < 0) {
 		return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : -1;
 	}

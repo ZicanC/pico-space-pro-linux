@@ -47,6 +47,8 @@ struct mo_item
 	// where the rules have it, or had it last
 	struct sc_pose pose;
 	double w_m, h_m, mpdp;
+	struct sc_pose on; // attached nodes: the same, as seen from what it is attached to, and how large that was then
+	double on_mpdp;
 
 	// coming and going
 	enum mo_way way;

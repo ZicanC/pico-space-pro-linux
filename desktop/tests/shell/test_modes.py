@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: BSL-1.0
-"""What psl-spaced has to do by itself, whatever psl-shell does (desktop/docs/05-shell.md 3.12, 3.13, 4.6, 6.8, 6.9, 8.9): the
+"""What psl-spaced has to do by itself, whatever psl-shell does (desktop/docs/05-shell.md 3.12, 3.13, 4.6, 6.8, 6.9, 8.5, 8.9): the
 spaces, the groups of windows, the lock, the points for the eyes, and all of that after it has been started again. Everything
-is as in test_view.py, but a stand-in takes the place of psl-shell. About half a minute.
+is as in test_view.py, but a stand-in takes the place of psl-shell. About a minute.
 
     python3 -B test_modes.py [-v] [name of a test]
 """
-import math, os, re, signal, socket, subprocess, sys, time, unittest
+import math, os, re, shutil, signal, socket, subprocess, sys, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from geometry import add, dot, norm, qrot, sub
-from test_view import FIELDS, H, HERE, LEFT, SPACED, W, Client, Session, ctl, decode, nodes, seen, until, where
+from test_view import FIELDS, H, HERE, LEFT, SIZE, SPACED, UP, W, Client, Session, ctl, decode, nodes, seen, until, where
 
 HEAD = (0.0, 1.6, 0.0)
-MIDDLE = H * math.tan(math.radians(28.5)) / (math.tan(math.radians(28.5)) + math.tan(math.radians(48)))  # there it looks
+MIDDLE = SIZE * UP  # there it looks
 SHUT = ("pin", "power", "volume", "immersion", "toast", "tip", "cursor")  # what may be seen while it is locked (6.8)
 
 
@@ -22,6 +22,16 @@ def angle(a, b):
 
 def status():
     return dict(re.findall(r"(\w+)=(\S+)", next(l for l in ctl("status").splitlines() if l.startswith("shell "))))
+
+
+def frames():
+    return int(re.search(r" frames=(\d+) ", ctl("status"))[1])
+
+
+def drawn():
+    """One more picture is made from now on: what has just changed is in it, and in the files (8.9)"""
+    n = frames()
+    until(lambda: frames() > n, "a picture")
 
 
 class Stand(Client):
@@ -92,7 +102,9 @@ class Stand(Client):
         self.panel("bar:" + win, "bar", 300, 104, (90, 90, 90, 255), [("move", "move", 102, 24, 96, 56)], win)
 
 
-class Rules(Session):
+class Alone(Session):
+    """psl-spaced without psl-shell"""
+
     shell = False
 
     @classmethod
@@ -105,17 +117,45 @@ class Rules(Session):
         cls.c.s.close()
         super().clear()
 
-    def again(self, how=signal.SIGKILL, wait=0.0):
+    def again(self, how=signal.SIGKILL, wait=0.0, meanwhile=lambda: None):
         """psl-spaced ends, and is started again after so many seconds. Returns what it says to psl-shell"""
+        drawn()
         p = self.rig.running.pop("spaced")
         p.send_signal(how)
         p.wait(10)
         self.c.s.close()
+        meanwhile()
         time.sleep(wait)
         self.rig.start("spaced", SPACED)
         until(lambda: ctl("status").startswith("OK"), "psl-spaced")
         type(self).c = Stand()
         return self.c.hello
+
+    def late(self, *commands):
+        """All of these wait for psl-spaced when it goes on: it has stood still, as while the screen is off (6.8)"""
+        spaced = self.rig.running["spaced"]
+        spaced.send_signal(signal.SIGSTOP)
+        try:
+            for words in commands:
+                s = socket.socket(socket.AF_UNIX)
+                self.addCleanup(s.close)
+                s.connect(self.rig.path("rt/psl-desktop/control.sock"))
+                s.sendall((" ".join(map(str, words)) + "\n").encode())
+        finally:
+            spaced.send_signal(signal.SIGCONT)
+
+    def open_again(self):
+        """However this test ends: for the next one there is no PIN, and it is open"""
+        ctl("worn", "on")
+        self.c.say("set", ("lock_after", -1))
+        self.c.say("mode", ("name", "open"))
+        self.c.hear("mode", name="open")
+
+    def picture(self):
+        """The next one: the last one may have been drawn before what has just been said was read"""
+        n = frames()
+        until(lambda: frames() > n, "the next picture")
+        return super().picture()
 
     def open(self, name, w=900, h=600, space=None, wait=True):
         self.c.say("expect", ("id", name), *([("space", space)] if space else []))
@@ -157,8 +197,27 @@ class Rules(Session):
             side = qrot(all[i - 1]["q"], (0, -1, 0) if stacked else (1, 0, 0))
             self.assertGreater(dot(sub(away[i], away[i - 1]), side), 0, "%s is on the wrong side of %s" % (names[i], names[i - 1]))
 
-    # the tests
 
+class Begin(Alone):
+    def test_10_on_a_table(self):
+        """6.4: a session that begins with the lock. Until it is opened the headset may lie on a table, and the dock is not
+        arranged for that"""
+        c = self.c
+        ctl("view", "look", 30, -80)
+        drawn()
+        c.say("mode", ("name", "shut"))
+        c.hear("mode")
+        c.say("space", ("id", 1))
+        c.panel("dock", "dock", 420, 148, (40, 40, 40, 255))
+        ctl("view", "look", 0, 0)
+        drawn()
+        self.assertFalse(seen("dock"))
+        c.say("mode", ("name", "open"))
+        until(lambda: seen("dock"), "the dock")
+        self.assertAlmostEqual(nodes()["dock"]["p"][0], 0, 3)
+
+
+class Rules(Alone):
     def test_10_nobody_has_said_anything(self):
         self.assertEqual({k: self.c.hello.get(k) for k in ("mode", "space", "room", "worn", "away")},
                          {"mode": "none", "space": "0", "room": "0", "worn": "none", "away": None})
@@ -254,6 +313,13 @@ class Rules(Session):
         self.assertEqual(c.hear("window", id="one", host="one")["seat"], "0")
         self.assertEqual(c.hear("shown", id="bar:two", on=0)["why"], "group")
         self.assertWall(HEAD, "one", "two")
+        c.say("win", ("id", "one"), ("do", "stack"))  # the main window is the lower one, and psl-shell draws the icons in that order
+        self.assertEqual(c.hear("window", id="two", stacked=1)["seat"], "-1")
+        self.assertEqual((nodes()["two"]["seat"], nodes()["one"]["seat"]), (-1, 0))
+        self.assertWall(HEAD, "two", "one")
+        c.say("win", ("id", "one"), ("do", "row"))
+        self.assertEqual(c.hear("window", id="two", stacked=0)["seat"], "1")
+        self.assertWall(HEAD, "one", "two")
         c.say("win", ("id", "three"), ("do", "join"), ("with", "two"))
         self.assertEqual(c.hear("window", id="three", host="one")["seat"], "-1")
         self.assertWall(HEAD, "three", "one", "two")
@@ -287,17 +353,45 @@ class Rules(Session):
 
     def test_32_psl_spaced_starts_again(self):
         """8.9: the spaces, the groups and the places"""
+        path = self.rig.path("rt/psl-desktop/shell-state")
         self.open("four", 700, 500, space=1)
-        before, there = self.places(), {n["id"]: (n["space"], n.get("host"), n.get("seat"), n.get("stacked")) for n in nodes().values()
-                                        if n["kind"] == "window"}
+        for what in "lock", "min":
+            self.c.say("win", ("id", "four"), ("do", what))
+        ctl("view", "look", 20, 0)
+        time.sleep(0.4)
+        self.c.say("set", ("environment", "night"))  # its front is where they look now (6.6)
+        self.c.say("immersion", ("value", 0.4))
+
+        def kept():
+            """What the file says: also where the user stood in each space and when they left it, and the front there"""
+            with open(path) as f:
+                return [line.split() for line in f]
+
+        def told():
+            return {n["id"]: [n.get(k) for k in ("space", "host", "seat", "stacked", "min", "locked", "focus", "w", "h")]
+                    for n in nodes().values() if n["kind"] == "window"}
+        until(lambda: ["around", "night", "0.4"] in kept() and any(l[1] == "four" and l[-3:] == ["1"] * 3 for l in kept()), "the file")
+        ctl("view", "look", 0, 0)
+        time.sleep(0.4)
+        before, there, file = self.places(), told(), kept()
+        stands = [line for line in file if line[0] == "stand"]
+        self.assertEqual([len(line) for line in stands], [10, 10])
+        self.assertIn(20, [round(abs(float(line[6]))) for line in stands])
         for how in signal.SIGTERM, signal.SIGKILL:
+            written = os.stat(path).st_ino
             hello = self.again(how)
             self.assertEqual((hello["mode"], hello["space"]), ("open", "3"))
             self.there("one", "two", "three")
             until(lambda: "four" in nodes(), "the window of the other space")
-            self.assertEqual(there, {n["id"]: (n["space"], n.get("host"), n.get("seat"), n.get("stacked")) for n in nodes().values()
-                                     if n["kind"] == "window"})
+            self.assertEqual(there, told())
             self.assertSame(before, self.places())
+            until(lambda: os.stat(path).st_ino != written, "the file")  # all that was in it is known again
+            for a, b in zip(file, kept(), strict=True):
+                self.assertEqual(len(a), len(b), "%s instead of %s" % (b, a))
+                same = [x == y or abs(float(x) - float(y)) <= 0.002 for x, y in zip(a, b)]
+                self.assertTrue(all(same), "%s instead of %s" % (b, a))
+        self.c.say("set", ("environment", "none"))
+        self.c.say("immersion", ("value", 0))
 
     def test_33_apart_again(self):
         c = self.c
@@ -333,11 +427,20 @@ class Rules(Session):
                 self.go(x2 + (x1 + 30 - x2) * i / 20, y2 + (y1 - y2) * i / 20)
                 time.sleep(0.02)
             time.sleep(seconds)
+
+        def kept():
+            """Where the file says it is (8.9)"""
+            with open(self.rig.path("rt/psl-desktop/shell-state")) as f:
+                return next([float(v) for v in line.split()[3:6]] for line in f if line.startswith("window two "))
+        before = kept()
         pull(0.3)
+        self.assertGreater(norm(sub(nodes()["two"]["p"], before)), 0.1)
+        self.assertEqual(kept(), before)  # that is written when the hand has let go
         self.go(x2, y2)
         time.sleep(0.2)
         self.mouse.button(LEFT, False)
         c.hear("moved", id="two")
+        until(lambda: norm(sub(nodes()["two"]["p"], kept())) < 0.002, "the file")
         self.assertFalse([n for n in nodes().values() if "host" in n])
         x2, y2, _, _ = where("bar:two", "move")
         pull(0.2)
@@ -351,23 +454,53 @@ class Rules(Session):
         c.say("win", ("id", "three"), ("do", "raise"))
         self.there("one", "two", "three")
 
+    def test_35_without_the_main_window(self):
+        """8.9: its application has ended while psl-spaced was not there. The others leave no hole where it was (3.13)"""
+        self.c.forget()
+        self.open("six", 700, 500)
+        output = self.c.hear("window", id="six")["output"]
+
+        def ends():
+            """as psl-desktopctl does it"""
+            subprocess.run(["pkill", "-f", "foot --title six"])
+            subprocess.run(["swaymsg", "output %s unplug" % output], stdout=subprocess.DEVNULL)
+        for name in "one", "two":
+            self.c.say("win", ("id", name), ("do", "join"), ("with", "six"))
+            self.c.hear("window", id=name, host="six")
+        first, last = sorted(("one", "two"), key=lambda n: nodes()[n]["seat"])
+        self.assertWall(HEAD, first, "six", last)
+        before = self.places(first)
+        self.again(meanwhile=ends)
+        until(lambda: nodes().get(last, {}).get("host") == first, "the group")
+        self.there("one", "two", "three")
+        self.assertSame(before, self.places(first))
+        self.assertWall(HEAD, first, last)
+        self.c.say("win", ("id", first), ("do", "split"))
+        until(lambda: not any("host" in n for n in nodes().values()), "no group")
+        self.c.say("win", ("id", "three"), ("do", "raise"))
+
     def test_40_locked(self):
         """6.8: from the next picture on there is nothing of the windows and of the panels, also after a new start"""
         c = self.c
+        before = self.places("one", "two", "three")  # 3.4: they step back behind the tasks
         c.panel("dock", "dock", 420, 148, (40, 40, 40, 255))
+        before = self.places("one", "two", "three")  # now: they step back when the tasks come up (3.4)
         c.panel("tasks", "tasks", 560, 733, (40, 60, 40, 255))
         until(lambda: seen("tasks"), "the tasks")
-        before = self.places("one", "two", "three")
         c.say("mode", ("name", "shut"))
         self.assertEqual(c.hear("mode")["name"], "shut")
         for name in ("dock", "tasks"):
             self.assertEqual(c.hear("shown", id=name, on=0)["why"], "mode")
         c.panel("pin", "pin", 420, 508, (30, 30, 90, 255), [("key:%d" % k, "button", 32 + 124 * (k % 3), 172 + 80 * (k // 3), 108, 64) for k in range(9)])
         until(lambda: seen("pin"), "the number pad")
+        x, y, _, _ = where("pin", "key:4")
+        # In the picture, too: it is made a little later when the machine has much to do
+        until(lambda: max(abs(a - b) for a, b in zip(self.colour(self.picture(), x, y), (90, 30, 30))) <= 12, "a picture of it")
 
         def only_the_pad():
             for n in nodes().values():
                 self.assertFalse(n["visible"] and n["kind"] not in SHUT, n["id"])
+            drawn()
             picture = self.picture()
             for x in range(20, W, 40):
                 for y in range(20, H, 40):
@@ -388,7 +521,7 @@ class Rules(Session):
         ctl("home")
         ctl("recenter")
         self.open("five", 700, 500)
-        time.sleep(0.3)
+        self.assertEqual(c.quiet("window", 0.3), [])  # 8.3: it is told when it has a place
         only_the_pad()
         clicks = [e for e in self.events(n) if e.get("region")]
         self.assertTrue(clicks)
@@ -400,6 +533,7 @@ class Rules(Session):
             until(lambda: "four" in nodes() and "five" in nodes(), "the windows")
             only_the_pad()
         self.c.say("mode", ("name", "open"))
+        self.c.hear("window", id="five", visible=1)
         self.there("one", "two", "three", "five")
         self.assertSame(before, self.places("one", "two", "three"))
         self.assertTrue(until(lambda: next((n for n in nodes().values() if n.get("focus")), None), "a window with the focus"))
@@ -456,6 +590,131 @@ class Rules(Session):
         self.c.hear("mode")
         self.there("one", "two", "three")
 
+    def test_42_on_again_before_anybody_has_looked(self):
+        """6.9: the screen was off as well, and psl-spaced reads both messages when it comes on"""
+        c = self.c
+        self.addCleanup(self.open_again)
+        c.say("set", ("lock_after", 5))
+        ctl("worn", "on")
+        c.forget()
+        now = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+        self.late(("worn", "off", now - 8 * 10**9), ("worn", "on", now - 4 * 10**9))
+        self.assertEqual([c.hear("worn")["on"] for _ in range(2)], ["0", "1"])
+        self.assertFalse(c.quiet("mode"))
+        self.assertEqual(status()["mode"], "open")
+        self.late(("worn", "off", now - 8 * 10**9), ("worn", "on", now - 2 * 10**9))
+        self.assertEqual(c.hear("mode")["name"], "shut")
+
+    def test_43_there_are_no_pictures(self):
+        """6.9: the runtime is gone, or has stopped the session. It is locked all the same, and in time"""
+        folder, here = self.rig.path("no-runtime"), self.rig.path("rt")
+        self.addCleanup(self.open_again)
+
+        def kept(where):
+            with open(where + "/psl-desktop/shell-mode") as f:
+                return f.read()
+        self.c.say("set", ("lock_after", 1))
+        until(lambda: re.search(r"\nmode open\n(.*\n)*lock_after 1\n", kept(here)), "the setting")
+        os.makedirs(folder + "/psl-desktop", 0o700)
+        shutil.copy(here + "/psl-desktop/shell-mode", folder + "/psl-desktop/")
+        view = "PSL_SPACED_VIEW", "PSL_SPACED_VIEW_MOUSE", "PSL_SPACED_EVENTS"
+        env = {k: v for k, v in os.environ.items() if k not in view}
+        env.update(XDG_RUNTIME_DIR=folder, WAYLAND_DISPLAY=os.path.join(here, os.environ["WAYLAND_DISPLAY"]))
+
+        def ask(*argv):
+            return ctl("--socket", folder + "/psl-desktop/control.sock", *argv)
+        with open(self.rig.path("no-runtime.log"), "w") as log:
+            p = subprocess.Popen([SPACED], env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            until(lambda: " mode=open " in ask("status"), "the second psl-spaced")
+            self.assertEqual(ask("worn", "off"), "OK\n")
+            until(lambda: " mode=shut " in ask("status"), "the lock", 5)
+            self.assertIn("\nmode shut\n", kept(folder))
+        finally:
+            p.terminate()
+            self.assertEqual(p.wait(10), 0)
+
+    def test_44_said_before_it_knew(self):
+        """8.2: psl-spaced has locked by itself, and psl-shell finds out later. What it says until then opens nothing"""
+        c = self.c
+        self.addCleanup(self.open_again)
+
+        def ask(name, was):
+            c.say("mode", ("name", name), ("from", was))
+            got = c.hear("mode")["name"]
+            self.assertEqual(status()["mode"], got)
+            return got
+        c.say("mode", ("name", "shut"))
+        c.hear("mode")
+        for name, was in (("open", "setup"), ("setup", "open"), ("open", "open"), ("shut", "open")):
+            self.assertEqual(ask(name, was), "shut")
+        self.assertEqual(ask("setup", "shut"), "setup")
+        self.assertEqual(ask("open", "setup"), "open")
+
+    def test_45_a_message_from_before_the_lock(self):
+        """6.9: the name of a file may stand in it, and psl-shell did not know yet. Only what says so is there for anybody"""
+        c = self.c
+        self.addCleanup(self.open_again)
+        self.addCleanup(c.say, "drop", ("id", "toast"))
+        c.say("mode", ("name", "shut"))
+        for always in 0, 1, 0:
+            c.panel("toast", "toast", 300, 60, (40, 40, 90, 255))  # which shows it
+            if always:
+                c.say("show", ("id", "toast"), ("always", 1))
+            c.say("mode", ("name", "shut"))
+            c.hear("mode")  # everything up to here has been read
+            self.assertEqual(bool(seen("toast")), bool(always))
+        c.say("mode", ("name", "open"))
+        c.hear("mode")
+        self.assertTrue(seen("toast"))
+
+    def test_46_off_again_before_it_opens(self):
+        """6.9: the right PIN takes a moment to compare. Whoever takes the headset off meanwhile leaves it locked"""
+        c = self.c
+        self.addCleanup(self.open_again)
+        c.say("set", ("lock_after", 0))
+        ctl("worn", "on")
+        c.say("mode", ("name", "shut"))
+        c.hear("mode")
+        ctl("worn", "off")
+        c.say("mode", ("name", "open"), ("from", "shut"))
+        self.assertEqual(c.hear("mode")["name"], "open")
+        self.assertEqual(c.hear("mode")["name"], "shut")
+        c.say("mode", ("name", "open"), ("from", "shut"))  # once is enough: also when nobody ever says that it is worn
+        self.assertEqual(c.hear("mode")["name"], "open")
+        self.assertFalse(c.quiet("mode"))
+
+    def test_47_there_is_no_room_to_write_it_down(self):
+        """6.8, 6.9: it is locked all the same, and what is left of the time before does not open it for the next psl-spaced"""
+        kept = self.rig.path("rt/psl-desktop/shell-mode")
+        self.addCleanup(self.open_again)
+        os.mkdir(kept + ".tmp")
+        try:
+            for name in "shut", "open", "shut":
+                self.c.say("mode", ("name", name))
+                self.assertEqual(self.c.hear("mode")["name"], name)
+            self.there()
+            self.assertEqual(self.again()["mode"], "shut")  # written over the old one
+            for gone in (True,) if os.getuid() == 0 else (True, False):  # root writes to everything
+                self.c.say("mode", ("name", "open"))
+                self.c.hear("mode")
+                if gone:
+                    os.unlink(kept)
+                else:
+                    os.rmdir(kept + ".tmp")
+                    until(lambda: os.path.exists(kept), "the file, now that there is room", 5)
+                    os.mkdir(kept + ".tmp")
+                    os.chmod(kept, 0o400)
+                self.c.say("mode", ("name", "shut"))
+                self.c.hear("mode")
+                self.assertEqual(self.again()["mode"], "none", gone)  # as at the beginning: whoever has a PIN is asked for it (10.1)
+            self.c.say("mode", ("name", "open"))
+            self.c.hear("mode")
+        finally:
+            os.rmdir(kept + ".tmp")
+        until(lambda: os.path.exists(kept), "the file, now that there is room", 5)
+        self.assertEqual(self.again()["mode"], "open")
+
     def test_50_the_eyes(self):
         """4.6: five points, and what comes of them puts it right"""
         c = self.c
@@ -492,6 +751,9 @@ class Rules(Session):
             return self.last("hover").get("region")
         self.assertIsNone(tap(), "3.6 degrees beside it")
         c.say("set", ("eyes", got["p"]))
+        self.assertEqual(tap(), "b")
+        for value in "16,0,0,0,0,0", "0,0.36,0,0,0,0", "1,2,3", "nan,0,0,0,0,0":  # no calibration says that: it stays as it is
+            c.say("set", ("eyes", value))
         self.assertEqual(tap(), "b")
         c.say("set", ("eyes", ""))
         self.assertIsNone(tap())
@@ -533,6 +795,9 @@ class Rules(Session):
         begin = time.monotonic()
         self.assertEqual(c.hear("eyes"), {"lost": "1"})
         self.assertTrue(2.5 < time.monotonic() - begin < 4.5, "after %.2f s" % (time.monotonic() - begin))
+        c.s.close()
+        type(self).c = c = Stand()
+        self.assertEqual({**c.hear("eyes"), **c.hear("eyes")}, {"lost": "1", "seen": "1"}, "8.3: the next one is told as well")
         spots = [(380, 280)]
         c.panel("setup", "setup", 760, 560, (32, 31, 20, 255), [("dot0", "area", 332, 232, 96, 96)])
         time.sleep(0.2)
@@ -564,18 +829,275 @@ class Rules(Session):
         self.there("one", "two", "three")
 
     def test_60_psl_shell_goes_while_it_is_locked(self):
-        """There is nobody any more who could open it, and it stays closed"""
+        """There is nobody any more who could open it, and it stays closed. The first use stays as well (1)"""
+        for mode in "shut", "setup":
+            c = self.c
+            c.say("mode", ("name", mode))
+            c.hear("mode")
+            c.s.close()
+            time.sleep(0.5)
+            self.there()
+            self.assertEqual(status()["mode"], mode)
+            type(self).c = Stand()
+            self.assertEqual(self.c.hello["mode"], mode)
+            self.c.say("mode", ("name", "open"))
+            self.there("one", "two", "three")
+
+    def test_61_a_program_that_says_nothing(self):
+        """It has connected to the control socket and says nothing, or not all of it. The picture does not wait for it (8.5)"""
+        def caller(said):
+            s = socket.socket(socket.AF_UNIX)
+            self.addCleanup(s.close)
+            s.settimeout(10)
+            s.connect(self.rig.path("rt/psl-desktop/control.sock"))
+            s.sendall(said)
+            return s
+
         c = self.c
-        c.say("mode", ("name", "shut"))
-        c.hear("mode")
-        c.s.close()
-        time.sleep(0.5)
-        self.there()
-        self.assertEqual(status()["mode"], "shut")
-        type(self).c = Stand()
-        self.assertEqual(self.c.hello["mode"], "shut")
+        c.forget()
+        begin = time.monotonic()
+        nothing, half = caller(b""), caller(b"shell fir")
+        drawn()
+        self.assertLess(time.monotonic() - begin, 3)
+        half.sendall(b"st\n")
+        self.assertEqual(c.hear("cmd")["text"], "first")
+        self.assertTrue(nothing.recv(100).startswith(b"ERR"))  # nobody has to wait for ever
+
+        # what comes first counts first, also from a program that is slow to say it: a key goes down before it goes up
+        for _ in range(10):
+            begin = time.monotonic()
+            first, second = caller(b""), caller(b"shell second\n")
+            early = c.quiet("cmd", 0.05)
+            first.sendall(b"shell first\n")
+            in_time = time.monotonic() - begin < 0.25
+            got = [m["text"] for m in early + [c.hear("cmd") for _ in range(2 - len(early))]]
+            if in_time:  # else this machine was too slow to say it while the second one still waits
+                break
+        self.assertEqual((in_time, got), (True, ["first", "second"]))
+
+
+class Kept(Alone):
+    """What is rare: files that cannot be written or are of another session, windows that do not come back or come late,
+    messages that are heard late or say what cannot be; and the pictures of the view"""
+
+    def kept(self, name, text=None):
+        """What is in one of the two files; or puts this into it"""
+        with open(self.rig.path("rt/psl-desktop/" + name), "r" if text is None else "w", errors="surrogateescape") as f:
+            return f.read() if text is None else f.write(text)
+
+    def files(self, target):
+        """How many files of psl-spaced are this one"""
+        folder, count = "/proc/%d/fd/" % self.rig.running["spaced"].pid, 0
+        for name in os.listdir(folder):
+            try:
+                count += os.readlink(folder + name) == target
+            except OSError:
+                pass
+        return count
+
+    def full(self, name):
+        """There is no room for this file, until what is returned is called"""
+        path = self.rig.path("rt/psl-desktop/%s.tmp" % name)
+        os.symlink("/dev/full", path)
+
+        def room():
+            if os.path.islink(path):
+                os.unlink(path)
+        self.addCleanup(room)
+        return room
+
+    def content(self, *looks):
+        """What can be seen in a picture of the view: "window", and those of the others whose colour is in it"""
+        file, looks = self.rig.path("photo.ppm"), [("window", f) for f in FIELDS] + list(looks)
+        self.c.say("picture", ("file", file))
+        self.assertEqual(self.c.hear("picture")["ok"], "1")
+        with open(file, "rb") as f:
+            picture = f.read()[-3 * 2048 * 1536:]
+        spots = [picture[k:k + 3] for y in range(8, 1536, 16) for k in range(3 * (2048 * y + 8), 3 * 2048 * (y + 1), 48)]
+        return {name for name, colour in looks if any(max(abs(a - b) for a, b in zip(s, colour)) <= 6 for s in spots)}
+
+    def setUp(self):
+        super().setUp()
         self.c.say("mode", ("name", "open"))
+        self.c.say("space", ("id", 1))
+        for name in "one", "two", "three":
+            if name not in nodes():
+                self.open(name, 500, 400)
+
+    def test_10_the_folder_is_full(self):
+        """6.8: it can be locked and opened all the same, and what was locked is not open after a restart"""
+        self.full("shell-mode")
+        for name in "shut", "open", "shut":
+            self.c.say("mode", ("name", name))
+            self.assertEqual(self.c.hear("mode")["name"], name)
+            self.assertIn("\nmode %s\n" % name, self.kept("shell-mode"))
+        self.there()
+        self.assertEqual(self.again()["mode"], "shut")
+        self.there()
+
+    def test_11_until_there_is_room_again(self):
+        """What cannot be written is written as soon as it can be, and nothing stays open until then"""
+        path, c = self.rig.path("rt/psl-desktop/shell-mode"), self.c
+        for i in range(1, 100):  # then there is much to write
+            c.say("space", ("id", i))
+        until(lambda: "\nstand 99 " in self.kept("shell-state"), "the file")
+        os.unlink(path)
+        mode, state = self.full("shell-mode"), self.full("shell-state")
+        c.say("mode", ("name", "shut"))
+        c.say("space", ("id", 2))
+        with open(self.rig.path("spaced.log"), errors="replace") as log:
+            until(lambda: re.search("cannot write .*shell-state", log.read()), "an attempt")
+        self.assertEqual(self.files("/dev/full"), 0, "it is still open")
+        mode()
+        state()
+        until(lambda: os.path.exists(path) and "\nmode shut\n" in self.kept("shell-mode"), "the mode", 2)
+        until(lambda: "\nspace 2\n" in self.kept("shell-state"), "the spaces", 6)
+
+    def test_12_the_last_words(self):
+        """8.1: what psl-shell has said counts, also when it is gone before it is heard, and the next one is there"""
+        # told: whether psl-spaced has something to say to it before that. More than once: it is stopped anywhere in its loop
+        for told in False, True, True, True:
+            self.c.say("mode", ("name", "open"))
+            self.there("one", "two", "three")
+            p = self.rig.running["spaced"]
+            p.send_signal(signal.SIGSTOP)
+            Client.say(self.c, "mode", ("name", "shut"))
+            self.c.s.close()
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.connect(self.rig.path("rt/psl-desktop/control.sock"))
+                s.sendall(b"shell anybody\n" if told else b"status\n")
+                on = subprocess.Popen(["sh", "-c", "sleep 0.3; kill -CONT %d" % p.pid])
+                type(self).c = Stand()
+                self.assertEqual(self.c.hello["mode"], "shut", told)
+                on.wait(10)
+
+    def test_20_the_main_window_is_gone(self):
+        """3.13: the left one takes its place, also when it went while psl-spaced was not there"""
+        c = self.c
+        for name in "two", "three":
+            c.say("win", ("id", name), ("do", "join"), ("with", "one"))
+            c.hear("window", id=name, host="one")
+        self.assertWall(HEAD, "three", "one", "two")
+        until(lambda: "\ngroup three one -1 " in self.kept("shell-state"), "the file", 6)
+
+        def reap():
+            subprocess.run(["pkill", "-f", "foot --title one"])
+            self.rig.run("reap", "psl-desktopctl", "reap", "one", wait=True)  # it says that psl-spaced is not there
+        self.again(meanwhile=reap)
+        self.there("two", "three")
+        self.assertEqual({n["id"]: (n["host"], n["seat"]) for n in nodes().values() if "host" in n},
+                         {"two": ("three", 1), "three": ("three", 0)})
+        self.assertWall(HEAD, "three", "two")
+
+    def test_21_another_session(self):
+        """8.9: what was written beside another compositor does not count"""
+        self.c.say("mode", ("name", "shut"))
+        self.c.hear("mode")
+        outputs = {n: until(lambda: re.search(r"^window %s (\S+) " % n, self.kept("shell-state"), re.M), "the file").group(1)
+                   for n in ("one", "two", "three")}
+
+        def older():
+            for name in "shell-mode", "shell-state":
+                self.kept(name, re.sub("^session ", "session 1", self.kept(name)))
+        hello = self.again(meanwhile=older)
+        self.assertEqual([hello[k] for k in ("mode", "space", "worn")], ["none", "0", "none"])
+        self.assertFalse([n for n in nodes().values() if n["kind"] == "window"])
+        for name, output in outputs.items():
+            self.assertTrue(ctl("attach", name, output).startswith("OK"))
         self.there("one", "two", "three")
+
+    def test_30_worn_again_in_time(self):
+        """6.9: both of it was said while the picture stood still, and is heard only when it is late"""
+        c = self.c
+        c.say("set", ("lock_after", 1))
+        ctl("worn", "on")
+        c.hear("worn", on=1)
+        for late in 0.3, 1.3:
+            p = self.rig.running["spaced"]
+            p.send_signal(signal.SIGSTOP)
+            said = [subprocess.Popen(["psl-spacectl", "worn", "off"], stdout=subprocess.DEVNULL)]
+            time.sleep(late)
+            said.append(subprocess.Popen(["psl-spacectl", "worn", "on"], stdout=subprocess.DEVNULL))
+            time.sleep(1.6 - late)
+            p.send_signal(signal.SIGCONT)
+            self.assertEqual([s.wait(10) for s in said], [0, 0])
+            c.hear("worn", on=1)
+            self.assertEqual(status()["mode"], "open" if late < 1 else "shut")
+        c.say("mode", ("name", "open"))
+        c.hear("mode")
+        c.say("set", ("lock_after", -1))
+
+    def test_40_expected_again(self):
+        """8.2: the last one counts, and the others are still expected"""
+        c = self.c
+        c.say("expect", ("id", "late"), ("space", 5))
+        for i in range(20):
+            c.say("expect", ("id", "often"), ("space", 2))
+        p = self.rig.run("open", "psl-desktopctl", "open", "late", "500x400", "--", "foot -e sleep 100")
+        self.assertEqual(p.wait(60), 0)
+        self.assertEqual(c.hear("window", id="late")["space"], "5")
+
+    def test_41_numbers_of_spaces(self):
+        """8.1: what is wrong is said"""
+        c = self.c
+        for m in (("win", ("id", "two"), ("do", "space")), ("win", ("id", "two"), ("do", "space"), ("space", 100)),
+                  ("expect", ("id", "x"), ("space", 0)), ("space",), ("space", ("id", "two"))):
+            c.say(*m)
+            self.assertIn("99", c.hear("error")["text"])
+
+    def test_50_the_picture_of_the_view(self):
+        """8.8: what may be seen is in it and nothing else, while it is locked, in the first use and in another space"""
+        c, looks = self.c, [("pin", (40, 40, 200)), ("setup", (200, 200, 40))]
+        for name, colour in looks:
+            c.panel(name, name, 420, 420, colour[::-1] + (255,))
+        for mode, space, want in ("shut", 1, "pin"), ("setup", 1, "setup"), ("open", 2, ""), ("open", 1, "window"):
+            if mode == "open":
+                c.say("hide", ("id", "pin"))
+            c.say("mode", ("name", mode))
+            c.say("space", ("id", space))
+            until(lambda: self.content(*looks) == set(want.split()), "a picture with nothing but %s in it" % (want or "the room"))
+
+    def test_60_windows_that_nobody_sees(self):
+        """8.4: they take no swapchain from the others, and none is made for them before somebody sees them"""
+        def log(text):
+            with open(self.rig.path("spaced.log"), errors="replace") as f:
+                return re.findall(text, f.read())
+
+        def made():
+            return log(r"made for (\S+): a swapchain")
+        c = self.c
+        self.open("near", 500, 400)
+        here = [n["id"] for n in nodes().values() if n["kind"] == "window" and n["space"] == 1 and not n["min"]]  # of other tests, too
+        self.assertGreaterEqual(len(here), 4)
+        self.there(*here)
+        before = made()  # every one that there is now belongs to a window in view
+        self.open("far", 500, 400, space=2)
+        c.say("mode", ("name", "shut"))
+        self.open("night", 500, 400)
+        self.assertEqual(made(), before)
+        self.open_again()
+        self.there("night", *here)
+        until(lambda: made() == before + ["night"], "one for this window")
+        c.say("space", ("id", 2))
+        self.there("far")
+        until(lambda: self.content() == {"window"}, "its picture")
+        self.assertEqual(len(made()), len(before) + 2)  # while it comes the others are still going
+        self.again()  # there is one window in view, and there are four from the beginning
+        self.assertEqual(log(r"shell: (\d+) swapchains")[-1], log(r"shell: (\d+) swapchains")[0])
+        self.c.say("space", ("id", 1))
+        self.there("night", *here)
+        self.again()
+        self.assertEqual(int(log(r"shell: (\d+) swapchains")[-1]), int(log(r"shell: (\d+) swapchains")[0]) + len(here) + 1 - 4)
+
+    def test_70_the_order_of_use(self):
+        """8.3: when psl-shell starts anew it hears of the windows in this order, which nobody else can tell it"""
+        for order in ["two", "three", "one"], ["three", "one", "two"], ["one", "two", "three"]:
+            for name in order:
+                self.c.say("win", ("id", name), ("do", "raise"))
+                until(lambda: nodes()[name]["focus"], "the focus of " + name)
+            self.c.s.close()
+            type(self).c = Stand()
+            self.assertEqual([m["id"] for m in self.c.quiet("window") if m["id"] in order], order)
 
 
 if __name__ == "__main__":

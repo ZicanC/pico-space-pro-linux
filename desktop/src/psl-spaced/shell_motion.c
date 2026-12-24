@@ -343,7 +343,14 @@ place(struct mo *m, const struct sc *c, int i)
 	}
 	it->drawn = true;
 	double e = it->v, scale = 1;
-	struct sc_pose at = it->pose;
+	struct mo_item *to = it->parent >= 0 && m->items[it->parent].used ? &m->items[it->parent] : NULL;
+	if (to && it->there) { // when it goes, what it is attached to may stay and be put somewhere else: into a group (3.13)
+		struct sc_pose back;
+		sc_pose_inv(&to->pose, &back);
+		sc_pose_mul(&back, &it->pose, &it->on);
+		it->on_mpdp = to->mpdp;
+	}
+	struct sc_pose at = to ? it->on : it->pose;
 	if (it->s < 1) {
 		double s = sc_ease(it->s);
 		between(&it->from, &it->pose, s, &at);
@@ -358,17 +365,14 @@ place(struct mo *m, const struct sc *c, int i)
 		}
 		scale *= part;
 	}
-	if (it->parent >= 0 && m->items[it->parent].used) {
-		struct mo_item *to = &m->items[it->parent];
+	if (to) {
 		place(m, c, it->parent);
-		struct sc_pose back, own;
-		sc_pose_inv(&to->pose, &back);
-		sc_pose_mul(&back, &at, &own);
+		double by = to->scale * to->mpdp / it->on_mpdp;
 		for (int k = 0; k < 3; k++) {
-			own.p[k] *= to->scale;
+			at.p[k] *= by;
 		}
-		sc_pose_mul(&to->at, &own, &at);
-		scale *= to->scale;
+		sc_pose_mul(&to->at, &at, &at);
+		scale *= by;
 		it->a *= to->v * to->away;
 	}
 	if (it->way == MO_RISE && e < 1) {
@@ -501,8 +505,10 @@ mo_step(struct mo *m, const struct sc *c, bool still)
 	for (int pass = 0; pass < 2; pass++) {
 		for (int i = 0; i < MO_ITEMS; i++) {
 			struct mo_item *it = &m->items[i];
-			bool alone = it->follows && (it->parent < 0 || !m->items[it->parent].used);
-			if (it->used && !it->there && (it->v <= 0 || alone) && !it->old) {
+			if (it->follows && (it->parent < 0 || !m->items[it->parent].used)) {
+				it->v = 0; // what it went together with is gone
+			}
+			if (it->used && !it->there && it->v <= 0 && !it->old) {
 				it->used = false;
 			}
 		}

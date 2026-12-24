@@ -21,7 +21,7 @@
  */
 
 #define SH_MAX_CHAINS 64
-#define SH_WINDOW_CHAINS 4 // made before the first frame; more windows get theirs while frames are made
+#define SH_WINDOW_CHAINS 4 // made before the first frame; more windows get theirs while frames are made, when they are seen
 #define SH_MAX_PANELS (SC_MAX_NODES - MAX_WINDOWS)
 #define SH_MAX_SIDE 4096   // of a canvas, pixels
 #define SH_MAX_SCALE 4
@@ -216,6 +216,7 @@ static struct
 	struct sh_chain chains[SH_MAX_CHAINS];
 	int nchains;
 	int64_t chain_retry_ns;
+	bool chain_made; // in this frame
 	struct sh_chain veil; // one colour: black
 	int veil_alpha;       // of the picture in it, -1: none
 	struct staging staging;
@@ -330,15 +331,38 @@ sh_error(const char *fmt, ...)
 	sh_send();
 }
 
+static int
+sh_older(const void *a, const void *b)
+{
+	const struct sc_node *x = &sh.core.nodes[*(const int *)a], *y = &sh.core.nodes[*(const int *)b];
+	return (x->used_n > y->used_n) - (x->used_n < y->used_n);
+}
+
+// All windows, the one that was used last at the end.
+static int
+sh_by_use(int out[MAX_WINDOWS])
+{
+	int count = 0;
+	for (int n = 0; n < SC_MAX_NODES; n++) {
+		if (sh_is_window(n)) {
+			out[count++] = n;
+		}
+	}
+	qsort(out, (size_t)count, sizeof(out[0]), sh_older);
+	return count;
+}
+
 // Tells psl-shell about every window that has changed. Called between two frames, so what one frame changes is one
-// message.
+// message. They come in the order in which they were used: a psl-shell that has just started cannot know it otherwise.
 static void
 sh_tell_windows(void)
 {
 	const struct sc *c = &sh.core;
-	for (int n = 0; sh.greeted && n < SC_MAX_NODES; n++) {
+	int order[MAX_WINDOWS], count = sh.greeted ? sh_by_use(order) : 0;
+	for (int i = 0; i < count; i++) {
+		int n = order[i];
 		const struct sc_node *node = &c->nodes[n];
-		if (!sh_is_window(n) || !node->placed) {
+		if (!node->placed) {
 			continue; // psl-shell learns of a window when it comes up
 		}
 		struct sh_window *win = &sh.nodes[n].win;
@@ -355,7 +379,7 @@ sh_tell_windows(void)
 		now.space = sh.named ? node->space : 0;
 		if (node->host >= 0) {
 			snprintf(now.host, sizeof(now.host), "%s", c->nodes[node->host].id);
-			now.seat = node->seat;
+			now.seat = sc_seat(c, n);
 			now.stacked = node->stacked;
 		}
 		if (!memcmp(&now, &win->told, sizeof(now))) {
@@ -958,7 +982,11 @@ sh_xr_ready(void)
 			sh_chain_add(sizes[i].w * sh.scale / 2, sizes[i].h * sh.scale / 2, false);
 		}
 	}
-	for (int k = 0; k < SH_WINDOW_CHAINS || k < sh.nrestore; k++) {
+	int seen = 0; // windows of the last run that will be in view
+	for (int i = 0; i < sh.nrestore; i++) {
+		seen += sh.restore.windows[i].space == sh.core.space && !sh.restore.windows[i].min;
+	}
+	for (int k = 0; k < SH_WINDOW_CHAINS || k < seen; k++) {
 		sh_chain_add(SC_MIN_W, SC_MIN_H, true);
 	}
 	for (int i = 0; i < sh.nchains; i++) {
@@ -1059,9 +1087,10 @@ sh_chain_get(int n, int w, int h)
 	bool window = sh_is_window(n);
 	int i = sh_chain_find(w, h, window);
 	if (i < 0) {
-		if (sh_mono() < sh.chain_retry_ns) {
+		if (sh.chain_made || sh_mono() < sh.chain_retry_ns) { // it takes time, so one in a frame has to do
 			return false;
 		}
+		sh.chain_made = true;
 		int cw = window ? (w > SC_MIN_W ? w : SC_MIN_W) : sh_round_up(w, 256);
 		int ch = window ? (h > SC_MIN_H ? h : SC_MIN_H) : sh_round_up(h, 128);
 		i = sh_chain_add(cw, ch, window);
@@ -1226,7 +1255,7 @@ sh_upload(int n, int w, int h)
 _Static_assert(SH_RIM == 1, "su_row() makes a rim of one pixel");
 
 #define SH_AROUND_KEEP 60 // seconds: who switches it off and on again, or goes back to the last one, does not wait
-#define SH_AROUND_LATE 0.3 // seconds: until then nobody notices that he waits
+#define SH_AROUND_LATE 0.3 // seconds: until then nobody notices the wait
 
 static bool
 sh_moves(void) // 3.11
@@ -1742,6 +1771,7 @@ sh_on_show(const struct sm_msg *m)
 		return;
 	}
 	struct sh_panel *p = &sh.nodes[n].panel;
+	sc_toast_always(&sh.core, n, sm_int_or(m, "always", 0) == 1);
 	if (p->on.fd >= 0) {
 		sc_show(&sh.core, n, sh_from(m));
 	} else { // there is nothing to look at yet
@@ -1775,6 +1805,29 @@ sh_on_drop(const struct sm_msg *m)
  * The other messages of psl-shell.
  */
 
+// The number of a space (3.12). 0, after an error: it is none
+static int
+sh_space_of(const struct sm_msg *m, const char *key, int otherwise)
+{
+	int id = sm_get(m, key) ? sm_int_or(m, key, 0) : otherwise;
+	if (id >= 1 && id <= SC_MAX_SPACE) {
+		return id;
+	}
+	sh_error("%s: the numbers of the spaces go from 1 to %d", m->verb, SC_MAX_SPACE);
+	return 0;
+}
+
+static int
+sh_expected(const char *id) // its place in the list, -1: nobody has said anything about this window
+{
+	for (int i = 0; i < SH_EXPECTED; i++) {
+		if (!strcmp(sh.expected[i].id, id)) {
+			return i;
+		}
+	}
+	return -1;
+}
+
 static void
 sh_on_expect(const struct sm_msg *m)
 {
@@ -1783,45 +1836,42 @@ sh_on_expect(const struct sm_msg *m)
 		sh_error("expect: bad id");
 		return;
 	}
+	int space = sh_space_of(m, "space", sh.core.space);
+	if (space == 0) {
+		return;
+	}
 	// A menu will be gone when the window comes up. What it belongs to is as good.
 	int from = sh_from(m);
 	while (from >= 0 && sc_kind_attached(sh.core.nodes[from].kind)) {
 		from = sh.core.nodes[from].parent;
 	}
-	for (int k = 0; k < SH_EXPECTED; k++) {
-		if (!strcmp(sh.expected[k].id, id)) {
-			sh.expected[k].id[0] = 0; // that one has not come up
-		}
-	}
-	int i = sh.nexpected++ % SH_EXPECTED;
+	int i = sh_expected(id); // the same again: that one has not come up
+	i = i >= 0 ? i : sh.nexpected++ % SH_EXPECTED;
 	snprintf(sh.expected[i].id, sizeof(sh.expected[i].id), "%s", id);
 	snprintf(sh.expected[i].from, sizeof(sh.expected[i].from), "%s", from >= 0 ? sh.core.nodes[from].id : "");
-	sh.expected[i].space = sm_int_or(m, "space", sh.core.space);
+	sh.expected[i].space = space;
 }
 
 // Gives a new window the space it was opened for, and tells from where. -1: nobody has said it
 static int
 sh_expected_from(int n)
 {
-	for (int i = 0; i < SH_EXPECTED; i++) {
-		if (!strcmp(sh.expected[i].id, sh.core.nodes[n].id)) {
-			sh.expected[i].id[0] = 0;
-			sc_window_space(&sh.core, n, sh.expected[i].space);
-			return sc_node_find(&sh.core, sh.expected[i].from);
-		}
+	int i = sh_expected(sh.core.nodes[n].id);
+	if (i < 0) {
+		return -1;
 	}
-	return -1;
+	sh.expected[i].id[0] = 0;
+	sc_window_space(&sh.core, n, sh.expected[i].space);
+	return sc_node_find(&sh.core, sh.expected[i].from);
 }
 
 static void
 sh_on_space(const struct sm_msg *m) // 3.12
 {
-	int id = sm_int_or(m, "id", 0), before = sh.core.space;
-	if (id < 1 || id > SC_MAX_SPACE) {
-		sh_error("space: the numbers go from 1 to %d", SC_MAX_SPACE);
-	} else if (sh.named) {
+	int id = sh_space_of(m, "id", 0), before = sh.core.space;
+	if (id != 0 && sh.named) {
 		sc_space(&sh.core, id);
-	} else { // where the user is has had no number until now
+	} else if (id != 0) { // where the user is has had no number until now
 		sh.named = true;
 		sc_space_name(&sh.core, id);
 		for (int i = 0; i < SH_EXPECTED; i++) {
@@ -1853,7 +1903,8 @@ sh_on_win(const struct sm_msg *m)
 	} else if (!strcmp(what, "vacant")) {
 		sh.nodes[n].win.vacant = true;
 	} else if (!strcmp(what, "space")) {
-		sc_window_space(c, n, sm_int_or(m, "space", 0));
+		int space = sh_space_of(m, "space", 0);
+		space == c->space ? sc_window_fetch(c, n, from) : sc_window_space(c, n, space);
 	} else if (!strcmp(what, "join") && sc_can_join(c, n, with)) {
 		sc_window_join(c, n, with);
 	} else if (!strcmp(what, "join")) { // it may have been possible when psl-shell asked for it
@@ -1939,11 +1990,12 @@ sh_on_set(const struct sm_msg *m)
 static void
 sh_on_mode(const struct sm_msg *m) // 6.8
 {
-	const char *name = sm_get_or(m, "name", "");
-	int mode = sc_mode_from_name(name);
+	const char *name = sm_get_or(m, "name", ""), *from = sm_get(m, "from");
+	int mode = sc_mode_from_name(name), is = (int)sh.watch.mode;
+	bool late = from && sc_mode_from_name(from) != is; // it did not know yet that the headset is locked
 	if (mode < 0) {
 		sh_error("mode: %.40s is not one of open, shut, setup", name);
-	} else if (sh.watch.said && (int)sh.watch.mode == mode) {
+	} else if (late || (sh.watch.said && is == mode)) {
 		sh_tell_mode(); // in any case, so that psl-shell knows when it counts
 	} else {
 		sh_mode_to((enum sc_mode)mode);
@@ -2132,6 +2184,8 @@ sh_disconnect(const char *why)
 	}
 }
 
+static void sh_receive(void);
+
 static void
 sh_accept(void)
 {
@@ -2147,6 +2201,7 @@ sh_accept(void)
 	}
 	int size = 32 * SM_MAX; // the default does when this is refused
 	(void)setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof(size));
+	sh_receive(); // what has been said by now counts: it may be that it is to be locked
 	sh_disconnect("a new connection takes the place of the old one");
 	sh.fd = fd;
 }
@@ -2155,7 +2210,7 @@ static void
 sh_receive(void)
 {
 	int64_t end = sh_mono() + SH_MESSAGES_MS * SH_MS;
-	while (sh.fd >= 0 && !sh.broken && sh_mono() < end) {
+	while (sh.fd >= 0 && (!sh.broken || sh.greeted) && sh_mono() < end) { // whoever is let go is heard out
 		int got = sm_recv(sh.fd, &sh.in, &sh.in_fd);
 		if (got == 0) {
 			break;
@@ -2199,16 +2254,22 @@ sh_poll_fds(struct pollfd *fds)
 	return n;
 }
 
+// Before every frame, and also while there are none.
 static void
 sh_pump(void)
 {
+	if (!g.shell) {
+		return;
+	}
 	sh_picture_end(false);
 	sh_picture_try();
-	if (g.shell && sh_open_for_shell()) {
+	if (sh_open_for_shell()) {
 		sh_accept();
 		sh_receive();
-		sh_tell_windows();
 	}
+	sh_lock_when_due(sh_boot());
+	sh_mode_save();
+	sh_tell_windows();
 }
 
 /*
@@ -2289,12 +2350,15 @@ sh_window_come_up(int n)
 		w->dirty = false; // looked at, there is nothing on it
 		return;
 	}
-	if (!sh_upload(n, (int)w->pix_w, (int)w->pix_h)) {
+	// Where nobody sees it, in another space or while it is locked, its picture waits: it takes no swapchain from the others
+	int i = sh_expected(w->id);
+	bool seen = sh.core.mode == SC_MODE_OPEN && (i >= 0 ? sh.expected[i].space : sh.core.nodes[n].space) == sh.core.space;
+	if (seen && !sh_upload(n, (int)w->pix_w, (int)w->pix_h)) {
 		return;
 	}
-	w->dirty = false;
+	w->dirty = !seen;
 	sc_node_size(&sh.core, n, w->pix_w, w->pix_h);
-	sc_window_place(&sh.core, n, sh_expected_from(n)); // maybe where the user is not at the moment
+	sc_window_place(&sh.core, n, sh_expected_from(n));
 	sh_drain();
 }
 
@@ -2507,8 +2571,6 @@ sh_step(bool rendered)
 	bool still = sp.clock_on && !live; // no time passes
 	static const double none[6];
 	memcpy(sh.core.cfg.eyes, sh.exact ? none : sh.eyes, sizeof(sh.eyes));
-	sh_lock_when_due(sh_boot());
-	sh_mode_save();
 	if (still && !first) {
 		mo_step(&sh.motion, &sh.core, true); // panels may have come, gone or changed all the same
 		sh_around_step(true);
@@ -2650,7 +2712,7 @@ static void
 sh_pictures(void)
 {
 	sh_restore();
-	sh.shaded = false;
+	sh.shaded = sh.chain_made = false;
 	for (int n = 0; n < SC_MAX_NODES; n++) {
 		const struct sh_panel *p = &sh.nodes[n].panel;
 		if (sh_is_window(n)) {
@@ -2904,7 +2966,7 @@ sh_cmd_nodes(struct reply *r)
 		}
 		if (node->host >= 0) {
 			sh_json_str(name, sizeof(name), c->nodes[node->host].id);
-			rprintf(r, ",\"host\":%s,\"seat\":%d,\"stacked\":%s", name, node->seat, node->stacked ? "true" : "false");
+			rprintf(r, ",\"host\":%s,\"seat\":%d,\"stacked\":%s", name, sc_seat(c, n), node->stacked ? "true" : "false");
 		}
 		rprintf(r, "}\n");
 	}

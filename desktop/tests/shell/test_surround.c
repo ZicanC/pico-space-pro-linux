@@ -915,7 +915,7 @@ test_back_again(void)
 	su_free(&s);
 }
 
-// Whoever changes his mind does not wait: the last one stays for a while, and one that is being computed is not given up.
+// Whoever changes their mind does not wait: the last one stays for a while, and one that is being computed is not given up.
 static void
 test_last_one(void)
 {
@@ -1045,7 +1045,7 @@ test_kept(void) // by somebody who draws them in another thread (8.8)
 }
 
 /*
- * Somebody who cannot make up his mind.
+ * Somebody who cannot make up their mind.
  */
 
 static void
