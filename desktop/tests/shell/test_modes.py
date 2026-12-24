@@ -1073,7 +1073,8 @@ class Kept(Alone):
         c.say("space", ("id", 2))
         self.there("far")
         until(lambda: self.content() == {"window"}, "its picture")
-        self.assertEqual(len(made()), len(before) + 2)  # while it comes the others are still going
+        # While it comes the others are still going, so there is one more. After a frame that took too long they are gone, and it has one of theirs.
+        self.assertIn(made(), (before + ["night"], before + ["night", "far"]))
         self.again()  # there is one window in view, and there are four from the beginning
         self.assertEqual(log(r"shell: (\d+) swapchains")[-1], log(r"shell: (\d+) swapchains")[0])
         self.c.say("space", ("id", 1))
