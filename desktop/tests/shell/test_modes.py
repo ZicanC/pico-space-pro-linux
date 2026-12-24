@@ -343,12 +343,16 @@ class Rules(Alone):
         self.assertWall(HEAD, "three", "one", "two")
         c.say("win", ("id", "one"), ("do", "space"), ("space", 1))
         self.there()
+        ctl("view", "look", 10, 0)  # test_32 asks for it: where they looked when they left
+        time.sleep(0.4)
         c.say("space", ("id", 1))
         self.there("one", "two", "three")
         self.assertWall(HEAD, "three", "one", "two")
         c.say("win", ("id", "one"), ("do", "space"), ("space", 3))
         c.say("space", ("id", 3))
         self.there("one", "two", "three")
+        ctl("view", "look", 0, 0)
+        time.sleep(0.4)
 
     def test_32_psl_spaced_starts_again(self):
         """8.9: the spaces, the groups and the places"""
@@ -376,6 +380,7 @@ class Rules(Alone):
         stands = [line for line in file if line[0] == "stand"]
         self.assertEqual([len(line) for line in stands], [11, 11])
         self.assertIn(20, [round(abs(float(line[6]))) for line in stands])
+        self.assertEqual([round(abs(float(line[10]))) for line in stands], [10, 10])
         for how in signal.SIGTERM, signal.SIGKILL:
             written = os.stat(path).st_ino
             hello = self.again(how)
@@ -1078,11 +1083,11 @@ class Kept(Alone):
         self.open_again()
         self.there("night", *here)
         until(lambda: made() == before + ["night"], "one for this window")
+        until(lambda: all(nodes()[n]["a"] == 1 for n in ["night"] + here), "all of them, as they are")  # they are still coming until then
         c.say("space", ("id", 2))
         self.there("far")
         until(lambda: self.content() == {"window"}, "its picture")
-        # While it comes the others are still going, so there is one more. After a frame that took too long they are gone, and it has one of theirs.
-        self.assertIn(made(), (before + ["night"], before + ["night", "far"]))
+        self.assertEqual(made(), before + ["night", "far"])  # while it comes the others are still going
         self.again()  # there is one window in view, and there are four from the beginning
         self.assertEqual(log(r"shell: (\d+) swapchains")[-1], log(r"shell: (\d+) swapchains")[0])
         self.c.say("space", ("id", 1))

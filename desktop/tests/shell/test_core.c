@@ -7894,27 +7894,29 @@ test_space_moved(void)
 		}
 	}
 	// The user has gone up to a window, or away from it, before leaving: from there it is as it was. From somewhere else, when back
-	// again, they come from the place they were arranged for.
-	for (int i = 0; i < 6; i++) {
+	// again, they come from the place they were arranged for. The space may also change while it is locked and lies on a table.
+	for (int i = 0; i < 9; i++) {
 		scene(true);
 		struct sc_pose stood = c.nodes[win].pose;
 		head(0, 1.6, -0.9, 0, 0);
 		frames(1);
-		if (i % 2) {
+		if (i % 3) {
 			DO(sc_set_mode(&c, SC_MODE_SHUT));
-		} else {
+		}
+		if (i % 3 == 2) {
+			head(3, 0.8, 1, 0, 0);
+			frames(1);
+		}
+		if (i % 3 != 1) {
 			DO(sc_space(&c, 2));
 		}
-		double z = i / 2 == 0 ? -0.9 : i / 2 == 1 ? 0.3 : 2;
+		double z = i / 3 == 0 ? -0.9 : i / 3 == 1 ? 0.3 : 2;
 		head(0, 1.6, z, 0, 0);
 		frames(1);
 		clear();
-		if (i % 2) {
-			DO(sc_set_mode(&c, SC_MODE_OPEN));
-		} else {
-			DO(sc_space(&c, 1));
-		}
-		NEAR(c.nodes[win].pose.p[2], stood.p[2] + (i / 2 == 2 ? 2 : 0), 1e-9);
+		DO(sc_set_mode(&c, SC_MODE_OPEN));
+		DO(sc_space(&c, 1));
+		NEAR(c.nodes[win].pose.p[2], stood.p[2] + (i / 3 == 2 ? 2 : 0), 1e-9);
 	}
 	// Taken off, it lies on a table when it is locked.
 	scene(true);
@@ -8149,7 +8151,7 @@ test_space_looked_at(void)
 		bool along;
 	} t[] = {{0, -46, 0, 0, false}, {20, -46, 0, 39.9, false}, {20, -46, 0, 40.1, true}, {0, -46, 20, 39.9, false}, {0, -46, 20, 40.1, true},
 	         {60, -46, 0, 0, true}, {60, -39.9, 0, 0, false}, {180, 100, 170, -170, false}};
-	enum {SPACE, SHUT, LAST_RUN, MINIMISED, ONLY, NEVER, NO_YAW, WAYS};
+	enum {SPACE, SHUT, TABLE, LAST_RUN, MINIMISED, ONLY, NEVER, NO_YAW, WAYS}; // TABLE: the space changes while it is locked and lies there
 	for (int i = 0; i < COUNT(t) * WAYS; i++) {
 		int way = i / COUNT(t), k = i % COUNT(t);
 		bool counts = way < MINIMISED; // else it is not to be seen there, or nobody knows how the user has looked at it
@@ -8169,7 +8171,7 @@ test_space_looked_at(void)
 		frames(1);
 		struct sc_pose is = c.nodes[fixed].pose, other = c.nodes[win].pose;
 		unsigned long brought = c.brought;
-		bool shut = way == SHUT || way == ONLY;
+		bool shut = way == SHUT || way == TABLE || way == ONLY;
 		if (shut) {
 			DO(sc_set_mode(&c, SC_MODE_SHUT));
 		} else {
@@ -8177,6 +8179,9 @@ test_space_looked_at(void)
 		}
 		head(0, 1.6, 0, -100, 0); // meanwhile they look somewhere else
 		frames(1);
+		if (way == TABLE) {
+			DO(sc_space(&c, 2));
+		}
 		const double left[4] = {0, 1.6, 0, way == NO_YAW ? NAN : t[k].left};
 		if (way == LAST_RUN || way == NEVER || way == NO_YAW) {
 			DO(sc_set_stand(&c, 1, left, 0, 0, way == NEVER ? NULL : left));
@@ -8185,9 +8190,8 @@ test_space_looked_at(void)
 		frames(1);
 		if (shut) {
 			DO(sc_set_mode(&c, SC_MODE_OPEN));
-		} else {
-			DO(sc_space(&c, 1));
 		}
+		DO(sc_space(&c, 1));
 		bool along = counts ? t[k].along : t[k].loose != -39.9;
 		OK(c.brought == brought + along);
 		NEAR3(c.nodes[fixed].pose.p, is.p, 0);

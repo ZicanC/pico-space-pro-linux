@@ -119,6 +119,7 @@ swaymsg -t get_binding_state -r > $RES/t1-mode.json
 pgrep -ax thunar > $RES/t1-thunar.txt
 
 say "2. 杀掉 psl-shell：窗口留着，面板没了；再起来以后面板回到原处"
+app=$(pgrep -x foot | head -n1)   # 三次重启以后还应该是它
 psl-spacectl shell "set window_size small"; sleep 2   # 不是默认的那一档：它们重新起来以后，窗口的大小也要对
 psl-spacectl nodes > $RES/r-before-nodes.jsonl
 pkill -KILL -x psl-shell; wait_until 20 "panels-gone" absent dock
@@ -137,7 +138,6 @@ psl-spacectl nodes > $RES/r-open-nodes.jsonl
 ls -A $HOME/.config/psl-desktop > $RES/r-files.txt
 
 say "4. 杀掉 psl-spaced：应用不受影响；再起来以后窗口和面板回到原处"
-app=$(pgrep -x foot | head -n1)
 pkill -KILL -x psl-spaced; wait_until 20 "spaced-killed" sh -c '! pgrep -x psl-spaced'
 unset PSL_SPACED_EVENTS   # 不设就不写事件记录（8.6）
 start_spaced t2; psl-spacectl status > $RES/r-status.txt
