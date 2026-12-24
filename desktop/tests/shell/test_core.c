@@ -8357,6 +8357,52 @@ test_space_new_window(void)
 		DO(sc_space(&c, 1));
 		NEAR3(c.nodes[late].pose.p, was[late].pose.p, 0);
 	}
+	// One that has come from another new one is called with it, also when that is gone by then.
+	for (int i = 0; i < 2; i++) {
+		scene(true);
+		int first = add_window("first"), second = add_window("second");
+		set_window(win, 60, 0, 1.75);
+		head(0, 1.6, 0, 60, 0);
+		frames(1);
+		DO(sc_space(&c, 2));
+		DO(sc_window_space(&c, first, 1));
+		DO(sc_window_space(&c, second, 1));
+		DO(sc_window_place(&c, first, dock));
+		DO(sc_window_place(&c, second, first));
+		STANDS(first, 0, 0, 1.75, 0);
+		STANDS(second, 0, 0, 1.685, 0);
+		if (i) {
+			DO(sc_node_remove(&c, first));
+		}
+		DO(sc_space(&c, 1));
+		STANDS(second, 60, 0, 1.685, 0);
+		OK(c.focus == second && (i || (sc_in_view(&c.head, &c.nodes[first].pose) && drawn_before(first, second))));
+	}
+	// ... or from one of a group, when it is another one of the group that was called (3.1).
+	scene(true);
+	int side = add_window("side"), child = add_window("child");
+	set_window(side, 40, 0, 1.75);
+	DO(sc_window_join(&c, side, win));
+	DO(sc_set_mode(&c, SC_MODE_SHUT));
+	DO(sc_window_raise(&c, side, -1));
+	DO(sc_space(&c, 2));
+	DO(sc_set_mode(&c, SC_MODE_OPEN));
+	DO(sc_window_space(&c, child, 1));
+	DO(sc_window_place(&c, child, win));
+	OK(c.nodes[side].called && !c.nodes[win].called && c.nodes[child].called);
+	// The dock is where the user is, so it says nothing about the other space: also when the space has changed before the window was given
+	// its place, because it was locked.
+	scene(true);
+	int late = add_window("late");
+	DO(sc_set_mode(&c, SC_MODE_SHUT));
+	DO(sc_window_place(&c, late, dock));
+	DO(sc_space(&c, 2));
+	head(0, 1.6, 0, 90, 0);
+	frames(1);
+	DO(sc_set_mode(&c, SC_MODE_OPEN));
+	STANDS(dock, 90, -31, 1.765, -31);
+	STANDS(late, 0, 0, 1.685, 0);
+	OK(c.nodes[late].called);
 	// Nobody has ever been to that one. It is arranged for where the user is now.
 	scene(true);
 	head(0, 1.6, 0, 10, 0);
@@ -11423,6 +11469,7 @@ static struct
 	bool called[SC_MAX_NODES];  // 3.1: while nobody could tell whether the user sees it
 	bool left[SC_MAX_SPACE + 1]; // 3.12: the user has gone from this space, with the head at left_p, looking towards left_yaw
 	double left_p[SC_MAX_SPACE + 1][3], left_yaw[SC_MAX_SPACE + 1];
+	int from[SC_MAX_NODES]; // what a window that waits was opened from, or -1
 } told;
 
 static struct // how often
@@ -12167,6 +12214,41 @@ check_still(bool along)
 	}
 }
 
+// 3.12: whether a window that comes up in another space does so next to one that is to be seen there and is not called itself.
+static bool
+stays_beside(int i, int from)
+{
+	while (from >= 0 && from < SC_MAX_NODES && sc_kind_attached(c.nodes[from].kind)) {
+		from = c.nodes[from].parent;
+	}
+	const struct sc_node *f = from >= 0 && from < SC_MAX_NODES ? &c.nodes[from] : NULL;
+	bool there = f && f->used && f->kind == SC_WINDOW && f->space == c.nodes[i].space && f->wanted && !f->min && told.in[from] == f->space;
+	for (int k = 0; k < SC_MAX_NODES; k++) {
+		there = there && !(told.called[k] && sc_together(&c, from, k));
+	}
+	return there;
+}
+
+// 3.12: windows have waited, and have got their place in another space now, the one that has come up first before the others.
+static void
+come_up_there(bool waited[SC_MAX_NODES])
+{
+	for (;;) {
+		int i = -1;
+		for (int k = 0; k < SC_MAX_NODES; k++) {
+			i = waited[k] && (i < 0 || c.nodes[k].used_n < c.nodes[i].used_n) ? k : i;
+		}
+		if (i < 0) {
+			return;
+		}
+		waited[i] = false;
+		// The shell gives only new windows a place, so never one of a group. The others of the group may have taken it with them.
+		told.called[i] = c.nodes[i].host >= 0 ? c.nodes[i].called : !stays_beside(i, told.from[i]);
+		told.in[i] = c.nodes[i].space;
+		HOLDS(c.nodes[i].called == told.called[i] || told.mixed);
+	}
+}
+
 static void
 heed(const char *call)
 {
@@ -12202,20 +12284,26 @@ heed(const char *call)
 	check_fixed();
 	check_still(along);
 	check_keyboard();
+	bool waited[SC_MAX_NODES];
 	for (int i = 0; i < SC_MAX_NODES; i++) {
 		const struct sc_node *n = &c.nodes[i];
 		told.host[i] = n->used ? n->host : -1;
 		told.large[i] = n->used && n->placed && n->law > 0 ? n->mpdp / n->law : 0;
 		told.past[i] = told.host[i] >= 0 ? looks_past(n) : -1;
 		memcpy(told.q[i], n->pose.q, sizeof(told.q[i]));
-		bool waited = n->used && n->placed && told.in[i] < 0 && n->space != c.space;
-		told.in[i] = n->used && n->kind == SC_WINDOW && n->placed ? n->space : -1;
+		bool there = n->used && n->kind == SC_WINDOW && n->placed;
+		waited[i] = there && told.in[i] < 0 && n->space != c.space && !strstr(call, "sc_window_"); // else it is told after the call
+		told.in[i] = there && !waited[i] ? n->space : -1;
 		memcpy(told.stood[i], n->pose.p, sizeof(told.stood[i]));
 		told.k[i] = n->k;
-		told.fixed[i] = told.in[i] >= 0 && n->locked;
+		told.fixed[i] = there && n->locked;
 		told.called[i] = told.called[i] && n->used && n->placed && !(c.mode == SC_MODE_OPEN && c.have_head && n->space == c.space);
-		told.called[i] = told.called[i] || (waited && n->called); // it has come up in another space now (3.12)
+	}
+	come_up_there(waited);
+	for (int i = 0; i < SC_MAX_NODES; i++) {
+		const struct sc_node *n = &c.nodes[i];
 		HOLDS(!n->used || n->called == told.called[i] || told.mixed || !strstr(last_call, "step")); // it is told after the call
+		told.from[i] = n->used && !n->placed ? n->from : -1;
 	}
 	told.mode = c.mode;
 	told.moving = c.press.active && c.press.is_move ? c.press.target : -1;
@@ -12830,17 +12918,6 @@ some_from(int i)
 	return group && to >= 0 && to < SC_MAX_NODES && c.nodes[to].kind == SC_WINDOW ? -1 : from;
 }
 
-// 3.12: whether a window that comes up in another space goes next to one there
-static bool
-seen_beside(int i, int from)
-{
-	while (from >= 0 && from < SC_MAX_NODES && sc_kind_attached(c.nodes[from].kind)) {
-		from = c.nodes[from].parent;
-	}
-	const struct sc_node *f = from >= 0 && from < SC_MAX_NODES ? &c.nodes[from] : NULL;
-	return f && f->used && f->kind == SC_WINDOW && f->space == c.nodes[i].space && f->wanted && f->placed && !f->min;
-}
-
 // What the third batch has brought: spaces, groups, the lock, the setup.
 static void
 some_new_call(int i)
@@ -12988,7 +13065,8 @@ some_call(void)
 		CALL(sc_window_place(&c, i, from));
 		bool there = i >= 0 && i < SC_MAX_NODES && c.nodes[i].used && c.nodes[i].kind == SC_WINDOW && c.nodes[i].space != c.space;
 		if (i >= 0 && i < SC_MAX_NODES) { // it has a new place, or will have one; nobody has seen it in that space yet (3.12)
-			told.called[i] = there && c.nodes[i].placed && !seen_beside(i, from);
+			told.called[i] = false;
+			told.called[i] = there && c.nodes[i].placed && !stays_beside(i, from);
 		}
 		check_called(i);
 		HOLDS(!there || !c.nodes[i].placed || !covered_there(i));

@@ -1836,8 +1836,8 @@ still_there(const struct sc *c, int from)
 }
 
 // 3.12: a window comes up in another space than the one the user is in: as if they stood where that one is arranged for and
-// looked straight ahead. They may look somewhere else when they come there: then it is called to the front, unless it goes
-// with another one. from: a window of that space it goes next to, or -1.
+// looked straight ahead. They may look somewhere else when they come there: then it is called to the front, unless it has come up
+// next to another one that is not called itself. from: a window of that space, or -1.
 static void
 place_elsewhere(struct sc *c, int i, int from)
 {
@@ -1855,6 +1855,10 @@ place_elsewhere(struct sc *c, int i, int from)
 	place_window(c, i, from);
 	step_in_front(c, i);
 	n->called = from < 0;
+	int all[SC_GROUP], count = from >= 0 ? sc_members(c, root_of(c, from), all) : 0;
+	for (int k = 0; k < count; k++) {
+		n->called = n->called || c->nodes[all[k]].called; // a group comes together
+	}
 	c->head = head;
 	c->space = space;
 	c->only = only;
@@ -1897,6 +1901,14 @@ last_here(const struct sc *c)
 	return last;
 }
 
+// What a window comes up from counts only when it is in the same space. Panels are where the user is.
+static int
+same_space(const struct sc *c, int i, int from)
+{
+	int root = root_of(c, from);
+	return root >= 0 && (is_kind(c, root, SC_WINDOW) ? c->nodes[root].space : c->space) == c->nodes[i].space ? from : -1;
+}
+
 // 3.1: one after the other, as they have come up or were called, so the last one is in front. That may be one that has its place
 // already: it has come up or was called after those, from another space. brought: the user is somewhere else now and they have
 // all come along; then the last one can be seen as well (3.12).
@@ -1913,7 +1925,7 @@ place_waiting(struct sc *c, bool brought)
 			}
 		} else if (n->space != c->space) {
 			unsigned long used_n = n->used_n;
-			place_elsewhere(c, i, n->from);
+			place_elsewhere(c, i, same_space(c, i, n->from));
 			n->used_n = used_n; // the order in which they were used stays
 		} else {
 			place_window(c, i, still_there(c, n->from));
@@ -1928,14 +1940,6 @@ place_waiting(struct sc *c, bool brought)
 	if (brought && last >= 0) {
 		into_view(c, last);
 	}
-}
-
-// What a window comes up from counts only when it is in the same space. Panels are where the user is.
-static int
-same_space(const struct sc *c, int i, int from)
-{
-	int root = root_of(c, from);
-	return root >= 0 && (is_kind(c, root, SC_WINDOW) ? c->nodes[root].space : c->space) == c->nodes[i].space ? from : -1;
 }
 
 void
