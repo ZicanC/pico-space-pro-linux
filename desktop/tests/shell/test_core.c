@@ -10450,6 +10450,26 @@ test_unlocked(void)
 	OK(c.focus == win);
 	STANDS(win, 0, 0, 1.685, 0);
 	STANDS(late, 0, 0, 1.75, 0);
+	// The last one is fixed: it stays, and what hides it goes behind it, unless that is fixed as well.
+	for (int i = 0; i < 2; i++) {
+		scene(true);
+		int before = add_window("before");
+		late = add_window("late");
+		set_window(win, 0, 0, 2.5);
+		set_window(before, i ? 0 : 60, 0, 1.5);
+		DO(sc_window_lock(&c, win, true));
+		DO(sc_window_lock(&c, before, true));
+		DO(sc_set_mode(&c, SC_MODE_SHUT));
+		DO(sc_window_place(&c, late, -1));
+		DO(sc_space(&c, 2));
+		DO(sc_window_raise(&c, win, -1));
+		DO(sc_space(&c, 1));
+		DO(sc_set_mode(&c, SC_MODE_OPEN));
+		OK(c.focus == win);
+		STANDS(win, 0, 0, i ? 0.45 + 1.05 * 0.95 : 2.5, 0);
+		STANDS(before, i ? 0 : 60, 0, 1.5, 0);
+		STANDS(late, 0, 0, 0.45 + 2.05 / 0.95, 0);
+	}
 	// The same with one of two that do not stand around the user, who looks at the other one and does not see it. When it comes to the
 	// front both turn round the user, and out of sight. That is not where they are left.
 	scene(true);
@@ -11946,7 +11966,24 @@ keys_off(const struct sc_node *n)
 	return deg(acos(fmax(-1, fmin(in, 1))));
 }
 
-// 3.8: when the window with the focus has moved, or another one has the focus, the keyboard is where it belongs again.
+// 3.1: others have come up here with this call, and the last one of all is in front of them. When it is fixed, and what hides it is
+// fixed as well, it goes a step in front of that.
+static bool
+last_in_front(int i)
+{
+	bool came = false, step = false;
+	double now = dist(c.nodes[i].pose.p, c.head.p);
+	for (int k = 0; k < SC_MAX_NODES; k++) {
+		const struct sc_node *n = &c.nodes[k];
+		if (k != i && n->used && n->kind == SC_WINDOW && n->placed && n->space == c.space) {
+			double to = dist(n->pose.p, c.head.p);
+			came = came || told.in[k] < 0 || told.called[k];
+			step = step || (n->locked && fabs(now - (to > 0.45 ? 0.45 + (to - 0.45) * 0.95 : to * 0.95)) < 1e-9);
+		}
+	}
+	return i == c.focus && came && step && now < dist(told.stood[i], c.head.p);
+}
+
 // 3.2: what is fixed stays in its place in the room, whatever else happens; only the one window that is called or put somewhere goes.
 static void
 check_fixed(void)
@@ -11956,13 +11993,14 @@ check_fixed(void)
 		const struct sc_node *n = &c.nodes[i];
 		bool moving = i == told.moving; // a program has fixed it while it is moved
 		if (told.fixed[i] && n->used && n->locked && !moving && dist(n->pose.p, told.stood[i]) > 1e-9) {
-			HOLDS(strstr(last_call, "sc_window_") || told.called[i] || told.mixed);
+			HOLDS(strstr(last_call, "sc_window_") || told.called[i] || told.mixed || last_in_front(i));
 			gone += !told.called[i];
 		}
 	}
 	HOLDS(gone <= 1);
 }
 
+// 3.8: when the window with the focus has moved, or another one has the focus, the keyboard is where it belongs again.
 static void
 check_keyboard(void)
 {
