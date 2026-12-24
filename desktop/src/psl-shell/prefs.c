@@ -55,6 +55,7 @@ static struct group
     {.icon = "volume", .en = "Sound and display", .zh = "声音和显示"},
     {.icon = "disk", .en = "Storage", .zh = "存储"},
     {.icon = "grid", .en = "Applications", .zh = "应用"},
+    {.icon = "lock", .en = "Lock", .zh = "锁屏"},
     {.icon = "info", .en = "About", .zh = "关于"},
 };
 #define NGROUPS ((int)(sizeof(groups) / sizeof(groups[0])))
@@ -162,8 +163,9 @@ logs_got(int st, const char *out, void *data)
 }
 
 /*
- * What psl-spaced can draw around the user, and whether the scenery that is chosen is ready. This program is not connected to
- * it, so it asks: at the start, and after every choice until the picture is there.
+ * What psl-spaced can draw around the user, whether the scenery that is chosen is ready, and whether anything has said that the
+ * headset is worn. This program is not connected to it, so it asks: at the start, and after every choice until the picture is
+ * there.
  */
 
 #define ASK_AGAIN 0.5 // seconds
@@ -172,15 +174,17 @@ logs_got(int st, const char *out, void *data)
 static char chosen_scenery[sizeof(settings.environment)];
 static int nasked, ask_timer;
 static bool asking; // the answer is on its way
+static bool knows_worn;
 
 static void ask_spaced(void *data);
 
-// The value of a key in "surroundings can=yes|no|cpu scenery=NAME ready=0|1 ...", or "": it does not know about sceneries.
+// The value of a key in "\nsurroundings can=yes|no|cpu scenery=NAME ready=0|1 ..." or another line, or "": it says nothing
+// about that.
 static void
-surroundings(const char *out, const char *key, char *value, size_t size)
+value_in(const char *out, const char *begin, const char *key, char *value, size_t size)
 {
 	char line[200] = "", *save = NULL;
-	const char *at = strstr(out, "\nsurroundings ");
+	const char *at = strstr(out, begin);
 	if (at) {
 		snprintf(line, sizeof(line), "%.*s", (int)strcspn(at + 1, "\n"), at + 1);
 	}
@@ -198,11 +202,17 @@ spaced_got(int st, const char *out, void *data)
 {
 	(void)data;
 	(void)st;
-	char can[8], scenery[16], ready[4];
+	static const char around[] = "\nsurroundings ";
+	char can[8], scenery[16], ready[4], worn[8];
 	asking = false;
-	surroundings(out, "can", can, sizeof(can));
-	surroundings(out, "scenery", scenery, sizeof(scenery));
-	surroundings(out, "ready", ready, sizeof(ready));
+	value_in(out, "\nshell ", "worn", worn, sizeof(worn));
+	if (!knows_worn && (!strcmp(worn, "0") || !strcmp(worn, "1"))) {
+		knows_worn = true;
+		panel_redraw(&prefs);
+	}
+	value_in(out, around, "can", can, sizeof(can));
+	value_in(out, around, "scenery", scenery, sizeof(scenery));
+	value_in(out, around, "ready", ready, sizeof(ready));
 	bool draws = !strcmp(can, "yes"), late = draws && !strcmp(ready, "0");
 	status_surroundings(can, late);
 	if (draws && (late || strcmp(scenery, settings.environment) != 0) && ++nasked < ASKS) {
@@ -433,23 +443,53 @@ static const struct
     {"typing", typings, N(typings), settings.typing, sizeof(settings.typing)},
 };
 
+// Something that is done when it is clicked, and is no setting. Number k of n beside each other, each as wide as one of two.
+static void
+button(struct page *g, double cy, const char *region_name, const char *text, int k, int n)
+{
+	if (isnan(cy)) {
+		return;
+	}
+	double w = (g->cw - 8) / 2, x = (g->stacked ? g->cx : g->cx + g->cw - n * (w + 8) + 8) + k * (w + 8), y = cy - CONTROL_H / 2;
+	region(g, region_name, UI_BUTTON, x, y, w, CONTROL_H);
+	ui_box(g->cr, x, y, w, CONTROL_H, CONTROL_H / 2, ui_down(g->p, region_name) ? UI_TILE_HOT : UI_TILE, 1);
+	ui_text_mid(g->cr, text, x + 8, cy, w - 16, (struct ui_text){.size = 16, .weight = 600, .align = UI_CENTER});
+}
+
 static void
 general(struct page *g)
 {
-	card(g, 1, 0);
+	card(g, 3, 0);
 	choice(g, row(g, ROW, T("Language", "语言"), T("Applications opened from the shell speak it too. Open ones do not change.", "从外壳打开的应用也用它，已经开着的不变。"), CONTROL_W),
 	       "language", languages, N(languages), settings.language);
+	button(g, row(g, ROW, T("Set up once more", "再走一遍首次设置"),
+	              T("Language, how to wear it, the eyes, and two pages to practise on.", "语言，怎么戴，校准眼睛，还有两页练习。"), CONTROL_W),
+	       "run:setup", T("Begin", "开始"), 0, 1);
+	button(g, row(g, ROW, T("Lessons", "教程"),
+	              T("Open, move and close a window, one step after the other. A minute or two.", "打开、移动、关掉窗口，一步一步来，一两分钟。"), CONTROL_W),
+	       "run:lessons", T("Begin", "开始"), 0, 1);
 	card_end(g);
 }
 
 static void
 interaction(struct page *g)
 {
-	card(g, 2, 0);
+	bool calibrated = settings.eyes[0];
+	card(g, 3, 0);
 	choice(g, row(g, ROW, T("Pointing", "指向方式"), T("What you look at, or where your head points. Without eye data it is the head.", "看着哪里，或者头朝着哪里。眼睛没有数据时临时用头。"), CONTROL_W),
 	       "pointing", pointings, N(pointings), settings.pointing);
 	choice(g, row(g, ROW, T("Pinch", "捏合力度"), T("How close the finger tips have to come: light 2.5 cm, standard 1.5 cm, firm 1 cm.", "两个指尖离多近算捏住：轻 2.5 厘米，标准 1.5 厘米，用力 1 厘米。"), CONTROL_W),
 	       "pinch", pinches, N(pinches), settings.pinch);
+	double cy = row(g, ROW, T("Calibration of the eyes", "校准眼睛"),
+	                calibrated ? T("Calibrated. Once more, if what lights up is beside what you look at.", "校准过了。看着一处，亮的却是旁边时，再校准一次。")
+	                           : T("Not calibrated. Do it if what lights up is beside what you look at.", "还没有校准。看着一处，亮的却是旁边时，校准一下。"),
+	                CONTROL_W);
+	if (calibrated) {
+		button(g, cy, "run:eyes", T("Once more", "重新校准"), 0, 2);
+		button(g, cy, "clear:eyes", T("Without it", "不用校准"), 1, 2);
+	} else {
+		button(g, cy, "run:eyes", T("Calibrate", "校准"), 0, 1);
+	}
 	card_end(g);
 }
 
@@ -460,36 +500,21 @@ interaction(struct page *g)
 
 #define VIEW_PX 384 // how wide they are computed: enough for the widest card at two pixels per dp
 #define VIEW_PY 216
+#define VIEW_FOV 1.5f // a good 85 degrees
 #define VIEW_GAP 16.0
 #define VIEW_NAME 30.0 // for the name below
 
-static cairo_surface_t *views[8];
-static int nviews; // so many of them are ready
-
 static void
-view_compute(void *data)
+view_ready(void)
 {
-	env_look(nviews, 0, 0.04f, 1.5f, data, VIEW_PX, VIEW_PY); // straight ahead, a little upwards, a good 85 degrees wide
+	panel_redraw(&prefs);
 }
 
-static void view_ready(void *data);
-
 static void
-view_next(void *data)
+views_begin(void *data)
 {
 	(void)data;
-	if (nviews < env_count() && nviews < N(views)) {
-		views[nviews] = cairo_image_surface_create(CAIRO_FORMAT_RGB24, VIEW_PX, VIEW_PY);
-		in_background(view_compute, view_ready, cairo_image_surface_get_data(views[nviews]));
-	}
-}
-
-static void
-view_ready(void *data)
-{
-	cairo_surface_mark_dirty(views[nviews++]);
-	panel_redraw(&prefs);
-	view_next(data);
+	views_make(VIEW_PX, VIEW_PY, VIEW_FOV, view_ready);
 }
 
 // All in one line, or in two or three when they would be too small.
@@ -527,19 +552,11 @@ view_card(struct page *g, int k, double x, double y, double w)
 	char name[32];
 	snprintf(name, sizeof(name), "environment:%s", id);
 	region(g, name, UI_BUTTON, x, y, w, h + VIEW_NAME);
-	ui_box(g->cr, x, y, w, h, 14, UI_TILE, 1);
+	if (off || !view_draw(g->cr, k, x, y, w, h, 14)) {
+		ui_box(g->cr, x, y, w, h, 14, UI_TILE, 1);
+	}
 	if (off) {
 		ui_icon(g->cr, "room", x + w / 2, y + h / 2, 32, UI_TEXT2, 1);
-	} else if (k < nviews) {
-		cairo_save(g->cr);
-		ui_round(g->cr, x, y, w, h, 14);
-		cairo_clip(g->cr);
-		cairo_translate(g->cr, x, y);
-		cairo_scale(g->cr, w / VIEW_PX, h / VIEW_PY);
-		cairo_set_source_surface(g->cr, views[k], 0, 0);
-		cairo_pattern_set_extend(cairo_get_source(g->cr), CAIRO_EXTEND_PAD);
-		cairo_paint(g->cr);
-		cairo_restore(g->cr);
 	}
 	if (now || ui_down(g->p, name)) {
 		ui_round(g->cr, x - 4.5, y - 4.5, w + 9, h + 9, 18.5);
@@ -615,20 +632,23 @@ keyboard(struct page *g)
 {
 	static const struct
 	{
-		const char *with, *key, *en, *zh;
+		const char *caps[3], *en, *zh;
 	} shortcuts[] = {
-	    {"Super", "H", "Home", "主页"},
-	    {"Super", "C", "Control centre", "控制中心"},
-	    {"Super", "N", "Notifications", "通知"},
-	    {"Super", "Tab", "Tasks", "任务"},
-	    {"Super", "K", "On-screen keyboard", "屏幕键盘"},
-	    {"Super", "Space", "Type Chinese or English", "切换中英文"},
-	    {"Super", "↓", "Minimise the window", "窗口最小化"},
-	    {"Super", "W", "Close the window", "关闭窗口"},
-	    {"Super", "R", "Put the windows in front of you", "把窗口放回面前"},
-	    {"Super", "L", "See the room", "看房间"},
-	    {NULL, "Print", "Snapshot", "截图"},
-	    {"Shift", "Print", "Snapshot of the whole view", "截整个视野"},
+	    {{"Super", "H"}, "Home", "主页"},
+	    {{"Super", "C"}, "Control centre", "控制中心"},
+	    {{"Super", "N"}, "Notifications", "通知"},
+	    {{"Super", "Tab"}, "Tasks", "任务"},
+	    {{"Super", "K"}, "On-screen keyboard", "屏幕键盘"},
+	    {{"Super", "Space"}, "Type Chinese or English", "切换中英文"},
+	    {{"Super", "↓"}, "Minimise the window", "窗口最小化"},
+	    {{"Super", "W"}, "Close the window", "关闭窗口"},
+	    {{"Super", "R"}, "Put the windows in front of you", "把窗口放回面前"},
+	    {{"Super", "L"}, "See the room", "看房间"},
+	    {{"Super", "Shift", "L"}, "Lock", "锁定"},
+	    {{"Super", "S"}, "Spaces", "空间"},
+	    {{"Super", "Ctrl", "← →"}, "Another space", "换空间"},
+	    {{"Print"}, "Snapshot", "截图"},
+	    {{"Shift", "Print"}, "Snapshot of the whole view", "截整个视野"},
 	};
 	card(g, 2, N(shortcuts) * LINE);
 	choice(g, row(g, ROW, T("On-screen keyboard", "屏幕键盘"), T("In a text field it comes up by itself, unless a real keyboard is connected, or only when it is called.", "点进输入框时自己出来（接着真键盘时除外），或者只在叫它的时候出来。"), CONTROL_W),
@@ -636,8 +656,12 @@ keyboard(struct page *g)
 	choice(g, row(g, ROW, T("Typing", "打字"), T("Whether letters become Chinese. The key 中/英 and Super + Space change it, too.", "字母算拼音还是英文。按中/英键或者 Super + 空格也能换。"), CONTROL_W),
 	       "typing", typings, N(typings), settings.typing);
 	for (int i = 0; i < N(shortcuts); i++) {
-		const char *key = !strcmp(shortcuts[i].key, "Space") ? T("Space", "空格") : shortcuts[i].key, *with = shortcuts[i].with;
-		keys(g, row(g, LINE, T(shortcuts[i].en, shortcuts[i].zh), NULL, 200), (const char *const[]){with ? with : key, key}, with ? 2 : 1);
+		const char *caps[N(shortcuts[i].caps)];
+		int n = 0;
+		for (; n < N(caps) && shortcuts[i].caps[n]; n++) {
+			caps[n] = !strcmp(shortcuts[i].caps[n], "Space") ? T("Space", "空格") : shortcuts[i].caps[n];
+		}
+		keys(g, row(g, LINE, T(shortcuts[i].en, shortcuts[i].zh), NULL, 200), caps, n);
 	}
 	card_end(g);
 }
@@ -776,6 +800,42 @@ applications(struct page *g)
 	card_end(g);
 }
 
+/*
+ * The lock (6.9). The PIN is typed on the pad in front of the user, never in this window.
+ */
+
+static const struct choice afters[] = {{"0", "At once", "马上"}, {"5", "5 s", "5 秒"}, {"60", "1 min", "1 分钟"}, {"300", "5 min", "5 分钟"}};
+static bool has_pin;
+
+static void
+lock(struct page *g)
+{
+	card(g, 2, 0);
+	double cy = row(g, ROW, T("PIN", "锁屏密码"),
+	                has_pin ? T("Four digits. They are asked for at start-up and whenever the headset is locked.", "四位数字，开机时、锁了以后都要输。")
+	                        : T("There is none yet: whoever puts the headset on can use everything in it.", "还没有设，谁戴上头显都能用里面的东西。"),
+	                CONTROL_W);
+	if (has_pin) {
+		button(g, cy, "run:pin set", T("Change", "更改"), 0, 2);
+		button(g, cy, "run:pin remove", T("Remove", "去掉"), 1, 2);
+	} else {
+		button(g, cy, "run:pin set", T("Set", "设置"), 0, 1);
+	}
+	cy = row(g, ROW, T("Lock after taking it off", "摘下多久以后锁"),
+	         knows_worn ? T("If you put it on again before that, no PIN is needed.", "在这以前戴回来，不用输密码。")
+	                    : T("This device does not say yet whether it is worn.", "这台设备还不会说有没有戴着。"),
+	         CONTROL_W);
+	char now[12];
+	snprintf(now, sizeof(now), "%d", settings.lock_after);
+	struct page grey = *g;
+	grey.end = knows_worn ? g->end : 0; // it cannot be clicked
+	cairo_push_group(g->cr);
+	choice(&grey, cy, "lock_after", afters, N(afters), now);
+	cairo_pop_group_to_source(g->cr);
+	cairo_paint_with_alpha(g->cr, knows_worn ? 1 : 0.45);
+	card_end(g);
+}
+
 static void
 about(struct page *g)
 {
@@ -796,7 +856,7 @@ about(struct page *g)
 	card_end(g);
 }
 
-static void (*const contents[])(struct page *g) = {general, interaction, windows_and_space, notifications, keyboard, network, sound_and_display, storage, applications, about};
+static void (*const contents[])(struct page *g) = {general, interaction, windows_and_space, notifications, keyboard, network, sound_and_display, storage, applications, lock, about};
 _Static_assert(sizeof(contents) / sizeof(contents[0]) == sizeof(groups) / sizeof(groups[0]), "every group has its contents");
 
 static double
@@ -965,6 +1025,16 @@ set_slider(const char *region, double x)
 }
 
 static void
+shell_asked(int st, const char *out, void *data)
+{
+	(void)out;
+	(void)data;
+	if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) {
+		say(T("The shell does not answer.", "外壳没有回答。"));
+	}
+}
+
+static void
 click(struct panel *p, const char *region, double x, double y)
 {
 	(void)y;
@@ -983,6 +1053,14 @@ click(struct panel *p, const char *region, double x, double y)
 		}
 	} else if (!strncmp(region, "environment:", 12)) {
 		settings_environment(region + 12);
+	} else if (!strncmp(region, "run:", 4)) { // the shell does it, in front of the user and not in this window
+		ui_spawn((const char *const[]){"psl-spacectl", "shell", region + 4, NULL}, shell_asked, NULL);
+	} else if (!strncmp(region, "lock_after:", 11)) {
+		settings.lock_after = atoi(afters[atoi(region + 11)].value);
+		settings_changed();
+	} else if (!strcmp(region, "clear:eyes")) {
+		settings.eyes[0] = 0;
+		settings_changed();
 	} else if (!strcmp(region, "dnd")) {
 		settings.dnd = !settings.dnd;
 		settings_changed();
@@ -1028,6 +1106,7 @@ static void
 changed(unsigned what)
 {
 	(void)what;
+	has_pin = lock_has_pin();
 	if (strcmp(chosen_scenery, settings.environment) != 0) { // also the first time
 		copy_str(chosen_scenery, sizeof(chosen_scenery), settings.environment);
 		nasked = 0;
@@ -1042,7 +1121,7 @@ now_and_then(void *data)
 {
 	(void)data;
 	look_again();
-	if (status.preparing) {
+	if (status.preparing || !knows_worn) {
 		ask_spaced(NULL); // it takes long: perhaps the headset has been taken off meanwhile, and no frames are made
 	}
 	panel_redraw(&prefs);
@@ -1057,12 +1136,13 @@ start(void)
 	panel_add(&prefs);
 	toast_instead = say;
 	facts_begin();
+	lock_look(); // from now on it says when the PIN comes or goes
 	ui_timer(30, now_and_then, NULL);
 	panel_show(&prefs, NULL);
 	if (!toplevel_open(&prefs, "psl-settings", T("Settings", "设置"), 480, 320)) {
 		ui_quit(1);
 	}
-	ui_timer(0, view_next, NULL);
+	ui_timer(0, views_begin, NULL);
 }
 
 // The page is higher than a window: one picture for every part of it.
@@ -1077,15 +1157,12 @@ shots(const char *dir)
 	copy_str(facts.packages, sizeof(facts.packages), "psl-desktop 0.2.0-1\nsway 1:1.12-1\nmonado-pico 25.1.0-22\n");
 	facts.root_used = 1.6e9;
 	facts.root_size = 3.3e9;
-	while (nviews < env_count()) {
-		views[nviews] = cairo_image_surface_create(CAIRO_FORMAT_RGB24, VIEW_PX, VIEW_PY);
-		view_compute(cairo_image_surface_get_data(views[nviews]));
-		cairo_surface_mark_dirty(views[nviews++]);
-	}
+	views_begin(NULL);
 	copy_str(settings.environment, sizeof(settings.environment), "lake");
 	copy_str(settings.picture, sizeof(settings.picture), "window");
 	copy_str(settings.keyboard, sizeof(settings.keyboard), "auto");
 	copy_str(settings.typing, sizeof(settings.typing), "auto");
+	copy_str(settings.eyes, sizeof(settings.eyes), "-1.5,0,0,2,0,0");
 	settings.motion = true;
 	scroll = 0;
 	for (int i = 0; i < 16; i++) {
@@ -1097,6 +1174,9 @@ shots(const char *dir)
 		}
 		scroll = fmin(scroll + prefs.h - 40, scroll_end());
 	}
+	settings.eyes[0] = 0;
+	scroll = 0;
+	ui_shot(&prefs, dir, "-not-calibrated", NULL, "run:eyes");
 	struct status before = status;
 	status.preparing = status.has_wifi = status.wifi_fixed = true;
 	copy_str(said, sizeof(said), T("This system does not let you switch Wi-Fi here", "系统不允许在这里开关 Wi-Fi"));
@@ -1106,7 +1186,7 @@ shots(const char *dir)
 	ui_shot(&prefs, dir, "-wifi", NULL, NULL);
 	prefs.w = 480;
 	prefs.h = 560;
-	ui_shot(&prefs, dir, "-small-wifi", "group:9", NULL); // beside the message
+	ui_shot(&prefs, dir, "-small-wifi", "group:10", NULL); // beside the message
 	prefs.w = 1280;
 	prefs.h = 800;
 	status = before;
@@ -1136,11 +1216,18 @@ shots(const char *dir)
 	ui_shot(&prefs, dir, "-small-space", NULL, NULL);
 	scroll = groups[7].y - PAGE_TOP;
 	ui_shot(&prefs, dir, "-small-2", NULL, NULL);
+	has_pin = knows_worn = true;
+	scroll = groups[9].y - PAGE_TOP;
+	ui_shot(&prefs, dir, "-small-lock", NULL, NULL);
 	prefs.h = 320;
 	scroll = groups[5].y - PAGE_TOP;
 	ui_shot(&prefs, dir, "-small-3", NULL, NULL);
 	prefs.w = 1280;
 	prefs.h = 800;
+	chosen = 9;
+	scroll = groups[9].y - PAGE_TOP;
+	ui_shot(&prefs, dir, "-lock", NULL, "run:pin remove");
+	has_pin = knows_worn = false;
 	chosen = -1;
 	scroll = 0;
 }

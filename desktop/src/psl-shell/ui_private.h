@@ -8,13 +8,14 @@
 #define MAX_PANELS 64
 #define MAX_REGIONS 72
 #define MAX_SCALE 4 // pixels per dp that psl-spaced takes (8.2)
+#define MAX_TIP 100 // bytes: the name of a space can have 24 characters of 4
 
 struct region
 {
 	char name[32];
 	enum ui_kind kind;
 	double x, y, w, h;
-	char tip[64];
+	char tip[MAX_TIP];
 };
 
 struct panel_priv
@@ -37,12 +38,14 @@ struct panel_priv
 	int serial;      // of the last commit
 	bool drawn;      // there has been a commit since it was announced
 	bool wanted, show_pending;
-	bool hide_sent; // and no show since
+	bool shown_before; // it was wanted already when that was asked for, and psl-spaced knows it
+	bool hide_sent;    // and no show since
 	char from[32];
 	bool attached;
 	char parent[32];
 	double ax, ay, lift;
 	bool above;
+	bool spent; // the press that goes on does nothing any more
 
 	bool dropping;
 	void (*then)(struct panel *p);

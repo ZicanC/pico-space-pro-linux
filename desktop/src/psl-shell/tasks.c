@@ -274,8 +274,7 @@ hover(struct panel *p)
 static void
 shown(struct panel *p, bool on, const char *why)
 {
-	(void)why;
-	if (!on) {
+	if (!on && strcmp(why, "room") != 0) { // after a look at the room everything is as it was (8.3)
 		// Drawn now for the next time it opens.
 		scroll = 0;
 		place(true);

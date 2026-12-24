@@ -77,6 +77,18 @@ list_remove(char *list, const char *item)
 	memmove(p, end, strlen(end) + 1);
 }
 
+void
+config_path(char *out, size_t size, const char *name)
+{
+	const char *dir = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
+	out[0] = 0;
+	if (dir && dir[0] == '/') {
+		snprintf(out, size, "%s/psl-desktop/%s", dir, name);
+	} else if (home && home[0] == '/') {
+		snprintf(out, size, "%s/.config/psl-desktop/%s", home, name);
+	}
+}
+
 char *
 read_file(const char *path, size_t max)
 {

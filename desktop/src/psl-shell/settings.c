@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/inotify.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -351,15 +352,24 @@ tell(void)
 	}
 }
 
+static struct stat file_read; // the file as it was when it was read
+
 static void
 read_again(void *data)
 {
 	(void)data;
 	reload_timer = 0;
+	lock_look(); // the PIN is a file in this folder, too
 	if (telling || ui_now() - told_t < 1.5) { // the shell writes its file a second after a change
 		reload_timer = ui_timer(0.5, read_again, NULL);
 		return;
 	}
+	struct stat now = {0};
+	stat(user_file, &now);
+	if (now.st_ino == file_read.st_ino && !memcmp(&now.st_mtim, &file_read.st_mtim, sizeof(now.st_mtim))) {
+		return; // it was another one in this folder, as spaces.conf. What has been changed here a moment ago is not in this one yet
+	}
+	file_read = now;
 	struct settings s = base;
 	load(&s, user_file, true);
 	if (memcmp(&s, &settings, sizeof(s)) != 0) {
@@ -388,6 +398,7 @@ watch_file(void)
 	char dir[sizeof(user_file)];
 	copy_str(dir, sizeof(dir), user_file);
 	g_mkdir_with_parents(dirname(dir), 0755); // nothing may have been changed so far
+	stat(user_file, &file_read);
 	int fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
 	if (fd < 0 || !user_file[0] || inotify_add_watch(fd, dir, IN_MOVED_TO | IN_CLOSE_WRITE | IN_DELETE) < 0) {
 		fprintf(stderr, "psl-shell: changes of %s are not noticed: %s\n", user_file, strerror(errno));
@@ -465,14 +476,10 @@ start(void)
 {
 	base = (struct settings){.pointing = "eyes", .pinch = "standard", .window_size = "large", .motion = true, .environment = "none",
 	                         .picture = "window", .language = "auto", .keyboard = "auto", .typing = "auto", .lock_after = 5};
-	const char *etc = getenv("PSL_SHELL_CONF"), *dir = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
+	const char *etc = getenv("PSL_SHELL_CONF");
 	load(&base, etc && etc[0] ? etc : "/etc/psl/desktop/shell.conf", false);
 	settings = base;
-	if (dir && dir[0] == '/') {
-		snprintf(user_file, sizeof(user_file), "%s/psl-desktop/shell.conf", dir);
-	} else if (home && home[0] == '/') {
-		snprintf(user_file, sizeof(user_file), "%s/.config/psl-desktop/shell.conf", home);
-	}
+	config_path(user_file, sizeof(user_file), "shell.conf");
 	if (user_file[0]) {
 		load(&settings, user_file, true);
 	}
@@ -518,8 +525,7 @@ command(int argc, char **argv)
 			return true;
 		}
 	}
-	fprintf(stderr, "psl-shell: there is no setting %s\n", argv[1]);
-	return true;
+	return false; // there is no such setting: main.c says so, without the digits of a PIN
 }
 
 const struct part part_settings = {.name = "settings", .start = start, .action = action, .command = command};

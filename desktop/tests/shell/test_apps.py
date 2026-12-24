@@ -900,7 +900,7 @@ class Open(Case):
         self.open("one")
         self.menu("one", 1)
         self.end(self.wait_call("open", 2), 3)
-        self.wait_equal(lambda: self.s.sent("win"), [{"id": "one", "do": "raise"}])
+        self.wait_equal(lambda: self.s.sent("win"), [{"id": "one", "do": "raise", "from": "dock"}])
         self.s.pump(0.5)
         self.assertFalse(self.s.shown("toast"))
         self.menu("one", 1)
@@ -1038,6 +1038,70 @@ class Dock(Case):
         self.choose("a", 3, 6)
         self.wait_call("open")
 
+    def test_which_was_used_last(self):
+        """Also when psl-shell has started anew since: psl-spaced tells it of the windows in that order (8.3)."""
+        for id in "a", "a-2", "a-3", "b":
+            self.s.window(id, app="a" if id != "b" else "b")
+        for id in "a-3", "a", "a-2", "b":
+            self.s.window(id, focus=1)
+            self.s.window(id, focus=0)
+        for restart in False, True:
+            if restart:
+                self.restart()
+                self.wait_dock(["a", "b", "c"])
+            self.s.log.clear()
+            self.s.click("dock", "app:a")
+            self.wait_equal(lambda: self.s.sent("win"), [{"id": "a-2", "do": "raise", "from": "dock"}])
+            self.s.window("a-2", focus=0)
+
+    def test_one_menu_after_the_other(self):
+        """The second one is as large as the first one. Until it has been drawn, which may take a while when psl-spaced is slow, the
+        first one is not shown in its place."""
+        self.s.window("a", focus=0)
+        self.s.window("b")
+        self.wait_dock(["a", "b", "c"])
+        self.s.hold("dock", "app:a")
+        self.s.wait_shown("menu")
+        send, held = self.s.send, []
+        self.s.send = lambda verb, *pairs: held.append(pairs) if (verb, *pairs[:1]) == ("done", ("id", "menu")) else send(verb, *pairs)
+        self.s.look("menu", "item:0")
+        self.s.wait(lambda: held, text="it is drawn anew")
+        commits, shows = self.s.panels["menu"].commits, len(self.s.sent("show", id="menu"))
+        self.s.hold("dock", "app:b")
+        self.s.pump(0.3)
+        self.assertEqual((self.s.panels["menu"].commits, len(self.s.sent("show", id="menu"))), (commits, shows))
+        self.s.send = send
+        send("done", *held[-1])
+        self.s.wait(lambda: len(self.s.sent("show", id="menu")) == shows + 1, text="the second one")
+        self.assertEqual((self.s.panels["menu"].commits, len(self.s.sent("panel", id="menu"))), (commits + 1, 1))
+
+    def marked(self):
+        """The applications with the small mark of a group: a disc of 16 dp at the upper right of the icon"""
+        w, _, px = self.s.pixels("dock")
+        accent, found = bytes((0xBF, 0x5F, 0x1F, 0xFF)), ""
+        for app in self.in_dock():
+            x, y = (int(v) for v in self.s.panels["dock"].regions["app:" + app].mid)
+            disc = [px[(v * w + u) * 4:(v * w + u) * 4 + 4] for v in range(y - 30, y - 14) for u in range(x + 14, x + 30)]
+            found += app if disc.count(accent) > 60 else ""
+        return found
+
+    def test_groups(self):
+        """It has a mark while one of its windows in view stands together with others (3.13)."""
+        for id in "a", "b", "b-2", "x":
+            self.s.window(id, focus=0)
+        self.wait_dock(["a", "b", "c", "x"])
+        for group, marked in (("b-2", "x"), "bx"), (("b-2",), ""), (("a", "b", "x"), "abx"):
+            self.s.group(*group)
+            self.wait_equal(self.marked, marked)
+        self.s.cmd("space 2")
+        self.wait_equal(self.marked, "")
+        self.s.cmd("space 1")
+        self.wait_equal(self.marked, "abx")
+        self.s.gone("a")
+        self.wait_equal(self.marked, "bx")
+        self.s.gone("x")
+        self.wait_equal(self.marked, "")
+
     def test_order_of_open_ones(self):
         """The ones that are not kept stand in the order they were opened, whichever is used."""
         for id in "z", "y", "x":
@@ -1171,6 +1235,34 @@ class Library(Case):
         self.s.look()
         self.wait_equal(lambda: self.picture("library") == rest, True)
 
+    def test_psl_spaced_ends_while_it_is_pulled(self):
+        """Nobody hears the end of that: the panel is there again and can be used."""
+        rest = self.picture("library")
+        r, where = self.s._press("library", "app:n00")
+        for phase, dx in ("begin", 0), ("move", -300):
+            self.s.send("drag", ("id", "library"), ("region", "app:n00"), ("phase", phase), ("x", r.mid[0]), ("y", r.mid[1]), ("dx", dx),
+                        ("dy", 0), ("held", 0))
+        self.s.pump(0.05)
+        self.s.again()
+        self.s.wait_shown("library")
+        self.s.look()
+        with self.subTest("it is not between two pages"):
+            self.wait_equal(lambda: self.picture("library") == rest, True)
+        with self.subTest("the icons react"):
+            self.s.click("library", "app:n00")
+            self.s.wait(lambda: self.calls(), text="it is opened")
+
+    def test_a_look_at_the_room(self):
+        """It is out of sight for a while, and then as it was (8.3)."""
+        self.s.hold("library", "app:n03")
+        self.s.wait_region("library", "done")
+        self.s.look_at_the_room(True)
+        self.s.wait_hidden("library")
+        self.s.look_at_the_room(False)
+        self.s.wait_shown("library")
+        self.s.pump(0.3)
+        self.assertIn("done", self.s.panels["library"].regions)
+
     def test_editing(self):
         self.s.hold("library", "app:n03")
         self.wait_page(self.names(0, 15), "remove:")
@@ -1282,6 +1374,23 @@ class WindowsAlready(Case):
         self.wait_dock(["one"])
 
 
+class OpeningAlready(Case):
+    def prepare(self):
+        self.app("one", desktop("One"))
+
+    def test_start(self):
+        """10.1: an application that is opened in the first moment has no window yet: the library stays closed all the same."""
+        def hello(*message, told=self.s._on_hello):
+            told(*message)
+            self.s.send("cmd", ("text", "launch one"))  # psl-shell reads it together with the greeting
+        self.s._on_hello = hello
+        self.restart()
+        call = self.wait_call("open")
+        self.s.pump(1.0)
+        self.assertFalse(self.s.shown("library"))
+        self.end(call, 1)
+
+
 class Sway(Case):
     conf = "dock=files,text\n"
 
@@ -1342,6 +1451,17 @@ class Sway(Case):
         self.s.wait(lambda: self.focus_commands() == [con_a, con_a, con_b])
         self.s.pump(0.5)
         self.assertEqual(self.sway.commands.count('workspace "1"'), 1)
+
+    def test_no_window_while_one_is_opening(self):
+        """That may take a minute, and meanwhile nobody must type into a window that is hidden."""
+        a, con_a = self.open("files")
+        self.s.wait(lambda: self.focus_commands() == [con_a])
+        self.s.click("dock", "app:text")
+        call = self.wait_call("open", 2)
+        self.s.window(a, visible=0, min=1, focus=0)
+        self.wait_command('workspace "1"')
+        con_b = self.comes_up(call)
+        self.s.wait(lambda: self.focus_commands() == [con_a, con_b])
 
     def test_late_answers(self):
         """An answer that is older than a command says nothing about what the command has done."""
@@ -1619,6 +1739,26 @@ class Sway(Case):
         self.wait_command("[con_id=%d] kill" % con)
         self.assertEqual(self.reaped(), files)
         self.assertFalse(self.s.shown("dialog"))
+
+    def test_closing_what_is_in_view(self):
+        """The menu of an icon is about the windows in the space in view: it closes these and no others, together or not."""
+        kills = lambda: sorted(int(re.search(r"\d+", c).group()) for c in self.sway.commands if c.endswith("kill"))
+        cons = {"files": self.open("files")[1], "text": self.open("text", "dock")[1]}
+        for id in "files-2", "files-3":
+            output = self.sway.desk(id)
+            cons[id] = self.sway.add("desk-" + id, "files", id)
+            self.s.window(id, output=output, focus=0)
+        self.s.window("files-3", space=2)
+        self.s.group("text", "files", "files-2")
+        self.sway.stubborn.update(cons.values())
+        self.s.hold("dock", "app:files")
+        self.s.click("menu", "item:4")  # two windows, a new one, keep it, close them
+        self.wait_equal(kills, sorted([cons["files"], cons["files-2"]]))
+        self.sway.commands.clear()
+        self.s.cmd("space 2")
+        self.s.hold("dock", "app:files")
+        self.s.click("menu", "item:3")
+        self.wait_equal(kills, [cons["files-3"]])
 
     def test_closing_at_once(self):
         """A window is closed before sway has said that it is there."""
@@ -1983,6 +2123,41 @@ class Sway(Case):
         self.close_from_dock(2)
         self.s.wait(lambda: len(self.kills()) == 2, text="both are asked to close")
         self.assertEqual(self.s.sent("show", id="dialog"), [])
+
+
+class Many(Case):
+    """As many windows as there can be"""
+
+    def prepare(self):
+        self.ids = ["app-%d" % i for i in range(16)]
+        for id in self.ids:
+            self.app(id, desktop(id))
+        self.sway = FakeSway(self.runtime + "/sway-ipc.sock")
+
+    def tearDown(self):
+        self.sway.stop()
+        super().tearDown()
+
+    def test_all_at_once(self):
+        """All are closed, and as many are opened before psl-desktopctl is through with the first: the end of every call counts"""
+        old = ["old-%d" % i for i in range(16)]
+        for id in old:
+            output = self.sway.desk(id)
+            self.sway.add("desk-" + id, "old")
+            self.s.window(id, output=output, focus=0)
+        self.s.pump(0.5)
+        for id in old:
+            self.sway.close(self.sway.of(id)[0])
+        self.s.wait(lambda: len(self.calls("reap")) == 16, 20, "all places are given back")
+        for id in old:
+            self.s.gone(id)
+        for n in 16, 32:
+            for id in self.ids:
+                self.s.cmd("launch " + id)
+            self.s.wait(lambda: len(self.calls("open")) == n, 10, "%d applications are opened; calls: %s" % (n, self.calls("open")))
+            for call in self.calls("reap" if n == 16 else "nothing") + self.calls("open")[n - 16:]:
+                self.end(call, call[0] == "open")
+            self.s.pump(1.0)  # none of them has come up: each can be tried again
 
 
 class PanelNames(Case):

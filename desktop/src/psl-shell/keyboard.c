@@ -428,6 +428,7 @@ come_up(void)
 	fit_layer();
 	panel_show(&kbd, NULL);
 	tell_control();
+	bars_keyboard();
 	if (typing_chinese()) {
 		pinyin_start();
 	}
@@ -479,6 +480,13 @@ leave(void *data)
 	go_away();
 }
 
+// For the field of an application (9.8)
+static bool
+comes_by_itself(void)
+{
+	return strcmp(settings.keyboard, "asked") != 0 && !status.has_keyboard;
+}
+
 void
 keyboard_own(bool on)
 {
@@ -489,10 +497,12 @@ keyboard_own(bool on)
 	} else if (on && !(status.has_keyboard && typing_taken())) {
 		by_itself = true;
 		come_up();
-	} else if (!on && (by_itself || called)) {
+	} else if (!on && (by_itself || called) && comes_by_itself()) {
 		// The field of an application may follow at once.
 		by_itself = true;
 		leave_timer = ui_timer(0.3, leave, NULL);
+	} else if (!on && (by_itself || called)) {
+		go_away();
 	}
 	panel_redraw_region(&kbd, "text");
 }
@@ -542,7 +552,7 @@ keyboard_field_entered(void)
 	put_away = false;
 	if (keyboard_on()) {
 		fit_layer();
-	} else if (strcmp(settings.keyboard, "asked") != 0 && !status.has_keyboard) {
+	} else if (comes_by_itself()) {
 		by_itself = true;
 		come_up();
 	}

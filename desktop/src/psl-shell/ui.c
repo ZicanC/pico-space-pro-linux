@@ -31,9 +31,9 @@ void (*ui_before_draw)(void);
  * Main loop.
  */
 
-#define MAX_WATCHES 32
-#define MAX_TIMERS 64
 #define MAX_CHILDREN 32
+#define MAX_WATCHES (MAX_CHILDREN + 32) // what every child says is read, and a dozen others are there all the time
+#define MAX_TIMERS 128
 
 static struct
 {

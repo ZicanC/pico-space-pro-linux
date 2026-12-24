@@ -38,6 +38,18 @@ win(int i, const char *id, const char *app_id, const char *title, bool min, bool
 	w->order = (unsigned long)i + 1;
 }
 
+void
+sample_group(int n)
+{
+	static const int seats[GROUP] = {0, 1, -1};
+	for (int i = 0; i < GROUP; i++) {
+		copy_str(wins[i].host, sizeof(wins[i].host), i < n ? wins[0].id : "");
+		wins[i].seat = i < n ? seats[i] : 0;
+	}
+	wins[2].min = n < GROUP; // nobody minimises one of a group alone
+	wins[2].visible = !wins[2].min;
+}
+
 static void
 space(const char *kind, const char *name, const char *environment, double immersion)
 {
@@ -86,6 +98,7 @@ sample_fill(void)
 	win(2, "calc", "calc", "Calculator", true, false);
 	win(3, "music", "music", "Kind of Blue", false, false);
 	wins[3].space = 2;
+	wins[3].visible = false;
 	status = (struct status){.has_battery = true, .battery = 76, .has_wifi = true, .wifi_on = true, .wifi_bars = 3,
 	                         .has_network = true, .has_volume = true, .volume = 0.4};
 	copy_str(status.wifi_name, sizeof(status.wifi_name), "Home");

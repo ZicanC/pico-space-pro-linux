@@ -26,6 +26,7 @@ static struct item
 {
 	struct app app; // a copy: the list may change
 	bool open;      // it has windows
+	bool group;     // one of them stands together with others (3.13)
 	bool pinned;
 } items[MAX_ITEMS];
 static int nitems;   // without the library
@@ -98,9 +99,14 @@ icon_x(int i, double *cell)
 static void
 put(struct item *it, const struct app *a, bool pinned)
 {
+	struct win *list[MAX_WINS];
+	int n = win_of_app(a, list, MAX_WINS);
 	memset(it, 0, sizeof(*it));
 	memcpy(&it->app, a, sizeof(it->app));
-	it->open = is_open(a);
+	it->open = n > 0;
+	for (int i = 0; i < n; i++) {
+		it->group = it->group || list[i]->host[0];
+	}
 	it->pinned = pinned;
 }
 
@@ -200,6 +206,12 @@ draw(struct panel *p, cairo_t *cr)
 		if (it->open) {
 			dot(cr, x, 88, 2, UI_TEXT);
 		}
+		if (it->group) {
+			double out = d / 2 * M_SQRT1_2; // on the edge of the icon, at the upper right
+			dot(cr, x + out, ICONS_Y - out, 10, UI_PLATE);
+			dot(cr, x + out, ICONS_Y - out, 8, UI_ACCENT);
+			ui_icon(cr, "group", x + out, ICONS_Y - out, 12, UI_TEXT, 1);
+		}
 	}
 	draw_status(p, cr);
 }
@@ -216,6 +228,7 @@ click(struct panel *p, const char *region, double x, double y)
 	struct app *a = app_of_region(region, "app:");
 	const struct panel *notes = panel_find("notes");
 	if (a) {
+		lessons_opens(a);
 		app_open(a, p->id);
 	} else if (!strcmp(region, "library") || !strcmp(region, "tasks") || !strcmp(region, "spaces")) {
 		shell_toggle(region, p->id);
@@ -352,6 +365,10 @@ shots(const char *dir)
 	update();
 	ui_shot(&dock, dir, "-starting", "notes", NULL);
 	app_find("text")->starting = false;
+	sample_group(2);
+	update();
+	ui_shot(&dock, dir, "-group", "app:browser", NULL);
+	sample_group(0);
 	copy_str(settings.dock, sizeof(settings.dock), "files");
 	update();
 	ui_shot(&dock, dir, "-few", NULL, NULL);

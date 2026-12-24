@@ -1,5 +1,5 @@
 #!/bin/bash
-# psl-desktop-session start|stop —— psl-desktop-apps.service 的入口。
+# psl-desktop-session start|stop|keys —— psl-desktop-apps.service 的入口。
 #   start  对 apps.conf 里的每个应用：建一个虚拟输出（已有就接着用）、设成布局要的像素尺寸、让这个应用的窗口
 #          落到这个输出上、交给 psl-spaced 显示、启动应用，并等它的窗口出现
 #          最后，装了通知守护进程（mako）的话：再建一个虚拟输出专门画通知，启动 mako。有通知时由
@@ -9,6 +9,7 @@
 # 外壳模式（PSL_SPACED_SHELL=1，docs/05-shell.md）下应用由用户从外壳打开，通知由外壳显示：
 #   start  等 psl-spaced，收掉上一次会话留下的窗口和虚拟输出，把 sway 换到外壳的按键（60-psl-shell.conf）
 #   stop   请所有应用关闭，5 秒没有关的结束掉，收掉它们的虚拟输出，sway 换回原来的按键
+#   keys   sway 换到现在该用的按键（shell_keys）。sway 起来和重读配置以后由 60-psl-shell.conf 运行
 # 状态：$XDG_RUNTIME_DIR/psl-desktop/outputs（每行 "窗口标识 输出名"）、notify-output（画通知的输出名）、
 #   shell-session（有这个文件：现在的会话是外壳模式）
 set -uo pipefail
@@ -87,6 +88,37 @@ notify_stop() {
   rm -f "$DIR/notify-output" "$DIR/mako.pid"
 }
 
+# 外壳模式下 sway 该用哪一组按键（60-psl-shell.conf）：锁着和首次设置时是 psl-shut，平时是 psl-shell。照 psl-spaced 写的
+# shell-mode（docs/05-shell.md 8.9），外壳不在的时候也对。它是前一个 sway 在的时候写的，或者还没有人说过是哪一种：设了锁屏
+# 密码就算锁着，外壳马上会来说
+shell_keys() {
+  local session='' mode=none key value
+  while read -r key value; do
+    case "$key" in session) session=$value ;; mode) mode=$value ;; esac
+  done < <(cat "$DIR/shell-mode" 2>/dev/null)
+  [ "$(cat "/proc/$session/comm" 2>/dev/null)" = sway ] || mode=none
+  case "$mode" in
+    open) echo psl-shell ;;
+    none) if [ -e "${XDG_CONFIG_HOME:-${HOME:-}/.config}/psl-desktop/pin" ]; then echo psl-shut; else echo psl-shell; fi ;;
+    *) echo psl-shut ;;
+  esac
+}
+# 会话还没有开始，但是马上会是外壳的
+shell_next() {
+  grep -qx 'PSL_SPACED_SHELL=1' "${PSL_DESKTOP_ENV:-/etc/psl/desktop/desktop.env}" 2>/dev/null \
+    && systemctl --user -q is-enabled psl-desktop.target 2>/dev/null
+}
+keys() {
+  if [ -e "$DIR/shell-session" ]; then
+    # 重读配置的 sway 也忘掉了 mouse_warping，和每个虚拟指针属于哪块显示器（点按会落到别的窗口里）
+    swaymsg -q "mouse_warping none; mode $(shell_keys)"
+    ctl pointers >/dev/null
+  elif [ "$(shell_keys)" = psl-shut ] && shell_next; then
+    # sway 刚起来。到会话开始为止是旧规则的按键，它们能打开终端
+    swaymsg -q 'mode psl-shut'
+  fi
+}
+
 # 外壳模式的 start、stop（wait_spaced 之后）
 shell_start() {
   local id out
@@ -96,7 +128,7 @@ shell_start() {
     display_drop "$id" || ctl attach "$id" "$out" >/dev/null 2>&1 || true
   done < <(cat "$STATE" 2>/dev/null)
   # 焦点换到别的窗口时指针不要跟过去：指针是用户捏着的那个点，正拖着东西
-  swaymsg 'mouse_warping none; mode psl-shell' >/dev/null || { say "sway 换不到外壳的按键（没有 60-psl-shell.conf？）"; exit 1; }
+  swaymsg "mouse_warping none; mode $(shell_keys)" >/dev/null || { say "sway 换不到外壳的按键（没有 60-psl-shell.conf？）"; exit 1; }
   : > "$DIR/shell-session"
   say "就绪：外壳模式"
 }
@@ -106,8 +138,8 @@ shell_stop() {
   shopt -s nullglob; locks=("$DIR"/open-*.lock); shopt -u nullglob
   for lock in "${locks[@]}"; do flock -n "$lock" true || kill "$(cat "${lock%.lock}/opener" 2>/dev/null)" 2>/dev/null; done
   for lock in "${locks[@]}"; do flock -w 15 "$lock" true; done
-  # 合成器已经不在了的话，窗口和虚拟输出也都不在了，只剩记录要清
-  if swaymsg 'mode default; mouse_warping output' >/dev/null 2>&1; then
+  # 合成器已经不在了的话，窗口和虚拟输出也都不在了，只剩记录要清。锁着的时候外壳关掉了触摸屏和数位板
+  if swaymsg 'mode default; mouse_warping output; input type:touch events enabled; input type:tablet_tool events enabled' >/dev/null 2>&1; then
     while read -r id out; do swaymsg "[workspace=\"^desk-$id\$\"] kill" >/dev/null 2>&1 < /dev/null || true; done < <(cat "$STATE" 2>/dev/null)
     t=0
     while read -r id out; do
@@ -201,5 +233,6 @@ stop() {
 case "${1:-}" in
   start) start ;;
   stop) stop ;;
-  *) echo "用法：psl-desktop-session start|stop" >&2; exit 2 ;;
+  keys) keys ;;
+  *) echo "用法：psl-desktop-session start|stop|keys" >&2; exit 2 ;;
 esac

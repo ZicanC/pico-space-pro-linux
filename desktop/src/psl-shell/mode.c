@@ -13,7 +13,7 @@
 enum mode shell_mode;
 static const char *const names[] = {[MODE_OPEN] = "open", [MODE_SHUT] = "shut", [MODE_SETUP] = "setup"};
 
-static bool asked; // psl-spaced has not answered yet. What it says until then is from before
+static int asked; // so many times, and psl-spaced has not answered yet. What it says until then is from before
 static bool worn = true, worn_known;
 
 static void
@@ -23,13 +23,17 @@ enter(enum mode to)
 	shell_mode = to;
 	hold_keys(HOLD_MODE, to != MODE_OPEN); // before anything else
 	notes_quiet(QUIET_LOCKED, to != MODE_OPEN);
+	if (to != MODE_OPEN) {
+		setup_card_end();
+		lessons_end();
+	}
 	if (to == MODE_OPEN || (to == MODE_SHUT && !settings.setup)) {
 		setup_end(); // it would only go on when it is the first use
 	}
-	if (was == MODE_SHUT && to != MODE_SHUT) {
-		lock_end();
-	} else if (was != MODE_SHUT && to == MODE_SHUT) {
+	if (was != MODE_SHUT && to == MODE_SHUT) {
 		lock_begin();
+	} else if (was != to) {
+		lock_end(); // also for a new PIN: in the first use nobody would see the pad, but it would keep the keyboard
 	}
 	if (to == MODE_SETUP && !setup_going_on()) {
 		setup_begin(false);
@@ -37,20 +41,25 @@ enter(enum mode to)
 	shell_changed(CH_MODE);
 }
 
+// from: the mode it is in as far as is known here, NULL: nobody has said it yet. psl-spaced may have locked by itself
+// meanwhile (6.9): then this changes nothing, and it answers with the mode that it is.
 static void
-say(enum mode to)
+say(enum mode to, const char *from)
 {
 	struct sm_out *m = ui_msg("mode");
 	sm_str(m, "name", names[to]);
+	if (from) {
+		sm_str(m, "from", from);
+	}
 	ui_send(m);
-	asked = true;
+	asked++;
 }
 
 void
 mode_ask(enum mode to)
 {
 	if (to != shell_mode) {
-		say(to);
+		say(to, names[shell_mode]);
 		enter(to);
 	}
 }
@@ -94,18 +103,16 @@ mode_hello(const struct sm_msg *m)
 	enum mode is = mode_of(said), want;
 	bool nobody = !strcmp(said, "none"); // the session has just begun
 	set_worn(sm_get_or(m, "worn", "none"));
-	if (asked && shell_mode == MODE_SHUT && is == MODE_OPEN) {
-		want = MODE_SHUT; // it was locked here, and psl-spaced ended before it got to know that
-	} else if (lock_has_pin() && (nobody || is == MODE_SHUT)) {
-		want = MODE_SHUT;
+	if (lock_has_pin() && (nobody || is == MODE_SHUT || shell_mode == MODE_SHUT)) {
+		want = MODE_SHUT; // the last one: psl-spaced ended before it got to know that, or could not write it down. Only this side unlocks
 	} else if (is == MODE_OPEN && !nobody) {
 		want = MODE_OPEN;
 	} else {
 		want = settings.setup || (is == MODE_SETUP && setup_going_on()) ? MODE_SETUP : MODE_OPEN;
 	}
-	asked = false;
-	if (nobody || want != is) {
-		say(want); // also the mode in which it is anyway: from now on it is not the beginning any more
+	asked = 0;
+	if (nobody || want != is) { // also the mode in which it is anyway: from now on it is not the beginning any more
+		say(want, nobody ? NULL : names[is]);
 	}
 	enter(want);
 }
@@ -130,9 +137,8 @@ message(const struct sm_msg *m)
 {
 	if (!strcmp(m->verb, "mode")) {
 		enum mode is = mode_of(sm_get_or(m, "name", ""));
-		if (asked) {
-			asked = is != shell_mode;
-		} else if (is != shell_mode) {
+		asked -= asked > 0; // or it has locked by itself: then it says the same again when it answers
+		if (!asked && is != shell_mode) {
 			enter(is);
 		}
 	} else if (!strcmp(m->verb, "worn")) {

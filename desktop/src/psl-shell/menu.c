@@ -30,6 +30,7 @@ static void (*on_chosen)(const char *id, void *data);
 static void *on_chosen_data;
 
 static bool is_open;
+static bool leaving; // the list before may still be in view at psl-spaced: what is clicked is on that one
 static double scroll, scroll0; // what is out of view above (dp); when the drag began
 static int settle_timer, drop_timer;
 
@@ -176,6 +177,7 @@ menu_close(void)
 		return;
 	}
 	is_open = false;
+	leaving = menu.on;
 	ui_timer_stop(&settle_timer);
 	panel_hide(&menu);
 	// Its picture takes room at psl-spaced; the next menu often follows at once, so not immediately.
@@ -211,6 +213,14 @@ menu_open(const char *par, double x, double y, bool above, const struct menu_ite
 	panel_show(&menu, parent);
 }
 
+void
+menu_move(const char *par, double x, double y, bool above)
+{
+	if (is_open && !strcmp(parent, par)) {
+		panel_attach(&menu, parent, x, y, above, LIFT);
+	}
+}
+
 static void
 click(struct panel *p, const char *region, double x, double y)
 {
@@ -218,7 +228,7 @@ click(struct panel *p, const char *region, double x, double y)
 	(void)x;
 	(void)y;
 	int i;
-	if (!is_open || sscanf(region, "item:%d", &i) != 1 || i < 0 || i >= nitems || items[i].faint) {
+	if (!is_open || leaving || sscanf(region, "item:%d", &i) != 1 || i < 0 || i >= nitems || items[i].faint) {
 		return;
 	}
 	// The menu is out of the way before anything else happens, so chosen may open the next one.
@@ -234,6 +244,7 @@ click(struct panel *p, const char *region, double x, double y)
 static void
 shown(struct panel *p, bool on, const char *why)
 {
+	leaving = false;
 	if (on && !is_open) {
 		panel_hide(p); // nobody has filled it
 	} else if (!on && strcmp(why, "room") != 0 && strcmp(why, "asked") != 0) {

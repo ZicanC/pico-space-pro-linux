@@ -78,7 +78,9 @@ void win_only(struct win *w, bool on);
 void win_close(struct win *w); // asks the application; after 5 s asks the user whether to end it
 void wins_close(struct win *const list[], int n); // several at once: three or more only after a question
 void win_to_space(struct win *w, int space); // with those it is together with
+void wins_leave_space(int space, int to);    // all that are in it
 void win_fetch(struct win *w, const char *from); // raises it; from another space it comes here before, and a message says so
+void win_visit(struct win *w, const char *from); // the other way round: goes to its space, and raises it there
 #define GROUP 3 // so many windows at most stand together
 // The windows of its group in the order in which they stand, left to right or top to bottom. 1: it is alone.
 // psl-spaced tells of one window after the other, so for a moment some of a group may be missing here.
@@ -86,7 +88,7 @@ int win_group(const struct win *w, struct win *out[GROUP]);
 void win_join(struct win *w, const struct win *with); // with, or its group, stays where it is
 void win_split(struct win *w);
 void win_stack(struct win *w, bool on);
-bool wins_message(const struct sm_msg *m); // main.c: "window", "gone", "resize"; true: nobody else needs it
+bool wins_message(const struct sm_msg *m); // main.c: "window", "gone", "resize"; true: the other parts do not get it
 
 /*
  * State of the system (status.c). has_*: there is something that can be shown or changed.
@@ -185,7 +187,7 @@ struct part // leave out what is not needed
 	void (*changed)(unsigned what);  // CH_ bits
 	bool (*action)(const char *name, const char *by); // 05-shell.md 8.3 "action"; true: done, do not ask the others
 	bool (*command)(int argc, char **argv);           // the words of "cmd"; true: it was for this part
-	// "hello", "safety", "picture", "moved", "join", "eyes", "worn": all parts get them
+	// "hello", "safety", "picture", "gone", "moved", "resize", "join", "action", "eyes", "worn": all parts get them
 	void (*message)(const struct sm_msg *m);
 	void (*shots)(const char *dir);  // offline: pictures of its panels with made-up data
 };
@@ -197,6 +199,7 @@ void shell_changed(unsigned what); // the parts are told before the loop sleeps
 
 // Offline: made-up applications, windows and state, the same for all parts (sample.c).
 void sample_fill(void);
+void sample_group(int n); // the first two or three windows stand together; 0: none do, as after sample_fill()
 
 /*
  * The three modes (mode.c, 6.8): as always, locked, the first use.
@@ -262,6 +265,9 @@ struct space *space_default(void);
 const char *space_name(const struct space *s); // in the language in use
 // Changes to it, and a message says its name. Nothing happens when it is in view or does not exist.
 void space_go(int id);
+struct space *space_add(void); // behind the others (9.11). NULL: there are MAX_SPACES already
+void space_rename(struct space *s, const char *name); // a name that cannot be seen changes nothing
+void space_delete(struct space *s); // what is in it goes to the default space, which itself stays
 void spaces_take(void);           // for settings.c: settings that belong to the space in view may have changed
 void spaces_save(void);           // the file is written at once
 void spaces_save_later(void);     // in a moment, when nothing changes any more
@@ -273,9 +279,10 @@ void spaces_hello(int told);      // for main.c: psl-spaced is connected; told: 
  */
 
 bool lock_has_pin(void); // there is one, or a file that cannot be read
+void lock_look(void);    // the file may have come or gone: tells the others, and opens the lock when there is none any more
 void lock_now(void);     // or says that there is no PIN
 void lock_begin(void);   // for mode.c: it is locked now, the pad comes up
-void lock_end(void);     // for mode.c: it is not any more
+void lock_end(void);     // for mode.c: it is not any more, or the first use begins. No pad stays
 void lock_set(const char *from);    // asks for a new PIN, and for the old one before when there is one
 void lock_remove(const char *from); // asks for it once more
 
@@ -287,9 +294,24 @@ void setup_begin(bool from_desktop); // from the first page. from_desktop: it ca
 void setup_eyes(void);               // only the calibration, from the desktop
 bool setup_going_on(void);           // for mode.c: a page is there, if out of sight while it is locked. It goes on, or it is over
 void setup_end(void);                // for mode.c: the mode is another one
+void setup_card_end(void);           // for mode.c and lesson.c: the card that offers the calibration is only for the desktop
 bool setup_eyes_there(void);         // the eyes have had data in this session: they can be calibrated
+bool setup_eyes_point(void);         // for texts: otherwise the head points, or steps in because there are no data
 void lessons_begin(void);
 bool lessons_on(void);
+void lessons_end(void);                  // for mode.c, too: they are about the desktop
+void lessons_home(void);                 // for library.c: the home action has made it come up
+void lessons_opens(const struct app *a); // for library.c and dock.c: the icon of this application has been clicked
+
+/*
+ * Small pictures of the sceneries (views.c).
+ */
+
+// Begins to compute all of them, one after the other, so many pixels wide and high and with this field of view (radians, from
+// the left edge to the right one), if that has not been done. ready is called after each of them.
+void views_make(int w, int h, float fov, void (*ready)(void));
+// Draws one in a rectangle with round corners. false: it is not ready yet
+bool view_draw(cairo_t *cr, int scenery, double x, double y, double w, double h, double r);
 
 /*
  * What the parts offer to each other.
@@ -312,15 +334,21 @@ struct menu_item
 // Opens a menu at a point (dp) of a panel. One menu at a time. chosen gets the id of the item; the menu is closed then.
 void menu_open(const char *parent, double x, double y, bool above, const struct menu_item *items, int n,
                void (*chosen)(const char *id, void *data), void *data);
+void menu_move(const char *parent, double x, double y, bool above); // to another point, when it is the menu of this panel
 void menu_close(void);
 
 // Asks a question. answer gets the number of the button (0: the first), or -1 when the question went away. One
 // question at a time; others wait.
 void dialog_ask(const char *title, const char *text, const char *const buttons[], int n, int red,
                 void (*answer)(int button, void *data), void *data);
-// The matter has settled itself: takes back the question with this data. Its answer gets -1.
+// Asks for a line of text of at most limit characters, which begins as value. take: the button that takes it, though not a text
+// in which nothing can be seen. typed gets it, or NULL.
+void dialog_ask_text(const char *title, const char *value, int limit, const char *take,
+                     void (*typed)(const char *text, void *data), void *data);
+// The matter has settled itself: takes back the question with this data. Its answer gets -1, or NULL.
 void dialog_withdraw(const void *data);
 void power_open(void); // the panel to shut down or restart
+bool power_crown(const char *action); // while it is locked and during the first use; true when that panel has taken it
 
 void toast(const char *text);              // a line for 3 s; replaces the one before. Not while it is locked
 void toast_icon(const char *icon, const char *text);
@@ -331,12 +359,16 @@ void feedback_immersion(double value);
 
 // For the lessons (6.10): this part of the bar of every window has a blue edge: "move", "close", or NULL, none.
 void bars_mark(const char *region);
+void bars_keyboard(void); // the keyboard comes: the menu of a bar gives way to it
 
 bool keyboard_on(void);
 void keyboard_toggle(void);
 
 int notes_unread(void);
 void notes_open(const char *from); // the panel, everything counts as read then
+// Something has come up in another space (9.5): a card that is not kept says so and leads there. asks: a dialog of this
+// window, which waits for an answer; or else the window itself.
+void notes_elsewhere(const struct win *w, bool asks);
 // Nothing pops up while one of these wants it so (9.5).
 enum quiet
 {
@@ -371,6 +403,7 @@ bool list_has(const char *list, const char *item);              // comma separat
 void list_add(char *list, size_t size, const char *item);
 void list_remove(char *list, const char *item);
 void copy_str(char *dst, size_t size, const char *src);         // cuts at a UTF-8 boundary
+void config_path(char *out, size_t size, const char *name);     // of a file with what the user has set; "": there is no home
 char *read_file(const char *path, size_t max);                  // malloc, or NULL
 bool write_file(const char *path, const char *text);            // through a temporary file and rename
 // What takes long does not hold up the loop (work.c): work(data) runs in a thread, then done(data) in the loop. To be called

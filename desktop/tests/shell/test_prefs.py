@@ -11,12 +11,13 @@ from test_view import SHELL, W, Session, ctl, nodes, seen, until, where
 
 APP = "psl-settings"
 ACCENT, TILE, RING = (0x1F, 0x5F, 0xBF), (0x2A, 0x3B, 0x38), (0x3D, 0x86, 0xF5)
-GROUPS = ("general", "interaction", "windows", "notifications", "keyboard", "network", "sound", "storage", "apps", "about")
+GROUPS = ("general", "interaction", "windows", "notifications", "keyboard", "network", "sound", "storage", "apps", "lock", "about")
 RIGHT = 1280 - 32 - 24  # where the controls end
-FIRST, SECOND = 108, 196  # the first lines of a group that has been chosen
+FIRST, SECOND, THIRD = 108, 196, 284  # the first lines of a group that has been chosen
 CARD = {name: (440 + 176 * k, 197) for k, name in enumerate(("lake", "clouds", "night", "studio", "none"))}  # 160 x 90
 IMMERSION, WINDOW_SIZE, PICTURE = 336, 424, 512  # the lines below the cards
 DND = 748  # the next group, when the one with the cards has been chosen
+PIN, TAKEN_OFF = 168, 256  # the lines of the lock: after the next group the page ends, so it does not come to the top
 MESSAGE = 1100, 800 - 16 - 28  # in the line at the bottom, behind the words
 MESSAGES = {"for a moment": (0x3D, 0x52, 0x4E), "no answer": (0x47, 0x40, 0x23)}
 
@@ -156,6 +157,37 @@ class Settings(Session):
         until(lambda: self.saved().get("language") == "en", "the file")
         until(lambda: self.title() == "Settings", "the title")
 
+    def cancel(self, panel, button):
+        """What the shell shows in front of the user goes, and the window is there as before"""
+        until(lambda: seen(panel) and nodes()["cursor"]["wanted"] == (panel == "setup"), panel)  # there the head points
+        ctl("view", "tap", panel, button)
+        until(lambda: not seen(panel) and seen(self.win), "the window")
+        ctl("view", "look", 0, 0)
+
+    def test_12a_the_first_use_and_the_lessons(self):
+        self.group("general")
+        self.tap(RIGHT - 72, SECOND)
+        self.cancel("setup", "cancel")
+        self.tap(RIGHT - 72, THIRD)
+        self.cancel("lesson", "stop")
+
+    def test_12b_the_calibration(self):
+        """Until the eyes are calibrated there is one button; then one to do it again, and one to be without it"""
+        second = RIGHT - 224
+        two = lambda: self.window()(second - 60, THIRD) == TILE  # in the space it may only just be coming back
+        self.group("interaction")
+        until(lambda: not two(), "one button")
+        self.tap(RIGHT - 72, THIRD)
+        self.cancel("setup", "cancel")
+        ctl("shell", "set eyes -3,0,0,2,0,0")
+        until(two, "the second button")
+        self.tap(second, THIRD)
+        self.cancel("setup", "cancel")
+        self.assertEqual(self.saved()["eyes"], "-3,0,0,2,0,0")
+        self.tap(RIGHT - 72, THIRD)
+        until(lambda: not self.saved().get("eyes"), "the file without them")
+        until(lambda: not two(), "one button")
+
     def test_13_what_is_changed_elsewhere_is_seen_here(self):
         self.group("notifications")
         self.wait_colour(TILE, RIGHT - 12, FIRST, "off")
@@ -230,6 +262,24 @@ class Settings(Session):
         self.wait_scenery("none", 0.25)
         ctl("shell", "set immersion 0")
         self.wait_scenery("none", 0)
+
+    def test_15a_another_space(self):
+        """The page has what belongs to the space in view, and changes it there. There is only one window, and it comes along."""
+        def kept():
+            with open(self.rig.path("home/.config/psl-desktop/spaces.conf")) as f:
+                return dict(line.rstrip("\n").split("=", 1) for line in f if "=" in line)
+        self.group("windows")
+        self.wait_scenery("none", 0)
+        for way, scenery, immersion in ("next", "studio", 1), ("previous", "none", 0):
+            ctl("shell", "space " + way)
+            until(lambda: not seen(self.win), "the other space")
+            self.open()
+            self.wait_scenery(scenery, immersion)
+            if scenery == "studio":
+                self.tap(*CARD["night"])
+                self.wait_scenery("night", 1)
+        now = kept()
+        self.assertEqual([now[key] for key in ("current", "1.environment", "2.environment", "2.immersion")], ["1", "none", "night", "1"])
 
     def test_16_picture_and_typing(self):
         for group, line, key, values in ("windows", PICTURE, "picture", ("window", "view")), ("keyboard", SECOND, "typing", ("auto", "zh", "en")):
@@ -371,17 +421,68 @@ class Settings(Session):
         self.group("general")
         self.go(*self.at(700, 400))
         time.sleep(0.25)
-        for _ in range(4):
+        for _ in range(6):
             self.mouse.wheel(-1)
             time.sleep(0.1)
         time.sleep(0.4)
-        moved = [i for i in range(10) if max(abs(a - b) for a, b in zip(self.shown(270, 88 + 60 * i + 28), TILE)) < 8]
+        moved = [i for i in range(len(GROUPS)) if max(abs(a - b) for a, b in zip(self.shown(270, 88 + 60 * i + 28), TILE)) < 8]
         self.assertEqual(len(moved), 1)
         self.assertGreater(moved[0], 0)
         self.keyboard.press("end")
-        self.wait_colour(TILE, 270, 88 + 60 * 9 + 28, "about")
+        self.wait_colour(TILE, 270, 88 + 60 * GROUPS.index("about") + 28, "about")
         self.keyboard.press("home")
         self.wait_colour(TILE, 270, 88 + 28, "general")
+
+    def pad(self, *keys):
+        """On the pad, which stands in front of the user and not in this window"""
+        until(lambda: seen("pin") and seen("pin")["a"] == 1, "the pad")
+        for key in keys:
+            until(lambda: ctl("view", "tap", "pin", key).startswith("OK"), key + " to be there")
+            until(lambda: ctl("view", "idle").startswith("OK"), "the pinch")
+        until(lambda: not seen("pin"), "the pad to go")
+        ctl("view", "look", 0, 0)
+
+    def test_21_the_pin(self):
+        """What has come of the pad is seen in the window at once."""
+        pin, digits = self.rig.path("home/.config/psl-desktop/pin"), ["key:" + d for d in "7391"]
+        os.makedirs(self.rig.path("home/.ssh"), exist_ok=True)
+        with open(self.rig.path("home/.ssh/authorized_keys"), "w") as f:
+            f.write("ssh-ed25519 AAAA test\n")  # a computer gets in: the pad begins with the new PIN
+        self.group("lock")
+        change, remove = RIGHT - 224, RIGHT - 72
+        ground = self.shown(change, PIN - 40)
+        self.wait_colour(ground, change - 60, PIN, "one button")
+        self.tap(remove, PIN)  # so far that one is there to set it
+        self.pad(*digits, *digits)
+        self.assertTrue(os.path.exists(pin))
+        self.wait_colour(TILE, change - 60, PIN, "two of them")
+        self.tap(change, PIN)
+        self.pad("key:cancel")
+        self.assertTrue(os.path.exists(pin))
+        self.tap(remove, PIN)
+        self.pad(*digits)
+        until(lambda: not os.path.exists(pin), "the PIN to go")
+        self.wait_colour(ground, change - 60, PIN, "one button")
+
+    def test_22_how_long_after_it_is_taken_off(self):
+        """As long as nothing has said whether the headset is worn, this is grey and cannot be clicked."""
+        chosen = lambda k: (RIGHT - 292 + 72 * k + 36, TAKEN_OFF - 18)
+        before = self.saved()["lock_after"]
+        self.assertEqual(before, "5")
+        self.group("lock")
+        self.assertNotEqual(self.window()(*chosen(1)), ACCENT)
+        self.choose(TAKEN_OFF, 2, 4)
+        time.sleep(1.5)
+        self.assertEqual(self.saved()["lock_after"], before)
+        ctl("worn", "on")
+        self.test_90_closing()
+        self.open()
+        self.group("lock")
+        self.wait_colour(ACCENT, *chosen(1), "5 seconds")
+        for k, value in (2, "60"), (3, "300"), (0, "0"), (1, "5"):
+            self.choose(TAKEN_OFF, k, 4)
+            until(lambda: self.saved()["lock_after"] == value, value + " in the file")
+            self.wait_colour(ACCENT, *chosen(k), value)
 
     def test_30_the_shell_is_not_there(self):
         self.group("interaction")
@@ -409,7 +510,7 @@ class Settings(Session):
         until(lambda: seen(self.win)["w"] < 900, "the smaller window")
         time.sleep(0.5)
         n = seen(self.win)
-        each = min(52, max(48, (n["h"] - 32) / 10))
+        each = min(52, max(48, (n["h"] - 32) / len(GROUPS)))
         self.tap(40, 20 + 7 * each + each / 2)
         self.wait_colour(TILE, 20, 20 + 7 * each + each / 2, "storage")
         self.tap(40, 20 + each / 2)

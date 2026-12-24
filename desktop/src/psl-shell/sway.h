@@ -29,6 +29,7 @@ struct sway_desk // a workspace desk-<id>
 	int cons;   // windows in it
 	long focus; // the one that had the keyboard last, 0: none
 	bool lost;  // its display is gone: sway has put it on a screen that has a workspace of its own
+	long corner[2]; // of its display, among all the displays
 };
 extern struct sway_con sway_cons[MAX_CONS];
 extern int sway_ncons;
@@ -36,6 +37,7 @@ extern struct sway_desk sway_desks[MAX_DESKS];
 extern int sway_ndesks;
 extern char sway_focus[32]; // the desk that has the keyboard, or ""
 extern char sway_rest[64];  // the first workspace in view that is not a desk, or "": there the keyboard is with no window
+extern long sway_rest_corner[2];
 extern char sway_mode[32];  // the binding mode, "": not known
 
 bool sway_on(void); // there is a connection and the lists are filled
@@ -65,7 +67,7 @@ void wins_wake(void);  // the one gets it again that has the focus at psl-spaced
 
 void hold_again(void);   // sway is there, or it has forgotten everything: it is told once more
 void hold_binding(void); // sway_mode has changed
-void hold_focus(void);   // sway_focus may have changed
+void hold_focus(void);   // sway_focus may have changed, or the lists are new
 
 /*
  * apps.c

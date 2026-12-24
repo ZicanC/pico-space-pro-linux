@@ -21,7 +21,8 @@ WIDTH, KEYS, KEYS_END, HEIGHT = 744, 64, 408, 464  # dp; above the keys there ar
 # evdev numbers of the keys of a US keyboard: their names, or what they type without and with shift
 US = {28: "Enter", 14: "Backspace", 15: "Tab", 1: "Esc", 105: "Left", 106: "Right", 103: "Up", 108: "Down", 102: "Home",
       107: "End", 104: "PageUp", 109: "PageDown", 111: "Delete", 57: (" ", " "), 42: "Shift", 29: "Ctrl", 56: "Alt", 125: "Super",
-      58: "CapsLock", 63: "F5", 70: "ScrollLock", 80: "KP2", 83: "KPDot", 96: "KPEnter", 99: "Print", 119: "Pause"}
+      58: "CapsLock", 63: "F5", 70: "ScrollLock", 83: "KPDot", 96: "KPEnter", 99: "Print", 119: "Pause"}
+US.update((code, "KP" + digit) for code, digit in zip((71, 72, 73, 75, 76, 77, 79, 80, 81, 82), "7894561230"))
 for first, plain, upper in ((2, "1234567890-=", "!@#$%^&*()_+"), (16, "qwertyuiop[]", "QWERTYUIOP{}"), (30, "asdfghjkl;'`", 'ASDFGHJKL:"~'),
                             (43, "\\zxcvbnm,./", "|ZXCVBNM<>?")):
     US.update(enumerate(zip(plain, upper), first))
@@ -832,6 +833,20 @@ class Fields(Case):
             self.comp.enter("third text " + bus)
             self.s.wait_shown("keyboard")
 
+    def test_menu_of_a_window(self):
+        """The window gets the focus with its bar, and its field calls the keyboard, which begins right below the bar: the menu
+        that has just opened there goes above it, and stays there."""
+        self.s.wait_shown("bar:app")
+        self.s.click("bar:app", "move")
+        self.assertEqual(self.s.wait_shown("menu").at[1:3], (80, "below"))
+        self.comp.enter("some text")
+        self.s.wait_shown("keyboard")
+        self.s.wait(lambda: self.s.panels["menu"].at[1:3] == (24, "above"), text="the menu is above the bar")
+        self.comp.leave()
+        self.s.wait_hidden("keyboard")
+        self.assertTrue(self.s.shown("menu"))
+        self.assertEqual(self.s.panels["menu"].at[1:3], (24, "above"))
+
     def test_put_away(self):
         """Then it comes by itself only in another field."""
         self.comp.enter("one")
@@ -884,7 +899,7 @@ class Fields(Case):
         self.assertFalse(self.up)
 
     def test_called(self):
-        """What the user has called stays until he puts it away."""
+        """What the user has called stays until they put it away."""
         self.call()
         self.comp.enter("text")
         self.s.settle()

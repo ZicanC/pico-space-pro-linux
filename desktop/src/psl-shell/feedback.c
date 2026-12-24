@@ -96,19 +96,13 @@ static struct moment message = {
 
 void (*toast_instead)(const char *text);
 
-void
-toast_icon(const char *icon, const char *text)
+static void
+toast_show(const char *icon, const char *text, bool always)
 {
-	if (toast_instead) {
-		toast_instead(text);
-	} else if (shell_mode != MODE_SHUT) { // it may be the name of a file
-		toast_always(icon, text);
+	if (message.p.always != always) {
+		panel_drop(&message.p); // what stands there now is not to be seen in the place of the other, not even for a moment
+		message.p.always = always;
 	}
-}
-
-void
-toast_always(const char *icon, const char *text)
-{
 	copy_str(toast_picture, sizeof(toast_picture), icon ? icon : "");
 	copy_str(toast_text, sizeof(toast_text), text);
 	for (char *c = toast_text; *c; c++) {
@@ -127,6 +121,22 @@ toast_always(const char *icon, const char *text)
 		}
 	}
 	moment_show(&message, ceil(w) + around, fmax(ceil(h) + 26, 46));
+}
+
+void
+toast_icon(const char *icon, const char *text)
+{
+	if (toast_instead) {
+		toast_instead(text);
+	} else if (shell_mode != MODE_SHUT) { // it may be the name of a file
+		toast_show(icon, text, false);
+	}
+}
+
+void
+toast_always(const char *icon, const char *text)
+{
+	toast_show(icon, text, true);
 }
 
 void

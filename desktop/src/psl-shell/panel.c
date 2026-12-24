@@ -23,6 +23,7 @@ static int cur_scale = 1;
 static struct panel *hot_panel;
 
 static void tip_update(void);
+static void tip_follow(void);
 
 static const char *const kind_names[] = {"button", "move", "slider", "scroll", "area"};
 
@@ -267,6 +268,7 @@ panel_show(struct panel *p, const char *from)
 		return;
 	}
 	struct panel_priv *v = p->priv;
+	v->shown_before = v->show_pending ? v->shown_before : v->wanted;
 	v->wanted = v->show_pending = true;
 	snprintf(v->from, sizeof(v->from), "%s", from ? from : "");
 }
@@ -278,7 +280,7 @@ panel_hide(struct panel *p)
 		return;
 	}
 	struct panel_priv *v = p->priv;
-	bool sent = !v->show_pending;
+	bool sent = !v->show_pending || v->shown_before;
 	v->wanted = v->show_pending = false;
 	if (sent || p->on) {
 		v->hide_sent = true;
@@ -292,6 +294,17 @@ bool
 panel_wanted(const struct panel *p)
 {
 	return p->added && p->priv->wanted;
+}
+
+void
+panels_call_off(void)
+{
+	for (int i = 0; i < npanels; i++) {
+		struct panel_priv *v = panels[i]->priv;
+		if (v->show_pending && list_has("library,control,tasks,notes,spaces", panels[i]->kind)) {
+			v->wanted = v->show_pending = false;
+		}
+	}
 }
 
 void
@@ -471,13 +484,17 @@ panels_draw(void)
 			draw_one(panels[i]);
 		}
 	}
+	tip_follow();
 	for (int i = 0; i < npanels; i++) {
 		struct panel_priv *v = panels[i]->priv;
-		if (v->show_pending && v->drawn) {
+		if (v->show_pending && v->drawn && !v->damaged) { // nobody is to see what it was the last time, as another menu
 			struct sm_out *m = ui_msg("show");
 			sm_str(m, "id", panels[i]->id);
 			if (v->from[0]) {
 				sm_str(m, "from", v->from);
+			}
+			if (panels[i]->always) {
+				sm_int(m, "always", 1);
 			}
 			ui_send(m);
 			v->show_pending = v->hide_sent = false;
@@ -500,7 +517,7 @@ panels_connected(int scale)
 		p->on = false;
 		p->hot[0] = p->down[0] = 0;
 		p->priv->show_pending = p->priv->wanted;
-		p->priv->hide_sent = false; // that was the connection before
+		p->priv->hide_sent = p->priv->shown_before = false; // that was the connection before
 		canvas_make(p);
 	}
 }
@@ -514,6 +531,15 @@ set_name(struct panel *p, char *field, const char *name)
 	panel_redraw_region(p, field);
 	snprintf(field, 32, "%s", name);
 	panel_redraw_region(p, field);
+}
+
+void
+panel_press_over(struct panel *p)
+{
+	if (p->added && p->down[0]) {
+		p->priv->spent = true;
+		set_name(p, p->down, "");
+	}
 }
 
 void
@@ -613,8 +639,11 @@ panels_message(const struct sm_msg *m)
 	const char *region = sm_get_or(m, "region", "");
 	double x = sm_num_or(m, "x", 0), y = sm_num_or(m, "y", 0);
 	if (!strcmp(v, "down")) {
+		p->priv->spent = false;
 		set_name(p, p->down, region);
 		tip_update();
+	} else if (p->priv->spent) {
+		return true;
 	} else if (!strcmp(v, "click")) {
 		set_name(p, p->down, "");
 		if (p->click) {
@@ -637,7 +666,7 @@ panels_message(const struct sm_msg *m)
  * The name of a button: appears after it has been looked at for half a second.
  */
 
-static char tip_text[64], tip_parent[32], tip_region[32];
+static char tip_text[MAX_TIP], tip_parent[32], tip_region[32];
 static double tip_x, tip_y;
 static bool tip_above;
 static int tip_timer;
@@ -671,7 +700,10 @@ static void
 tip_update(void)
 {
 	const struct region *r = NULL;
-	if (hot_panel && !hot_panel->down[0]) {
+	const struct panel *menu = panel_find("menu");
+	// The name of something beside an open menu would lie on its lines, and a pinch there only closes the menu (3.6).
+	bool beside = menu && hot_panel != menu && panel_wanted(menu);
+	if (hot_panel && !hot_panel->down[0] && !beside) {
 		struct panel_priv *v = hot_panel->priv;
 		for (int i = 0; i < v->nreg; i++) {
 			if (v->reg[i].tip[0] && !strcmp(v->reg[i].name, hot_panel->hot)) {
@@ -679,22 +711,37 @@ tip_update(void)
 			}
 		}
 	}
-	if (r && (tip_timer || panel_wanted(&tip_panel)) && !strcmp(tip_text, r->tip) && !strcmp(tip_region, r->name) &&
-	    !strcmp(tip_parent, hot_panel->id)) {
+	bool same = r && (tip_timer || panel_wanted(&tip_panel)) && !strcmp(tip_region, r->name) && !strcmp(tip_parent, hot_panel->id);
+	if (!same) {
+		ui_timer_stop(&tip_timer);
+		panel_hide(&tip_panel);
+	}
+	if (!r) {
 		return;
 	}
-	ui_timer_stop(&tip_timer);
-	panel_hide(&tip_panel);
-	if (!r) {
+	bool above = r->y + r->h / 2 < hot_panel->h / 2;
+	double x = r->x + r->w / 2, y = above ? r->y - 4 : r->y + r->h + 4;
+	if (same && !strcmp(tip_text, r->tip) && tip_x == x && tip_y == y) {
 		return;
 	}
 	snprintf(tip_text, sizeof(tip_text), "%s", r->tip);
 	snprintf(tip_parent, sizeof(tip_parent), "%s", hot_panel->id);
 	snprintf(tip_region, sizeof(tip_region), "%s", r->name);
-	tip_above = r->y + r->h / 2 < hot_panel->h / 2;
-	tip_x = r->x + r->w / 2;
-	tip_y = tip_above ? r->y - 4 : r->y + r->h + 4;
-	tip_timer = ui_timer(0.5, tip_show, NULL);
+	tip_x = x;
+	tip_y = y;
+	tip_above = above;
+	if (!tip_timer) {
+		tip_timer = ui_timer(same ? 0 : 0.5, tip_show, NULL);
+	}
+}
+
+// What is looked at may have another name or another place after it has been drawn again.
+static void
+tip_follow(void)
+{
+	if (tip_timer || panel_wanted(&tip_panel)) {
+		tip_update();
+	}
 }
 
 /*

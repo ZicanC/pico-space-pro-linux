@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 
 // Order matters: what a part uses is started before it. And an action is for the first one that wants it: while it is locked
 // and during the first use some are something else (6.8).
@@ -99,6 +100,31 @@ on_action(const struct sm_msg *m)
 	}
 }
 
+// Only these are opened by a command (8.5). The others belong to something that goes on, and would do nothing without it.
+static bool
+always_there(const char *panel)
+{
+	static const char *const all[] = {"library", "control", "tasks", "notes", "spaces"};
+	for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++) {
+		if (!strcmp(panel, all[i])) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Into the log go the words, but no digits: somebody may have tried to say a PIN (6.9).
+static void
+not_done(const char *why, const char *words)
+{
+	char text[256];
+	copy_str(text, sizeof(text), words);
+	for (char *c = text; *c; c++) {
+		*c = *c >= '0' && *c <= '9' ? '#' : *c;
+	}
+	fprintf(stderr, "psl-shell: %s: %s\n", why, text);
+}
+
 static void
 on_command(const struct sm_msg *m)
 {
@@ -117,12 +143,12 @@ on_command(const struct sm_msg *m)
 	}
 	argv[argc] = NULL;
 	if (!mode_lets_command(argc, argv)) {
-		fprintf(stderr, "psl-shell: not while it is locked, or during the first use: %s\n", argc ? argv[0] : "");
-	} else if (argc == 2 && !strcmp(argv[0], "open")) {
+		not_done("not while it is locked, or during the first use", argc ? argv[0] : "");
+	} else if (argc == 2 && !strcmp(argv[0], "open") && always_there(argv[1])) {
 		shell_open(argv[1], NULL);
 	} else if (argc == 2 && !strcmp(argv[0], "close")) {
 		shell_close(argv[1]);
-	} else if (argc == 2 && !strcmp(argv[0], "toggle")) {
+	} else if (argc == 2 && !strcmp(argv[0], "toggle") && always_there(argv[1])) {
 		shell_toggle(argv[1], NULL);
 	} else {
 		for (int i = 0; argc && i < NPARTS; i++) {
@@ -130,7 +156,7 @@ on_command(const struct sm_msg *m)
 				return;
 			}
 		}
-		fprintf(stderr, "psl-shell: unknown command: %s\n", sm_get_or(m, "text", ""));
+		not_done("unknown command", sm_get_or(m, "text", ""));
 	}
 }
 
@@ -232,6 +258,7 @@ main(int argc, char **argv)
 		shell_changed(~0u);
 		return ui_run();
 	}
+	prctl(PR_SET_DUMPABLE, 0); // what is typed, a PIN too, would be in a core file (6.9)
 	char path[256];
 	const char *sock = getenv("PSL_SPACED_SHELL_SOCKET"), *rt = getenv("XDG_RUNTIME_DIR");
 	if (!sock && !rt) {

@@ -1150,7 +1150,7 @@ ended(int result, const char *out, void *data)
 	} else if (status == 3 && a && win_of_app_any(a, &w, 1) > 0) {
 		// It has told the program that runs already, and that one has opened nothing new, or a window beside its others.
 		if (o->space == space_now) {
-			win_fetch(w, NULL);
+			win_fetch(w, o->from[0] ? o->from : NULL);
 		}
 		wins_forget_id(o->win);
 	} else if (status != 0 && !win_find(o->win)) {
@@ -1171,6 +1171,7 @@ app_open_new(struct app *a, const char *from)
 			opening = true;
 			if (o->space != space_now) { // in another space: it comes here instead
 				o->space = space_now;
+				copy_str(o->from, sizeof(o->from), from ? from : "");
 				expect(o);
 			}
 		}

@@ -44,6 +44,7 @@ int sway_ncons;
 struct sway_desk sway_desks[MAX_DESKS];
 int sway_ndesks;
 char sway_focus[32], sway_rest[64], sway_mode[32];
+long sway_rest_corner[2];
 
 static char outputs[MAX_DESKS][64];
 static int noutputs;
@@ -296,7 +297,18 @@ last_focus(json_object *o)
 	return id;
 }
 
-static bool shared; // the screen that is being read has more than one workspace
+static bool shared;    // the screen that is being read has more than one workspace
+static long origin[2]; // the corner of everything: from there sway counts where the pointer is put
+
+static void
+corner_of(json_object *o, long corner[2])
+{
+	json_object *rect;
+	if (json_object_object_get_ex(o, "rect", &rect)) {
+		corner[0] = number_of(rect, "x") - origin[0];
+		corner[1] = number_of(rect, "y") - origin[1];
+	}
+}
 
 static void
 walk(json_object *o, struct sway_desk *desk, bool floating, int depth)
@@ -317,6 +329,7 @@ walk(json_object *o, struct sway_desk *desk, bool floating, int depth)
 		const char *view = text_of(o, "current_workspace");
 		if (!sway_rest[0] && strlen(view) < sizeof(sway_rest) && strncmp(view, "desk-", 5) != 0 && !strpbrk(view, "\"\\")) {
 			copy_str(sway_rest, sizeof(sway_rest), view);
+			corner_of(o, sway_rest_corner);
 		}
 	} else if (!strcmp(type, "workspace")) {
 		size_t len = strncmp(name, "desk-", 5) ? 0 : strlen(name + 5);
@@ -324,6 +337,7 @@ walk(json_object *o, struct sway_desk *desk, bool floating, int depth)
 			desk = &sway_desks[sway_ndesks++];
 			*desk = (struct sway_desk){.focus = last_focus(o), .lost = shared};
 			copy_str(desk->id, sizeof(desk->id), name + 5);
+			corner_of(o, desk->corner);
 		}
 	} else if (number_of(o, "pid") > 0) {
 		if (desk) {
@@ -357,6 +371,8 @@ on_tree(json_object *o)
 	tree_asked = false;
 	sway_ncons = sway_ndesks = noutputs = 0;
 	sway_focus[0] = sway_rest[0] = 0;
+	origin[0] = origin[1] = 0;
+	corner_of(o, origin);
 	walk(o, NULL, false, 0);
 	tree_known = true;
 	hold_focus();

@@ -23,7 +23,7 @@ SHOTS = os.environ.get("PSL_VIEW_SHOTS")
 W, H = 1920, 1200
 APP = "psl-probe"
 LEFT, RIGHT, MIDDLE = 0x110, 0x111, 0x112
-UP, DOWN = math.tan(math.radians(28.5)), math.tan(math.radians(48))  # what is seen above and below the horizon, 1 m away
+UP, DOWN = math.tan(math.radians(29.5)), math.tan(math.radians(48))  # what is seen above and below the horizon, 1 m away
 SIZE = H / (UP + DOWN)  # pixels of a metre there
 FIELDS = ((178, 60, 54), (44, 132, 86), (52, 96, 182), (196, 160, 60))  # what probe.py shows
 BAR = "bar:" + APP
@@ -64,16 +64,23 @@ class Mouse:
 
 
 class Rig:
-    """A session as systemd starts it, in a folder of its own"""
+    """A session as systemd starts it, in a folder of its own. apps: name -> red, green and blue of its window; first_use: it
+    begins with that (6.10)"""
 
-    def __init__(self):
+    def __init__(self, apps, first_use):
+        self.first_use = first_use
         self.dir = tempfile.mkdtemp(prefix="psl-view-")
         rt, home = self.path("rt"), self.path("home")
         os.mkdir(rt, 0o700)
         os.makedirs(home + "/.local/share/applications")
         self.write("home/.local/share/applications/%s.desktop" % APP, "[Desktop Entry]\nType=Application\nName=Probe\nIcon=utilities-terminal\n"
                    "Exec=foot --title Probe -e python3 -B %s/probe.py %s\n" % (HERE, self.path("probe.jsonl")))
-        self.write("shell.conf", "first=%s\ndock=%s\nlanguage=en\n" % (APP, APP))
+        if apps:
+            os.makedirs(home + "/.config/psl-desktop")
+            self.write("colour.sh", "trap : WINCH\nwhile printf '\\033[48;2;%s;%s;%sm\\033[2J\\033[?25l' \"$@\"; do sleep 1000 & wait; done\n")
+            self.write("home/.config/psl-desktop/launcher.conf", "".join("%s|560x400|0.6|foot --title 'Window %s' sh %s %d %d %d\n" % (
+                id, id, self.path("colour.sh"), *rgb) for id, rgb in apps.items()))
+        self.write("shell.conf", "first=%s\ndock=%s\nlanguage=en\nsetup=%d\n" % (APP, APP, first_use))
         self.write("sway.conf", SWAY)
         os.environ.update(XDG_RUNTIME_DIR=rt, HOME=home, SWAYSOCK=rt + "/sway-ipc.sock", WLR_BACKENDS="headless", WLR_RENDERER="pixman",
                           WLR_LIBINPUT_NO_DEVICES="1", PSL_SPACED_SHELL="1", PSL_SPACED_VIEW="1", PSL_SHELL_CONF=self.path("shell.conf"),
@@ -95,7 +102,7 @@ class Rig:
             raise AssertionError("psl-desktop-session start")
         if shell:
             self.start("shell", SHELL)
-            until(lambda: seen("dock"), "the dock")
+            until(lambda: seen("setup" if self.first_use else "dock"), "the shell")
 
     def path(self, name):
         return os.path.join(self.dir, name)
@@ -244,11 +251,13 @@ class Session(unittest.TestCase):
     """One session for all tests of a class; each begins with what it needs"""
 
     shell = True  # psl-shell runs in it
+    apps = {}  # more applications
+    first_use = False
 
     @classmethod
     def setUpClass(cls):
         cls.failed = True  # until all of this has worked
-        cls.rig = Rig()
+        cls.rig = Rig(cls.apps, cls.first_use)
         cls.addClassCleanup(cls.clear)  # whatever happens
         cls.rig.begin(cls.shell)
         cls.first = ctl("view")
@@ -279,8 +288,14 @@ class Session(unittest.TestCase):
         ctl("view", "zoom", 1)
 
     def tearDown(self):
+        self.shot("")
+
+    def shot(self, suffix):
+        """For somebody who looks at it"""
         if SHOTS:
-            ctl("dump", "view", os.path.join(SHOTS, self.id().split(".")[-1] + ".ppm"))
+            if suffix:
+                self.still()
+            ctl("dump", "view", os.path.join(SHOTS, self.id().split(".")[-1] + suffix + ".ppm"))
 
     # what a hand does
 
@@ -302,7 +317,8 @@ class Session(unittest.TestCase):
         time.sleep(seconds)
         self.mouse.button(button, False)
 
-    def drag(self, x0, y0, x1, y1, hold=0.05, rest=0.2):
+    def pull(self, x0, y0, x1, y1, hold=0.05, rest=0.2):
+        """The button is still down at the end."""
         self.go(x0, y0)
         time.sleep(rest)
         self.mouse.button(LEFT, True)
@@ -310,17 +326,25 @@ class Session(unittest.TestCase):
         for i in range(1, 21):
             self.go(x0 + (x1 - x0) * i / 20, y0 + (y1 - y0) * i / 20)
             time.sleep(0.02)
+
+    def drag(self, x0, y0, x1, y1, hold=0.05, rest=0.2):
+        self.pull(x0, y0, x1, y1, hold, rest)
         time.sleep(0.15)
         self.mouse.button(LEFT, False)
         time.sleep(0.1)
 
     # what there is
 
+    @staticmethod
+    def reaped():
+        """Nothing is left of a window that was there, or the next one would get another name."""
+        until(lambda: subprocess.run(["pgrep", "-f", "psl-desktopctl reap"], stdout=subprocess.DEVNULL).returncode, "the end of the last one")
+        time.sleep(0.3)
+
     def app(self):
         """The application is open, stands in front of the user and nothing else is in the way"""
-        if APP not in nodes():  # nor is anything left of the last one, or the next one gets another name
-            until(lambda: subprocess.run(["pgrep", "-f", "psl-desktopctl reap"], stdout=subprocess.DEVNULL).returncode, "the end of the last one")
-            time.sleep(0.3)
+        if APP not in nodes():
+            self.reaped()
         if not seen(APP):
             if not seen("library"):
                 ctl("home")
@@ -331,6 +355,8 @@ class Session(unittest.TestCase):
         for panel in ("library", "control", "tasks", "notes"):
             if seen(panel):
                 self.click(panel, "close")
+        if seen("keyboard"):
+            time.sleep(0.5)  # it goes by itself when the application has just begun: probe.py says that it takes no text
         if seen("keyboard"):
             self.click("keyboard", "hide")
         until(lambda: seen(BAR), "the bar")
@@ -526,7 +552,28 @@ class Desktop(Session):
                 self.click("keyboard", "key:" + key)
             until(lambda: "".join(e["bytes"] for e in told(self.rig, n) if e["type"] == "key") == "qpagzm", "the letters, %d %d" % (dx, dy))
         self.assertNear(before, seen(APP)["p"], 0.03, "back at its place")
+        for there in False, True:  # the menu of the bar is not under the keyboard: into the focus view, and out of it
+            self.click(BAR, "move")
+            until(lambda: seen("menu"), "the menu")
+            self.shot("menu")
+            self.click("menu", "item:2")
+            until(lambda: bool(seen("dock")) == there, "the focus view" if not there else "its end")
         self.click("keyboard", "hide")
+        until(lambda: not seen("keyboard"), "the end of the keyboard")
+
+    def test_27a_the_menu_of_the_bar_above_the_keyboard(self):
+        """Every line of it can be clicked"""
+        self.app()
+        self.keyboard.press("super", "k")
+        until(lambda: seen("keyboard"), "the keyboard")
+        self.still()
+        self.click(BAR, "move")
+        until(lambda: seen("menu"), "the menu")
+        self.still()
+        self.shot("menu")
+        self.click("menu", [r[0] for r in seen("menu")["regions"] if r[0].startswith("item:")][-1])
+        until(lambda: nodes()[APP]["min"], "it to be minimised")
+        self.keyboard.press("super", "k")
         until(lambda: not seen("keyboard"), "the end of the keyboard")
 
     def test_28_a_click_while_the_wheel_runs_out(self):
@@ -814,6 +861,7 @@ class Desktop(Session):
         ctl("view", "palm", "off")
         until(lambda: not seen("palm"), "the button to go")
         self.click("library", "close")
+        until(lambda: not seen("library"), "its end")
 
     def test_41a_everything_else_with_the_palm_raised(self):
         x, y, w, h = self.app()
@@ -989,6 +1037,68 @@ class Desktop(Session):
         self.rig.start("shell", SHELL)
         until(lambda: seen("dock") and seen(BAR), "the panels")
 
+    # parallel spaces
+
+    def spaces(self):
+        """The panel, and what is in it"""
+        self.click("dock", "spaces")
+        until(lambda: seen("spaces") and seen("spaces")["a"] == 1, "the panel")
+
+    def change(self, id):
+        """To this one, by its capsule"""
+        self.spaces()
+        self.click("spaces", "space:%d" % id)
+        until(lambda: not seen("spaces"), "the panel to go")
+
+    def test_52_a_space_and_back(self):
+        """A window is only in its own one, and is still where it was when the user comes back."""
+        self.app()
+        before = seen(APP)
+        self.change(2)
+        until(lambda: APP in nodes() and not seen(APP) and not seen(BAR), "the window to be left behind")
+        self.assertIn("immersion=1.000 ", ctl("status"), "this one has its own surroundings")
+        self.change(1)
+        until(lambda: seen(APP) and seen(BAR), "the window")
+        self.assertIn("immersion=0.000 ", ctl("status"))
+        self.assertNear(before["p"] + before["q"], seen(APP)["p"] + seen(APP)["q"], 0.002, "the place of the window")
+
+    def no_window(self):
+        """In any of them"""
+        subprocess.run(["swaymsg", '[app_id="foot"] kill'], stdout=subprocess.DEVNULL)
+        until(lambda: APP not in nodes(), "the window to close")
+        self.reaped()
+
+    def test_53_a_space_goes(self):
+        """Its window comes to the default one, in front, and the panel makes way for it."""
+        self.no_window()
+        self.change(3)
+        self.app()
+        self.change(1)
+        self.assertFalse(seen(APP))
+        self.spaces()
+        self.click("spaces", "more:3")
+        until(lambda: seen("menu"), "the menu")
+        self.click("menu", "item:1")
+        until(lambda: "delete:3" in [r[0] for r in seen("spaces")["regions"]], "the question")
+        self.click("spaces", "delete:3")
+        until(lambda: seen(APP) and not seen("spaces"), "the window")
+        x, y, _, _ = where(APP)
+        self.assertNear((x,), (W / 2,), 1, "middle of the window")
+        n = len(told(self.rig))
+        self.click(APP)
+        until(lambda: self.clicks(n), "the click")
+
+    def test_54_a_window_comes_up_elsewhere(self):
+        """The user has gone to another space since the application was opened. A card says so, and leads to the window."""
+        self.no_window()
+        ctl("shell", "launch " + APP)
+        ctl("shell", "space next")
+        until(lambda: seen("popup"), "the card")
+        self.assertFalse(seen(APP))
+        self.click("popup", "popup")
+        until(lambda: seen(APP) and not seen("popup"), "the window")
+        self.assertIn("immersion=0.000 ", ctl("status"), "the space it was opened in")
+
     # things come and go
 
     def watch(self, name, gone=False, seconds=4):
@@ -1067,7 +1177,11 @@ class Desktop(Session):
         def check(v, at):
             """Every place is as much of the night and of the room as 6.6 says"""
             got = look(at)
+            answer = ctl("view", "where", "dock", "status").split()
+            clock = [float(a) for a in answer[1:5]] if answer[0] == "OK" else [-W, 0, 0, 0]  # not in view
             for i, j in spots:
+                if math.dist((i, j), clock[:2]) < math.hypot(*clock[2:]) / 2:
+                    continue  # the minute may have changed since the other pictures
                 d = qrot(euler(*at), ((i - W / 2) / SIZE, UP - j / SIZE, -1))
                 angle, want = math.degrees(math.acos(-d[2] / math.hypot(*d))), []
                 for row in (-0.1, 0.1):  # the edge may lie on the next row of the picture
@@ -1358,6 +1472,376 @@ class Desktop(Session):
         def outputs():
             return re.findall(r"^Output (\S+)", subprocess.run(["swaymsg", "-p", "-t", "get_outputs"], stdout=subprocess.PIPE, text=True).stdout, re.M)
         until(lambda: outputs() == ["HEADLESS-1"], "its output to go")
+
+
+class Groups(Session):
+    """Windows that stand together (3.13) and have one bar (9.6)"""
+
+    apps = {"one": (150, 64, 56), "two": (52, 120, 76), "three": (56, 84, 160)}
+
+    def setUp(self):
+        super().setUp()
+        ctl("shell", "set keyboard asked")  # or it comes up with every window
+        self.addCleanup(self.mouse.button, LEFT, False)
+
+    def open(self, *ids):
+        """These windows and no others, one behind the other in front of the user, the last one nearest"""
+        subprocess.run(["swaymsg", '[app_id="foot"] kill'], stdout=subprocess.DEVNULL)
+        until(lambda: not self.windows(), "the end of the windows from before")
+        self.reaped()
+        for id in ids:
+            ctl("shell", "launch " + id)
+            until(lambda: seen(id) and seen("bar:" + id), "the window " + id)
+        self.still()
+
+    def windows(self):
+        return {id: n for id, n in nodes().items() if n["kind"] == "window"}
+
+    def groups(self):
+        """main window -> {seat: window}"""
+        got = {}
+        for id, n in self.windows().items():
+            if "host" in n:
+                got.setdefault(n["host"], {})[n["seat"]] = id
+        return got
+
+    def bars(self):
+        """window -> how many icons its bar has. Only those in view"""
+        found = {}
+        for id, n in nodes().items():
+            if n["kind"] == "bar" and n["visible"]:
+                width = next(r[4] for r in n["regions"] if r[0] == "move")
+                found[id[4:]] = (width - 72) / 24
+        return found
+
+    def shot(self, name):
+        """A picture for whoever wants to look at it, when nothing moves any more"""
+        self.still()
+        if SHOTS:
+            ctl("dump", "view", os.path.join(SHOTS, "group-%s.ppm" % name))
+
+    def menu(self, lines):
+        until(lambda: (seen("menu") or {"h": 0})["h"] == 56 * lines + 16, "a menu with %d lines" % lines)
+
+    def choose(self, bar, lines, item):
+        self.click("bar:" + bar, "move")
+        self.menu(lines)
+        self.click("menu", "item:%d" % item)
+
+    def joins(self, start):
+        """What was said while a window was pulled about: whether it could be joined now, and with which one"""
+        return [(e["with"], e["on"]) for e in self.events(start) if e["type"] == "join"]
+
+    def lit(self, id):
+        """Its pill has the blue edge"""
+        x, y, w, _ = where("bar:" + id, "move")
+        picture = self.picture()
+        row = [picture[3 * (round(y) * W + round(x - i * w / 96)):][:3] for i in range(26, 36)]
+        return bool([c for c in row if c[2] > c[0] + 80])
+
+    def test_10_pulled_together(self):
+        self.open("one", "two", "three")
+        x, y, _, _ = where("bar:three", "move")
+        self.drag(x, y, x + 480, y)
+        self.drag(x, y, x - 480, y)  # now this one is in front there
+        self.assertEqual((self.groups(), self.bars()), ({}, {"one": 1, "two": 1, "three": 1}))
+        n = len(self.events())
+        self.pull(*where("bar:three", "move")[:2], x + 50, y + 20)
+        until(lambda: self.joins(n) == [("one", True)], "three can be joined with one")
+        self.shot("pulled")
+        self.assertTrue(self.lit("one") and self.lit("three") and not self.lit("two"))
+        self.go(x + 300, y)  # on, and nothing of it is left
+        until(lambda: self.joins(n) == [("one", True), ("one", False)], "not any more")
+        self.still()
+        self.assertFalse(self.lit("one"))
+        self.go(x + 50, y + 20)
+        until(lambda: self.joins(n)[2:] == [("one", True)], "three can be joined again")
+        self.mouse.button(LEFT, False)
+        until(lambda: self.groups() == {"one": {0: "one", 1: "three"}}, "two together")
+        until(lambda: self.bars() == {"one": 2, "two": 1}, "one bar for both")
+        self.shot("two")
+        n = len(self.events())
+        self.pull(*where("bar:two", "move")[:2], x - 40, y)
+        until(lambda: self.joins(n) == [("one", True)], "two can be joined with both")
+        self.mouse.button(LEFT, False)
+        until(lambda: self.groups() == {"one": {-1: "two", 0: "one", 1: "three"}}, "three together")
+        until(lambda: self.bars() == {"one": 3}, "one bar for all")
+        self.shot("three")
+
+        before = self.windows()
+        self.drag(x, y, x - 150, y + 40)
+        after = self.windows()
+        for a, b in ("one", "two"), ("one", "three"):
+            self.assertGreater(math.dist(before[a]["p"], after[a]["p"]), 0.2)
+            self.assertAlmostEqual(math.dist(before[a]["p"], before[b]["p"]), math.dist(after[a]["p"], after[b]["p"]), delta=0.02)
+        for name, program in ("shell", SHELL), ("spaced", SPACED):  # they are together whatever happens to one of the two
+            self.rig.kill(name)
+            self.rig.start(name, program)
+            until(lambda: self.bars() == {"one": 3}, "the bar after %s has begun anew" % name, 20)
+
+        across = [where(id)[0] for id in ("two", "one", "three")]
+        self.assertEqual(across, sorted(across))
+        self.choose("one", 7, 2)
+        until(lambda: all(n["stacked"] for n in self.windows().values()), "one above the other")
+        self.shot("column")
+        down = [where(id)[1] for id in ("two", "one", "three")]
+        self.assertEqual(down, sorted(down))
+        self.choose("one", 7, 2)
+        until(lambda: not any(n["stacked"] for n in self.windows().values()), "side by side")
+        self.click("bar:one", "min")
+        until(lambda: not any(n["visible"] for n in self.windows().values()), "all of them to go")
+        self.click("dock", "app:three")
+        until(lambda: all(n["visible"] for n in self.windows().values()), "all of them to come back")
+        self.still()
+        self.choose("one", 7, 3)
+        until(lambda: self.bars() == {"one": 1, "two": 1, "three": 1}, "every one with its own bar")
+        self.assertEqual(self.groups(), {})
+        self.shot("apart")
+
+    def join(self, lines, item, others):
+        """The item of the menu that joins, with so many windows to choose from; takes the first one"""
+        self.choose("three", lines, item)
+        self.menu(others)
+        self.shot("choice-%d" % others)
+        self.click("menu", "item:0")
+        until(lambda: self.bars().get("three") == 4 - others, "one more")
+
+    def test_20_joined_by_the_menu(self):
+        self.open("one", "two", "three")
+        self.join(7, 3, 2)
+        self.choose("three", 8, 1)  # the focus view shows the group and nothing else
+        until(lambda: self.bars() == {"three": 2} and not seen("dock"), "the focus view")
+        self.shot("only")
+        self.choose("three", 7, 1)
+        until(lambda: self.bars() == {"three": 2, "one": 1} and seen("dock"), "its end")
+        self.join(8, 2, 1)
+        self.assertEqual(self.groups(), {"three": {0: "three", 1: "two", -1: "one"}})  # the one used last came first
+        self.choose("three", 7, 4)
+        self.menu(3)
+        self.click("menu", "item:0")
+        until(lambda: seen("toast") and not self.bars(), "all of them to go to the next space")
+        self.shot("moved")
+        ctl("shell", "space 2")
+        self.addCleanup(ctl, "shell", "space 1")
+        until(lambda: self.bars() == {"three": 3}, "the group in the other space")
+        self.click("bar:three", "close")
+        until(lambda: seen("dialog"), "the question")
+        self.shot("close")
+        self.click("dialog", "button:0")
+        until(lambda: not seen("dialog"), "its end")
+        time.sleep(0.5)
+        self.assertEqual(self.bars(), {"three": 3})
+        self.click("bar:three", "close")
+        until(lambda: seen("dialog"), "the question again")
+        self.click("dialog", "button:1")
+        until(lambda: not self.windows(), "the end of all three")
+
+
+class FirstUse(Session):
+    """The first use, the calibration and the lessons (6.10). The eyes are 3.6 degrees off, as they may be when nobody has
+    calibrated them. After the first test, and for each of the others, the first use is over."""
+
+    first_use = True
+
+    def setUp(self):
+        super().setUp()
+        ctl("view", "eyes", 3, 0, 0, -2, 0, 0)
+        if "test_10" not in self.id():
+            if self.buttons() and "en" not in self.buttons():  # the test before this one has stopped in the middle
+                self.rig.kill("shell")
+                self.rig.start("shell", SHELL)
+                until(lambda: self.buttons() or seen("dock"), "psl-shell")
+            if self.buttons():
+                for region in "en", "go", "other", "other", "other", "go":  # with the head, and without practising
+                    self.tap(region)
+        self.desktop()
+
+    def buttons(self):
+        """What the page consists of, and where it is"""
+        page = seen("setup")
+        return {name: at for name, kind, *at in page["regions"] if name != "plate"} if page else {}
+
+    def opens(self, what):
+        """From the desktop. The head has to point before the first tap, which turns the head then and not the eyes"""
+        ctl("shell", what)
+        until(lambda: self.buttons() and nodes()["cursor"]["wanted"], "the first page")
+
+    def tap(self, region, *then):
+        """The user looks at it, or turns the head to it, and pinches. The next page has these buttons"""
+        before = self.buttons()
+        ctl("view", "tap", "setup", region)
+        until(lambda: self.buttons() != before, "what comes after " + region)
+        if then:
+            self.assertEqual(sorted(self.buttons()), sorted(then))
+
+    def dots(self, *page):
+        """All five are measured, at the first try. Then there is this page"""
+        n = len(self.events())
+        for i in range(5):
+            # From the next frame on the head does not point any more, and the mouse does not turn it to the point
+            until(lambda: " measuring=1" in ctl("status") and not nodes()["cursor"]["wanted"], "the measuring")
+            self.tap("dot", *(page if i == 4 else ["dot"]))
+        self.assertEqual([e["why"] for e in self.events(n) if e["type"] == "dot"], ["ok"] * 5)
+
+    def desktop(self):
+        if not self.buttons():
+            until(lambda: seen("dock") and " mode=open " in ctl("status"), "the desktop")
+
+    def kept(self):
+        """What the shell has written down"""
+        try:
+            with open(self.rig.path("home/.config/psl-desktop/shell.conf")) as f:
+                return dict(l.rstrip("\n").split("=", 1) for l in f if l[0] != "#")
+        except OSError:
+            return {}
+
+    def found(self, node, region):
+        """The eyes go to it from somewhere else: does it light up?"""
+        x, y, w, _ = where(node, region)
+        self.go(20, 20)
+        time.sleep(0.4)
+        self.go(x, y)
+        time.sleep(0.4)
+        return (self.last("hover").get("object"), self.last("hover").get("region")) == (node, region)
+
+    def test_10_all_pages(self):
+        self.assertFalse(seen("dock") or seen("library"))
+        self.assertEqual(sorted(self.buttons()), ["en", "zh"])
+        self.shot("-language")
+        self.tap("en", "back", "go")
+        self.tap("go", "back", "go", "other")
+        self.tap("go", "dot")
+        self.shot("-dot")
+        self.dots("back", "go", "other")
+        self.tap("go", "back", "other", "ring")
+        self.shot("-ring")
+        self.tap("ring", "back", "other", "ring")
+        self.tap("ring", "back", "other", "ring")
+        self.tap("ring", "back", "other", "text")
+        for _ in range(8):  # the hand goes up again and again, until all of it has been read
+            if "go" not in self.buttons():
+                x, y, _, _ = where("setup", "text")
+                self.drag(x, y, x, y - 250)
+        self.shot("-read")
+        self.tap("go", "back", "go", "other")
+        self.assertNotIn("setup", self.kept())  # who takes the headset off now begins again
+        self.tap("go")
+        self.desktop()
+        until(lambda: seen("library"), "the home page")
+        self.assertEqual(self.kept()["setup"], "0")
+        self.assertNear([float(v) for v in self.kept()["eyes"].split(",")], (-3, 0, 0, 2, 0, 0), 0.1, "what puts the eyes right")
+
+    def test_20_a_small_button(self):
+        """64 dp wide: before the calibration the eyes miss it, afterwards they do not"""
+        for setting in "pointing eyes", "eyes ":
+            ctl("shell", "set " + setting)
+        ctl("home") if not seen("library") else None
+        until(lambda: seen("library") and seen("library")["a"] == 1, "the home page")
+        self.assertEqual([r[4:] for r in seen("library")["regions"] if r[0] == "close"], [[64, 64]])
+        self.assertFalse(self.found("library", "close"))
+        self.opens("eyes")
+        self.tap("go", "dot")
+        self.dots("back", "go", "other")
+        self.tap("go")
+        self.desktop()
+        ctl("home")
+        until(lambda: seen("library") and seen("library")["a"] == 1, "the home page")
+        self.assertTrue(self.found("library", "close"))
+        self.press()
+        until(lambda: not seen("library"), "it to close")
+
+    def test_30_the_eyes_are_lost(self):
+        """The card comes, and leads to the calibration as soon as they are there again"""
+        ctl("shell", "set pointing eyes")
+        ctl("view", "eyes", "off")
+        until(lambda: seen("eyes"), "the card")
+        self.shot("-card")
+        ctl("view", "tap", "eyes", "go")
+        until(self.buttons, "the calibration")
+        self.assertEqual(sorted(self.buttons()), ["cancel", "go", "other"])  # without data there is nothing to measure
+        self.assertFalse(seen("eyes"))
+        ctl("view", "eyes", 3, 0, 0, -2, 0, 0)
+        self.tap("other", "dot")
+        self.dots("back", "go", "other")
+        self.tap("go")
+        self.desktop()
+
+    def card(self, *known):
+        """What the card of the lessons shows, unless it is one of these"""
+        path = self.rig.path("card.pam")
+        ctl("dump", "lesson", path)
+        with open(path, "rb") as f:
+            got = f.read()
+        return got if got not in known else None
+
+    def lesson(self, do, *args):
+        """Does what the card says. It says "well done", and then what comes next"""
+        todo = self.card()
+        do(*args)
+        done = until(lambda: self.card(todo), "well done")
+        until(lambda: self.card(todo, done), "the next step")
+
+    def test_40_the_lessons(self):
+        """All six, as somebody does it who does what the card says"""
+        ctl("shell", "set pointing eyes")
+        ctl("view", "eyes")
+        ctl("view", "look", 0, 0)
+        ctl("shell", "lessons")
+        until(lambda: seen("lesson") and not seen("library"), "the card")
+        _, y, _, h = where("lesson")
+        self.assertGreater(y - h / 2, 0, "all of the card is seen")
+
+        def home():
+            ctl("view", "palm", "on")
+            until(lambda: seen("palm"), "the button at the hand")
+            self.click("palm")
+        try:
+            self.lesson(home)
+        finally:
+            ctl("view", "palm", "off")
+        self.lesson(self.click, "library", "app:" + APP)
+        until(lambda: seen(BAR), "the bar")
+        self.shot("-move")
+        x, y, _, _ = where(BAR, "move")
+        self.lesson(self.drag, x, y, x + 150, y)
+        x, y, _, _ = where(APP, "@3")
+        self.lesson(self.drag, x, y, x - 120, y - 80)
+        self.lesson(self.click, BAR, "close")
+        self.assertTrue(seen("lesson"))
+        ctl("key", "crown", "down")
+        until(lambda: not seen("lesson"), "the end of the lessons")
+        ctl("key", "crown", "up")
+
+    def test_50_the_programs_start_again(self):
+        """In the middle of the pages: psl-spaced comes back to the same one. Without psl-shell all of it is over, because it had
+        been opened from the desktop"""
+        self.opens("setup")
+        self.tap("en", "back", "go")
+        self.tap("go", "back", "go", "other")
+        page = self.buttons()
+        self.rig.kill("spaced")
+        self.rig.start("spaced", SPACED)
+        until(lambda: self.buttons() == page, "the same page", 20)
+        self.assertIn(" mode=setup ", ctl("status"))
+        self.assertFalse(seen("dock"))
+        self.rig.kill("shell")
+        until(lambda: not seen("setup"), "the page to go")
+        self.rig.start("shell", SHELL)
+        self.desktop()
+        self.assertFalse(seen("setup"))
+
+    def test_60_the_crown_on_a_new_page(self):
+        """The head points at the middle of "Skip". On the last page nothing is there, and pressing the crown means its main button"""
+        self.opens("setup")
+        for region in "en", "go", "other", "other":
+            self.tap(region)
+        self.tap("other", "back", "go", "other")
+        until(lambda: not self.last("hover")["object"], "the place between the buttons")
+        ctl("key", "crown", "down")
+        ctl("key", "crown", "up")
+        until(lambda: seen("library"), "the home page")
+        self.desktop()
+        self.assertFalse(seen("lesson"))
 
 
 if __name__ == "__main__":

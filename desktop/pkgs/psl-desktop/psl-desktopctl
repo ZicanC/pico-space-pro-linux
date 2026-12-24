@@ -17,6 +17,8 @@
 #   psl-desktopctl settings launcher list | add <名字> <宽x高> <宽度米> <命令…> | remove <名字> | reset
 #                                                    改用户自己的启动器列表（~/.config/psl-desktop/launcher.conf）；reset 回到系统的
 #   psl-desktopctl settings menu                     打开设置的菜单：一个小窗口，按数字键换档位
+#   psl-desktopctl passcode remove                   去掉锁屏密码。忘了密码时，从电脑上连进来运行它：锁着的话马上就开。
+#                                                    用 root 运行时，去掉的是图形会话那个用户的
 # focused = 键盘焦点所在的虚拟输出上的那个窗口。
 #
 # 外壳模式（PSL_SPACED_SHELL=1，docs/05-shell.md）下窗口的位置和大小由 psl-spaced 的规则管，用数字移动窗口的命令它会拒绝，
@@ -29,6 +31,35 @@
 #   psl-desktopctl reap <窗口>                       窗口没了以后收掉它的虚拟显示器。已经收掉了不算错；上面还有程序的窗口
 #                                                    或者它正在打开时不收，退出码 1
 set -euo pipefail
+die() { echo "psl-desktopctl: $*" >&2; exit 1; }
+# 去掉锁屏密码（docs/05-shell.md 6.9）
+passcode_remove() {
+  local user home dir=${XDG_CONFIG_HOME:-${HOME:-}/.config}/psl-desktop
+  if [ "$(id -u)" = 0 ]; then
+    user=$(systemctl show --property=User --value psl-compositor.service 2>/dev/null) || true
+    [ -n "$user" ] && [ "$user" != root ] || die "不知道图形会话是哪个用户的。用那个用户再运行一次"
+    home=$(getent passwd "$user" | cut -d: -f6)
+    exec runuser -u "$user" -- env -u XDG_CONFIG_HOME HOME="$home" XDG_RUNTIME_DIR="/run/user/$(id -u "$user")" bash "$0" passcode remove
+  fi
+  if [ -e "$dir/pin" ] || [ -L "$dir/pin" ]; then
+    rm -rf "$dir/pin" "$dir/pin-tries" || die "去不掉 $dir/pin"
+    sync "$dir" || true
+    echo "锁屏密码去掉了"
+  else
+    echo "$(id -un) 没有设锁屏密码"
+  fi
+  # 外壳听到了马上开锁。psl-spaced 一帧才回答一次，头显停着的时候可以很久
+  if XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)} timeout 10 psl-spacectl shell pin removed >/dev/null 2>&1; then
+    echo "OK 告诉外壳了：锁着的话，现在已经开了"
+  else
+    echo "OK 外壳现在不在，或者没有回答。它起来以后不再锁"
+  fi
+}
+# 不用等到下面：用电脑连进来的可能是 root，也可能没有 XDG_RUNTIME_DIR
+if [ "${1:-}" = passcode ]; then
+  { [ $# = 2 ] && [ "$2" = remove ]; } || die "用法：psl-desktopctl passcode remove。设密码、改密码只能在头显里"
+  passcode_remove; exit
+fi
 RT=${XDG_RUNTIME_DIR:?没有 XDG_RUNTIME_DIR}
 DIR=$RT/psl-desktop; STATE=$DIR/outputs
 # shellcheck source=settings.sh
@@ -39,7 +70,6 @@ LCONF=$(launcher_conf)
 APP_WAIT_S=${PSL_DESKTOP_APP_WAIT_S:-300}
 export SWAYSOCK=${SWAYSOCK:-$RT/sway-ipc.sock}
 ctl() { psl-spacectl "$@"; }
-die() { echo "psl-desktopctl: $*" >&2; exit 1; }
 # 一个工作区上有几个窗口。swaymsg -p -t get_workspaces 里每个工作区有一行 "Representation: H[foot foot]"
 ws_count() {
   swaymsg -p -t get_workspaces | awk -v w="$1" '

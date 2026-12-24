@@ -44,6 +44,7 @@ static struct more // about wins[], at the same place
 	double up_at;
 	int close_timer; // set: the application has been asked to close it
 	long newest;     // sway's number for the last window that had come until then
+	long dialogs;    // its number for the last dialog in there, 1: there has been none, 0: nobody has looked yet
 } more[MAX_WINS];
 static unsigned long uses;
 static char focus_at[32]; // the window sway was told to give the keyboard to
@@ -257,8 +258,12 @@ match_app(int i)
 struct win *
 win_find(const char *id)
 {
-	int i = slot(id);
-	return i >= 0 && wins[i].used ? &wins[i] : NULL;
+	for (int i = 0; i < MAX_WINS; i++) {
+		if (wins[i].used && !strcmp(wins[i].id, id)) {
+			return &wins[i];
+		}
+	}
+	return NULL;
 }
 
 struct win *
@@ -336,6 +341,9 @@ win_group(const struct win *w, struct win *out[GROUP])
 	if (n < 2) { // the others have not been told yet, or have gone just now
 		out[0] = &wins[w - wins];
 		n = 1;
+	} else if (n == 2 && w->stacked && !strcmp(out[0]->id, w->host)) { // of two the main window is always the lower one
+		out[0] = out[1];
+		out[1] = win_find(w->host);
 	}
 	return n;
 }
@@ -416,12 +424,21 @@ win_only(struct win *w, bool on)
 	send_win(w, on ? "only" : "unonly", NULL);
 }
 
-void
-win_to_space(struct win *w, int space)
+static void
+send_space(const struct win *w, int space, const char *from)
 {
 	struct sm_out *m = win_msg(w, "space");
 	sm_int(m, "space", space);
+	if (from) {
+		sm_str(m, "from", from);
+	}
 	ui_send(m);
+}
+
+void
+win_to_space(struct win *w, int space)
+{
+	send_space(w, space, NULL);
 }
 
 void
@@ -432,9 +449,52 @@ win_fetch(struct win *w, const char *from)
 		char text[200];
 		snprintf(text, sizeof(text), T("It was in %s, now it is here", "从“%s”移到了这里"), space_name(s));
 		toast_icon("spaces", text);
-		win_to_space(w, space_now);
+		send_space(w, space_now, from);
 	}
 	win_raise(w, from);
+}
+
+void
+win_visit(struct win *w, const char *from)
+{
+	space_go(w->space);
+	win_raise(w, from);
+}
+
+static int
+by_use(const void *a, const void *b)
+{
+	const struct win *x = *(struct win *const *)a, *y = *(struct win *const *)b;
+	return x->order < y->order ? -1 : x->order > y->order;
+}
+
+// What comes into view is called to the front there (3.12). So the one that was used last goes last, of a group only that one,
+// which takes the others along, and what was minimised is minimised again.
+void
+wins_leave_space(int space, int to)
+{
+	struct win *list[MAX_WINS];
+	int n = 0;
+	for (int i = 0; i < MAX_WINS; i++) {
+		if (more[i].known && wins[i].space == space) {
+			list[n++] = &wins[i];
+		}
+	}
+	qsort(list, (size_t)n, sizeof(list[0]), by_use);
+	for (int i = 0; i < n; i++) {
+		bool last = true;
+		for (int k = i + 1; k < n; k++) {
+			last = last && (!list[i]->host[0] || strcmp(list[i]->host, list[k]->host) != 0);
+		}
+		if (last) {
+			win_to_space(list[i], to);
+		}
+	}
+	for (int i = 0; i < n; i++) {
+		if (list[i]->min) {
+			win_minimise(list[i]);
+		}
+	}
 }
 
 void
@@ -559,6 +619,7 @@ struct question
 {
 	long con;
 	pid_t pid;
+	bool elsewhere; // it has a button that leads to the window
 	struct question *next;
 };
 
@@ -575,8 +636,14 @@ answered(int button, void *data)
 			break;
 		}
 	}
+	bool look = q->elsewhere && button == 1, end = button == (q->elsewhere ? 2 : 1);
+	for (int i = 0; look && c && i < MAX_WINS; i++) {
+		if (more[i].con == c->id) {
+			win_visit(&wins[i], NULL);
+		}
+	}
 	// Only the process that still has this window.
-	if (button == 1 && c && c->pid == q->pid && q->pid > 1 && q->pid != getpid() && kill(q->pid, SIGKILL) != 0) {
+	if (end && c && c->pid == q->pid && q->pid > 1 && q->pid != getpid() && kill(q->pid, SIGKILL) != 0) {
 		perror("psl-shell: kill");
 		toast(T("It could not be ended", "没能结束它"));
 	}
@@ -593,7 +660,8 @@ still_open(void *data)
 	if (!c) {
 		return;
 	}
-	if (!w->visible) {
+	bool elsewhere = !win_here(w);
+	if (!w->visible && !elsewhere) {
 		win_raise(w, NULL); // it may show there what it is waiting for
 	}
 	bool others = false;
@@ -608,12 +676,13 @@ still_open(void *data)
 	         T("It may be waiting for your answer. If you end it, what is not saved is lost.",
 	           "它可能在等你回答。强制结束会丢掉没有保存的内容。"),
 	         others ? T(" Its other windows close as well.", "它的其他窗口也会一起关掉。") : "");
-	const char *const buttons[] = {T("Wait", "再等等"), T("End it", "强制结束")};
+	const char *const here[] = {T("Wait", "再等等"), T("End it", "强制结束")};
+	const char *const there[] = {here[0], T("Take a look", "去看看"), here[1]};
 	struct question *q = malloc(sizeof(*q));
 	if (q) {
-		*q = (struct question){.con = c->id, .pid = c->pid, .next = asked};
+		*q = (struct question){.con = c->id, .pid = c->pid, .elsewhere = elsewhere, .next = asked};
 		asked = q;
-		dialog_ask(title, text, buttons, 2, 1, answered, q);
+		dialog_ask(title, text, elsewhere ? there : here, elsewhere ? 3 : 2, elsewhere ? 2 : 1, answered, q);
 	}
 }
 
@@ -651,6 +720,7 @@ struct several
 	int n;
 	char id[MAX_WINS][32]; // by the time of the answer another space may be in view, and other windows may have come
 };
+static bool several_asked; // the question is there: the second of two quick pinches does not make it two
 
 static void
 close_several(int button, void *data)
@@ -665,6 +735,13 @@ close_several(int button, void *data)
 	free(s);
 }
 
+static void
+several_answered(int button, void *data)
+{
+	several_asked = false;
+	close_several(button, data);
+}
+
 void
 wins_close(struct win *const list[], int n)
 {
@@ -672,14 +749,15 @@ wins_close(struct win *const list[], int n)
 	for (int i = 0; s && i < n; i++) {
 		copy_str(s->id[s->n++], sizeof(s->id[0]), list[i]->id);
 	}
-	if (!s || n < ASK_FROM) {
-		close_several(s ? 1 : 0, s);
+	if (!s || n < ASK_FROM || several_asked) {
+		close_several(s && n < ASK_FROM, s);
 		return;
 	}
+	several_asked = true;
 	char title[96];
 	snprintf(title, sizeof(title), T("Close all %d windows?", "关闭全部 %d 个窗口？"), n);
 	const char *const buttons[] = {T("Cancel", "取消"), T("Close all", "全部关闭")};
-	dialog_ask(title, T("What has not been saved can be lost.", "没有保存的内容可能会丢失。"), buttons, 2, 1, close_several, s);
+	dialog_ask(title, T("What has not been saved can be lost.", "没有保存的内容可能会丢失。"), buttons, 2, 1, several_answered, s);
 }
 
 /*
@@ -768,18 +846,39 @@ update(int i)
 		if (p && !p->up) {
 			p->up = true;
 			pairs_save();
+			m->dialogs = 1; // what is there at the first look has come with it, and nobody knows of it
+			if (!win_here(w)) {
+				notes_elsewhere(w, false); // the user has gone somewhere else since it was opened
+			}
 		}
 		app_opened(w->id);
 	}
 }
 
-// No window is there to type into, for example because all are minimised: the keyboard must not stay with one of them.
+// The last dialog in the place of wins[i], after which the ones that come later have higher numbers.
+static void
+look_for_dialogs(int i)
+{
+	struct more *m = &more[i];
+	long last = 1;
+	for (int k = 0; k < sway_ncons; k++) {
+		const struct sway_con *c = &sway_cons[k];
+		last = c->dialog && c->id > last && c->id != m->con && !strcmp(c->desk, wins[i].id) ? c->id : last;
+	}
+	if (m->dialogs && last > m->dialogs && !win_here(&wins[i])) {
+		notes_elsewhere(&wins[i], true);
+	}
+	m->dialogs = last > m->dialogs ? last : m->dialogs;
+}
+
+// No window is there to type into, because all are minimised or in another space (3.12): the keyboard must not stay with one of
+// them. It may be with one that is only just coming up.
 static void
 rest_focus(void *data)
 {
 	(void)data;
 	rest_timer = 0;
-	if (sway_on() && sway_rest[0] && (focus_at[0] || sway_focus[0]) && !app_opening(NULL)) {
+	if (sway_on() && sway_rest[0] && (focus_at[0] || sway_focus[0]) && !app_opening(sway_focus)) {
 		focus_at[0] = sway_focus[0] = 0;
 		sway_command("workspace \"%s\"", sway_rest);
 	}
@@ -1056,10 +1155,11 @@ wins_tree(void)
 		if (more[i].known) {
 			bring_back(i);
 			update(i);
+			look_for_dialogs(i);
 			// The application asks something before it closes: nobody may miss that, and nothing else has to be asked.
 			if (more[i].close_timer && asks_itself(i)) {
 				ui_timer_stop(&more[i].close_timer);
-				if (!wins[i].visible) {
+				if (!wins[i].visible && win_here(&wins[i])) {
 					win_raise(&wins[i], NULL);
 				}
 			}
@@ -1177,8 +1277,9 @@ on_window(const struct sm_msg *m)
 	copy_str(w->host, sizeof(w->host), word_ok(host, sizeof(w->host)) ? host : "");
 	w->seat = sm_int_or(m, "seat", 0);
 	w->stacked = sm_int_or(m, "stacked", 0) != 0;
-	if (w->space && !space_find(w->space)) {
-		win_to_space(w, space_default()->id); // nobody could get there
+	if (w->space && !space_find(w->space)) { // nobody could get there
+		w->space = space_default()->id;
+		win_to_space(w, w->space);
 	}
 	update(i);
 	if (fresh) {
@@ -1233,7 +1334,7 @@ wins_message(const struct sm_msg *m)
 		return false;
 	}
 	tell_changes();
-	return true;
+	return !strcmp(m->verb, "window"); // the lessons want to know of the others
 }
 
 /*

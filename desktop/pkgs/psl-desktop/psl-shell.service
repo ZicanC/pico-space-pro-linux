@@ -6,7 +6,7 @@ Description=PSL 空间桌面：外壳（psl-shell）
 After=psl-session.target psl-desktop.service psl-desktop-apps.service
 Wants=psl-desktop.service
 PartOf=psl-session.target psl-desktop.target
-# 没有外壳就没有办法操作桌面，所以不管崩溃多少次都再拉起来
+# 没有外壳就没有办法操作桌面，锁着的时候也没有办法开锁，所以不管崩溃多少次、怎么退出的，都再拉起来
 StartLimitIntervalSec=0
 
 [Service]
@@ -17,7 +17,7 @@ ExecCondition=/usr/bin/test "${PSL_SPACED_SHELL}" = 1
 # 外壳不在的那一会儿，应用发通知会让 D-Bus 拉起 mako，mako 占着通知服务的名字不还
 ExecStartPre=-/usr/bin/systemctl --user stop mako.service
 ExecStart=/usr/bin/psl-shell
-Restart=on-failure
+Restart=always
 RestartSec=1
 # 只结束外壳自己：正在打开应用的 psl-desktopctl open 不跟着中断。会话停止时它们由 psl-desktop-apps.service 结束
 KillMode=process

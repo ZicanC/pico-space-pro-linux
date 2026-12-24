@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSL-1.0
 /*
- * dialog.c - questions that must be answered, the panel to shut down or restart, and the power key
+ * dialog.c - questions that must be answered, also with a line of text, the panel to shut down or restart, and the power key
  * (05-shell.md 3.7 and 9.7).
  */
 #define _GNU_SOURCE
 #include "shell.h"
+#include "typing.h"
 
 #include <fcntl.h>
+#include <glib.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,15 +28,22 @@
 #define INNER (DIALOG_W - 2 * PAD)
 #define BUTTON_H 56.0
 #define GAP 12.0
+#define FIELD_H 56.0
+#define FIELD_PAD 20.0
+#define FIELD_GROUND 0x0B1312 // darker than the plate: something goes in there
 
 static const struct ui_text title_style = {.size = 20, .weight = 700, .lines = 3};
 static const struct ui_text text_style = {.size = 16, .weight = 400, .rgb = UI_TEXT2, .lines = 12};
+static const struct ui_text field_style = {.size = 18, .weight = 500};
 
 struct question
 {
 	char title[160], text[1024], buttons[3][64];
 	int n, red;
 	void (*answer)(int button, void *data);
+	int limit; // > 0: text is in a field, where at most so many characters are typed, and the second button takes it
+	size_t cursor;
+	void (*typed)(const char *text, void *data);
 	void *data;
 };
 static struct question questions[1 + MAX_WAITING];
@@ -58,13 +67,69 @@ stacked(const struct question *q)
 	return false;
 }
 
+static bool
+blank(const char *text)
+{
+	const char *c = text;
+	while (*c && !g_unichar_isgraph(g_utf8_get_char(c))) {
+		c = g_utf8_next_char(c);
+	}
+	return !*c;
+}
+
+// The text up to the cursor, the pinyin that is being composed there, which is underlined, and what is behind them. Of a long
+// text the end before the cursor is seen, and a little of what comes after it.
+static void
+draw_field(const struct question *q, struct panel *p, cairo_t *cr, double y)
+{
+	const double x = PAD + FIELD_PAD, room = INNER - 2 * FIELD_PAD, cy = y + FIELD_H / 2;
+	int at;
+	const char *pinyin = typing_composed(&at), *rest = q->text + q->cursor;
+	char *before = g_strdup_printf("%.*s%.*s", (int)q->cursor, q->text, at, pinyin);
+	char *behind = g_strconcat(pinyin + at, rest, NULL);
+	double keep = fmin(ui_text_width(behind, field_style), room * (pinyin[at] ? 0.6 : 0.2));
+	const char *seen = text_tail(before, room - keep, field_style);
+	double w = ui_text_width(seen, field_style), composed = ui_text_width(before + q->cursor, field_style);
+	bool lit = ui_hot(p, "field") || ui_down(p, "field");
+
+	ui_region(p, "field", UI_BUTTON, PAD, y, INNER, FIELD_H);
+	ui_box(cr, PAD, y, INNER, FIELD_H, 14, lit ? UI_RING : UI_TILE_HOT, 1);
+	ui_box(cr, PAD + 2, y + 2, INNER - 4, FIELD_H - 4, 12, FIELD_GROUND, 1);
+	if (lit) {
+		ui_ring(cr, PAD, y, INNER, FIELD_H, 14);
+	}
+	ui_text_mid(cr, seen, x, cy, w + 8, field_style);
+	if (seen > before) { // it goes on there
+		cairo_pattern_t *fade = cairo_pattern_create_linear(x, 0, x + 28, 0);
+		cairo_pattern_add_color_stop_rgba(fade, 0, 0x0B / 255.0, 0x13 / 255.0, 0x12 / 255.0, 1);
+		cairo_pattern_add_color_stop_rgba(fade, 1, 0x0B / 255.0, 0x13 / 255.0, 0x12 / 255.0, 0);
+		cairo_rectangle(cr, x, y + 4, 28, FIELD_H - 8);
+		cairo_set_source(cr, fade);
+		cairo_fill(cr);
+		cairo_pattern_destroy(fade);
+	}
+	ui_text_mid(cr, behind, x + w, cy, room - w, field_style);
+	composed = fmin(composed, w);
+	double words = pinyin[at] ? fmin(ui_text_width(pinyin + at, field_style), room - w) : 0;
+	ui_box(cr, x + w - composed, cy + 13, composed + words, 1.5, 0, UI_TEXT2, 1);
+	ui_box(cr, x + w, cy - 13, 2, 26, 1, UI_RING, 1);
+	g_free(before);
+	g_free(behind);
+}
+
 // Draws the question; without cr it only says how high it is.
 static double
 lay_out(const struct question *q, struct panel *p, cairo_t *cr)
 {
 	double y = PAD;
 	y += cr ? ui_text(cr, q->title, PAD, y, INNER, title_style) : ui_text_height(q->title, INNER, title_style);
-	if (q->text[0]) {
+	if (q->limit) {
+		y = ceil(y) + 20;
+		if (cr) {
+			draw_field(q, p, cr, y);
+		}
+		y += FIELD_H;
+	} else if (q->text[0]) {
 		y += 10;
 		y += cr ? ui_text(cr, q->text, PAD, y, INNER, text_style) : ui_text_height(q->text, INNER, text_style);
 	}
@@ -75,8 +140,9 @@ lay_out(const struct question *q, struct panel *p, cairo_t *cr)
 		if (cr) {
 			char region[32];
 			snprintf(region, sizeof(region), "button:%d", i);
+			unsigned on = q->n == 1 || (q->limit && i == 1) ? UI_ON : 0;
 			ui_text_button(p, cr, region, q->buttons[i], column ? PAD : PAD + i * (w + GAP), y, w, BUTTON_H,
-			               i == q->red ? UI_RED : q->n == 1 ? UI_ON : 0);
+			               i == q->red ? UI_RED : on && q->limit && blank(q->text) ? UI_ON | UI_FAINT : on);
 		}
 		y += column && i < q->n - 1 ? BUTTON_H + GAP : 0;
 	}
@@ -90,6 +156,8 @@ dialog_draw(struct panel *p, cairo_t *cr)
 	ui_plate(cr, 0, 0, p->w, p->h, 20);
 	lay_out(&questions[0], p, cr);
 }
+
+static const struct own field_keys;
 
 static void
 ask(void *data)
@@ -105,6 +173,19 @@ ask(void *data)
 	panel_add(&dialog);
 	panel_redraw(&dialog);
 	panel_show(&dialog, NULL);
+	if (questions[0].limit && !ui_offline) { // nobody types into a picture
+		typing_own(HOLD_FIELD, &field_keys);
+	}
+}
+
+static void
+tell(const struct question *q, int button)
+{
+	if (q->typed) {
+		q->typed(button == 1 ? q->text : NULL, q->data);
+	} else if (q->answer) {
+		q->answer(button, q->data);
+	}
 }
 
 static void
@@ -117,21 +198,19 @@ answered(int button)
 	panel_hide(&dialog);
 	ui_timer_stop(&next_timer);
 	next_timer = ui_timer(PAUSE, ask, NULL);
-	if (q.answer) {
-		q.answer(button, q.data);
+	if (q.limit) {
+		typing_own(HOLD_FIELD, NULL);
 	}
+	tell(&q, button);
 }
 
-void
-dialog_ask(const char *title, const char *text, const char *const buttons[], int n, int red,
-           void (*answer)(int button, void *data), void *data)
+static void
+put(struct question q, const char *title, const char *text, const char *const buttons[])
 {
-	struct question q = {.n = n > 3 ? 3 : n, .red = red, .answer = answer, .data = data}, old = {0};
-	if (n < 1) {
-		return;
-	}
+	struct question old = {0};
 	copy_str(q.title, sizeof(q.title), title);
 	copy_str(q.text, sizeof(q.text), text ? text : "");
+	q.cursor = strlen(q.text);
 	for (int i = 0; i < q.n; i++) {
 		copy_str(q.buttons[i], sizeof(q.buttons[i]), buttons[i]);
 	}
@@ -144,9 +223,24 @@ dialog_ask(const char *title, const char *text, const char *const buttons[], int
 	if (!asking && !next_timer) {
 		ask(NULL);
 	}
-	if (old.answer) {
-		old.answer(-1, old.data);
+	tell(&old, -1);
+}
+
+void
+dialog_ask(const char *title, const char *text, const char *const buttons[], int n, int red,
+           void (*answer)(int button, void *data), void *data)
+{
+	if (n > 0) {
+		put((struct question){.n = n > 3 ? 3 : n, .red = red, .answer = answer, .data = data}, title, text, buttons);
 	}
+}
+
+void
+dialog_ask_text(const char *title, const char *value, int limit, const char *take, void (*typed)(const char *text, void *data),
+                void *data)
+{
+	const char *const buttons[] = {T("Cancel", "取消"), take};
+	put((struct question){.n = 2, .red = -1, .limit = limit, .typed = typed, .data = data}, title, value, buttons);
 }
 
 void
@@ -165,9 +259,17 @@ dialog_withdraw(const void *data)
 	}
 	struct question q = questions[i];
 	memmove(&questions[i], &questions[i + 1], (size_t)(--nquestions - i) * sizeof(q));
-	if (q.answer) {
-		q.answer(-1, q.data);
+	tell(&q, -1);
+}
+
+static void
+pressed(int button)
+{
+	if (questions[0].limit && button == 1 && blank(questions[0].text)) {
+		toast(T("Type something first", "先输入内容"));
+		return;
 	}
+	answered(button);
 }
 
 static void
@@ -178,9 +280,63 @@ dialog_click(struct panel *p, const char *region, double x, double y)
 	(void)y;
 	int i;
 	if (asking && sscanf(region, "button:%d", &i) == 1 && i >= 0 && i < questions[0].n) {
-		answered(i);
+		pressed(i);
+	} else if (asking && !strcmp(region, "field")) {
+		keyboard_call();
 	}
 }
+
+/*
+ * What is typed into the field of the question that is asked.
+ */
+
+static void
+field_key(xkb_keysym_t sym, bool shift, bool ctrl)
+{
+	(void)shift;
+	struct question *q = &questions[0];
+	char *at = q->text + q->cursor, *from = at, *to = at, letter[8] = ""; // from ... to goes, letter comes
+	char *next = *at ? g_utf8_next_char(at) : at, *prev = at > q->text ? g_utf8_prev_char(at) : at;
+	if (ctrl) {
+		return; // nothing is to be marked or copied here
+	}
+	switch (sym) {
+	case XKB_KEY_Return: pressed(1); return;
+	case XKB_KEY_Escape: pressed(0); return;
+	case XKB_KEY_Home: from = to = q->text; break;
+	case XKB_KEY_End: from = to = at + strlen(at); break;
+	case XKB_KEY_Left: from = to = prev; break;
+	case XKB_KEY_Right: from = to = next; break;
+	case XKB_KEY_BackSpace: from = prev; break;
+	case XKB_KEY_Delete: to = next; break;
+	default:
+		if (typing_is_char(sym) && g_utf8_strlen(q->text, -1) < q->limit) {
+			xkb_keysym_to_utf8(sym, letter, sizeof(letter));
+		}
+	}
+	size_t n = strlen(letter);
+	memmove(from + n, to, strlen(to) + 1);
+	memcpy(from, letter, n);
+	q->cursor = (size_t)(from - q->text) + n;
+	panel_redraw(&dialog);
+	keyboard_field_changed(false);
+}
+
+static void
+field_composing(void)
+{
+	panel_redraw_region(&dialog, "field");
+}
+
+static const char *
+field_before(void)
+{
+	static char text[sizeof(questions[0].text)];
+	copy_str(text, questions[0].cursor + 1, questions[0].text);
+	return text;
+}
+
+static const struct own field_keys = {.key = field_key, .composing = field_composing, .before = field_before};
 
 static void
 dialog_shown(struct panel *p, bool on, const char *why)
@@ -279,6 +435,19 @@ power_open(void)
 	panel_add(&power);
 	power_reset();
 	panel_show(&power, NULL);
+}
+
+// The crown while it is locked and during the first use: with this in front it is not for the panel behind (6.8).
+bool
+power_crown(const char *name)
+{
+	if (!panel_wanted(&power) || !list_has("choose,next,previous", name)) {
+		return false;
+	}
+	if (!strcmp(name, "choose")) {
+		power_close();
+	}
+	return true;
 }
 
 static void
@@ -557,6 +726,20 @@ dialog_shot(const char *dir, const char *suffix, const char *hot, const char *ti
 	asking = false;
 }
 
+// at: the cursor, in characters. pinyin: is being composed there
+static void
+field_shot(const char *dir, const char *suffix, const char *hot, const char *text, int at, const char *pinyin)
+{
+	dialog_ask_text(T("Rename this space", "给空间改名"), text, SPACE_NAME, T("Rename", "改名"), NULL, NULL);
+	questions[0].cursor = (size_t)(g_utf8_offset_to_pointer(questions[0].text, at) - questions[0].text);
+	copy_str(typing_words.preedit, sizeof(typing_words.preedit), pinyin);
+	typing_words.cursor = (int)strlen(pinyin);
+	ui_shot(&dialog, dir, suffix, hot, NULL);
+	typing_words = (struct pinyin){0};
+	nquestions = 0;
+	asking = false;
+}
+
 static void
 power_shot(const char *dir, const char *suffix, const char *hot, double at)
 {
@@ -570,6 +753,7 @@ shots(const char *dir)
 {
 	const char *const one[] = {T("OK", "好")};
 	const char *const end[] = {T("Wait", "再等等"), T("End it", "强制结束")};
+	const char *const there[] = {end[0], T("Take a look", "去看看"), end[1]};
 	const char *const three[] = {T("Cancel", "取消"), T("Close all", "全部关闭"), T("Minimise all", "全部最小化")};
 	const char *const wide[] = {T("Keep the windows where they are", "把所有的窗口都留在原来的地方不动"), T("Put them in front of me", "把它们全部放到我的面前来"), T("Cancel", "取消")};
 	const char *busy = T("Text Editor is still open", "“文本编辑器”还没有关闭");
@@ -578,6 +762,7 @@ shots(const char *dir)
 	dialog_shot(dir, "", NULL, busy, lost, end, 2, 1);
 	dialog_shot(dir, "-hot", "button:0", busy, lost, end, 2, 1);
 	dialog_shot(dir, "-red", "button:1", busy, lost, end, 2, 1);
+	dialog_shot(dir, "-elsewhere", "button:1", busy, lost, there, 3, 2);
 	dialog_shot(dir, "-one", NULL, T("There is no room for more windows", "放不下更多窗口了"), NULL, one, 1, -1);
 	dialog_shot(dir, "-one-hot", "button:0", T("There is no room for more windows", "放不下更多窗口了"), NULL, one, 1, -1);
 	dialog_shot(dir, "-three", "button:2", T("Close all 3 windows?", "关闭全部 3 个窗口？"), T("What has not been saved can be lost.", "没有保存的内容可能会丢失。"), three, 3, 1);
@@ -585,6 +770,13 @@ shots(const char *dir)
 	            T("One line.\nAnother line after it.\n\nThe texts of the buttons do not fit next to each other, so the buttons are on top of each other.",
 	              "第一行。\n第二行。\n\n按钮上的文字放不进一行，所以按钮一个在一个上面。"),
 	            wide, 3, -1);
+	const char *name = T("Cinema", "观影空间"), *longest = T("A name of 24 characters.", "一二三四五六七八九十一二三四五六七八九十一二三四");
+	field_shot(dir, "-field", NULL, name, T(6, 4), "");
+	field_shot(dir, "-field-hot", "field", name, 2, "");
+	field_shot(dir, "-field-empty", "button:1", "", 0, "");
+	field_shot(dir, "-field-pinyin", "button:0", name, 2, "xie zuo");
+	field_shot(dir, "-long-field", NULL, longest, 24, "");
+	field_shot(dir, "-long-field-pinyin", NULL, longest, 12, "xie zuo");
 	panel_drop(&dialog);
 
 	power_shot(dir, "", NULL, 0);

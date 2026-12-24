@@ -100,6 +100,7 @@ struct panel
 	const char *kind; // "library", "bar" ...: 05-shell.md 3.6 to 3.8, 5.4
 	double w, h;      // dp; change it with panel_size() afterwards
 	int detail;       // it is drawn with so many times the pixels per dp of the others; 0: as many
+	bool always;      // a toast that everybody may read: it is seen while the headset is locked, too (6.9)
 	void (*draw)(struct panel *p, cairo_t *cr);
 	// all of these may be NULL. x, y are dp in the panel. from here p may be dropped only with panel_drop_later()
 	void (*click)(struct panel *p, const char *region, double x, double y);
@@ -126,7 +127,9 @@ void panel_redraw_region(struct panel *p, const char *region); // only this regi
 void panel_show(struct panel *p, const char *from); // from: id of the panel or window the user acted on, or NULL
 void panel_hide(struct panel *p);
 bool panel_wanted(const struct panel *p); // shown by panel_show() or by psl-spaced, and not hidden since
+void panels_call_off(void); // 3.12: the user goes to another space. An exclusive panel that waits for its picture does not come up there
 void panel_attach(struct panel *p, const char *parent, double x, double y, bool above, double lift); // 3.6
+void panel_press_over(struct panel *p); // something else is there now: what is pressed at this moment is not for that (4.4)
 struct panel *panel_find(const char *id);
 
 /*

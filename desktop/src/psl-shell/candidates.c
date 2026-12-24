@@ -184,6 +184,13 @@ common(xkb_keysym_t sym)
 	                                                               : sym;
 }
 
+// Where a PIN is typed the number pad has digits, also without Num Lock: nobody sees that light with a headset on.
+static xkb_keysym_t
+for_pin(xkb_keysym_t sym)
+{
+	return sym >= XKB_KEY_KP_Home && sym <= XKB_KEY_KP_Insert ? (xkb_keysym_t)"7486293150"[sym - XKB_KEY_KP_Home] : common(sym);
+}
+
 static void
 on_key(void *data, struct zwp_input_method_keyboard_grab_v2 *grab, uint32_t serial, uint32_t time, uint32_t code, uint32_t state)
 {
@@ -196,7 +203,8 @@ on_key(void *data, struct zwp_input_method_keyboard_grab_v2 *grab, uint32_t seri
 		real.alone = 0;
 		return;
 	}
-	xkb_keysym_t sym = common(xkb_state_key_get_one_sym(real.state, code + 8));
+	xkb_keysym_t sym = xkb_state_key_get_one_sym(real.state, code + 8);
+	sym = keys_held_by(HOLD_PAD) ? for_pin(sym) : common(sym);
 	bool shift = xkb_state_mod_name_is_active(real.state, XKB_MOD_NAME_SHIFT, XKB_STATE_MODS_EFFECTIVE) > 0;
 	bool ctrl = xkb_state_mod_names_are_active(real.state, XKB_STATE_MODS_EFFECTIVE, XKB_STATE_MATCH_ANY, XKB_MOD_NAME_CTRL,
 	                                           XKB_MOD_NAME_ALT, XKB_MOD_NAME_LOGO, NULL) > 0;

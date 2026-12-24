@@ -5,7 +5,7 @@ import os, socket, struct, time
 
 KEYS = {"esc": 1, "minus": 12, "equal": 13, "backspace": 14, "tab": 15, "enter": 28, "ctrl": 29, "shift": 42, "comma": 51,
         "dot": 52, "space": 57, "super": 125, "home": 102, "up": 103, "pageup": 104, "left": 105, "right": 106, "end": 107,
-        "down": 108, "pagedown": 109, "delete": 111, "print": 99,
+        "down": 108, "pagedown": 109, "delete": 111, "print": 99, "crown": 172,
         **{c: 16 + i for i, c in enumerate("qwertyuiop")}, **{c: 30 + i for i, c in enumerate("asdfghjkl")},
         **{c: 44 + i for i, c in enumerate("zxcvbnm")}, **{c: 2 + i for i, c in enumerate("1234567890")}}
 MODIFIERS = {"shift": 1, "ctrl": 4, "super": 64}
@@ -13,7 +13,7 @@ KEYMAP = b"""xkb_keymap {
 	xkb_keycodes { include "evdev" };
 	xkb_types { include "complete" };
 	xkb_compat { include "complete" };
-	xkb_symbols { include "pc+us" };
+	xkb_symbols { include "pc+us+inet(evdev)" };
 };\0"""
 
 

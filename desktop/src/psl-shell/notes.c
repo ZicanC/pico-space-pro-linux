@@ -44,6 +44,7 @@ struct note
 	char app[64];   // the program, as it calls itself
 	char entry[64]; // id of its application in apps, or ""
 	char icon[256]; // a PNG or SVG file, or ""
+	char win[32];   // the shell tells about this window in another space: a click leads there. ""
 	char title[256], body[1024];
 	struct
 	{
@@ -258,14 +259,15 @@ static void
 note_opened(struct note *n, const char *from)
 {
 	struct app *a = app_find(n->entry);
-	struct win *w;
+	struct win *w = win_find(n->win);
 	uint32_t id = n->id;
 	bool resident = n->resident;
 	if (n->opens) {
 		bus_say_action(id, "default");
 	}
-	// A program that opens something by itself is not started once more.
-	if (a && (!n->opens || win_of_app(a, &w, 1) > 0)) {
+	if (w || (a && win_of_app(a, &w, 1) == 0 && win_of_app_any(a, &w, 1) > 0)) {
+		win_visit(w, from);
+	} else if (a && (!n->opens || w)) { // a program that opens something by itself is not started once more
 		app_open(a, from);
 	}
 	n = note_find(id);
@@ -291,6 +293,8 @@ note_action(struct note *n, int k)
  */
 
 #define POPUP_W 400.0
+#define POPUP_X 72.0 // of the text
+#define POPUP_BODY ((struct ui_text){.size = 14, .weight = 400, .rgb = UI_TEXT2})
 #define POPUP_S 5.0     // how long it stays
 #define POPUP_MIN_S 1.0 // how long it stays at least, also after it has been looked at
 
@@ -417,6 +421,31 @@ notes_quiet(enum quiet who, bool on)
 	}
 }
 
+void
+notes_elsewhere(const struct win *w, bool asks)
+{
+	struct note n = {.transient = true, .when = time(NULL)};
+	const struct space *s = space_find(w->space);
+	char name[sizeof(s->name) + 4];
+	if (!s) {
+		return;
+	}
+	copy_str(n.win, sizeof(n.win), w->id);
+	copy_str(n.entry, sizeof(n.entry), w->app);
+	copy_str(n.title, sizeof(n.title), win_name(w));
+	copy_str(name, sizeof(name), space_name(s));
+	for (char *end = name + strlen(name);;) { // a long name is cut so that the rest can still be read
+		snprintf(n.body, sizeof(n.body), asks ? T("Waiting for your answer in %s", "在“%s”里等你回答")
+		                                      : T("Opened a new window in %s", "在“%s”里开了一个新窗口"), name);
+		if (end == name || ui_text_width(n.body, POPUP_BODY) <= POPUP_W - 20 - POPUP_X) {
+			break;
+		}
+		end = g_utf8_prev_char(end);
+		strcpy(end, "…");
+	}
+	popup_begin(note_put(&n, 0));
+}
+
 // The body on one line.
 static void
 flat(char *out, size_t size, const char *in)
@@ -437,7 +466,7 @@ popup_draw(struct panel *p, cairo_t *cr)
 	}
 	ui_region(p, "popup", UI_BUTTON, 0, 0, p->w, p->h);
 	bool hot = ui_hot(p, "popup") || ui_down(p, "popup");
-	double cy = p->h / 2, x = 72, right = p->w - 20;
+	double cy = p->h / 2, x = POPUP_X, right = p->w - 20;
 	ui_plate(cr, 0, 0, p->w, p->h, 28);
 	if (hot) {
 		ui_box(cr, 0, 0, p->w, p->h, 28, UI_TILE_HOT, 0.7);
@@ -453,7 +482,7 @@ popup_draw(struct panel *p, cairo_t *cr)
 		draw_picture(cr, n->picture, right - 48 + 4, cy - 24, 48, 10);
 		right -= 48 + 8;
 	}
-	struct ui_text title = {.size = 16, .weight = 600}, body = {.size = 14, .weight = 400, .rgb = UI_TEXT2};
+	struct ui_text title = {.size = 16, .weight = 600};
 	const char *text = n->title[0] ? n->title : app_name(n);
 	if (!n->body[0]) {
 		title.lines = 2;
@@ -463,7 +492,7 @@ popup_draw(struct panel *p, cairo_t *cr)
 	char line[sizeof(n->body)];
 	flat(line, sizeof(line), n->body);
 	ui_text_mid(cr, text, x, cy - 12, right - x, title);
-	ui_text_mid(cr, line, x, cy + 12, right - x, body);
+	ui_text_mid(cr, line, x, cy + 12, right - x, POPUP_BODY);
 }
 
 static void
@@ -473,10 +502,13 @@ popup_click(struct panel *p, const char *region, double x, double y)
 	(void)region;
 	(void)x;
 	(void)y;
-	struct note *n = note_find(popup_id);
+	uint32_t id = popup_id;
+	struct note *n = note_find(id);
 	if (n && n->transient) { // it is not in the panel
 		note_opened(n, NULL);
-		popup_end(); // a resident one is still there
+		if (popup_id == id) { // a resident one is still there. Otherwise it may be the next one by now
+			popup_end();
+		}
 	} else if (n) {
 		notes_open(NULL);
 	}
@@ -865,9 +897,11 @@ panel_hover(struct panel *p)
 static void
 panel_shown(struct panel *p, bool on, const char *why)
 {
-	(void)why;
+	if (!on && !strcmp(why, "room")) {
+		return; // afterwards everything is as it was (8.3)
+	}
 	for (int i = 0; i < nnotes; i++) {
-		notes[i].fresh = on && notes[i].unread;
+		notes[i].fresh = on && (notes[i].fresh || notes[i].unread);
 		notes[i].unread = notes[i].unread && !on;
 		notes[i].waits = notes[i].waits && (!on || notes[i].transient);
 	}
@@ -1485,7 +1519,9 @@ changed(unsigned what)
 		panel_redraw(&popup);
 	}
 	const struct note *n = note_find(popup_id);
-	if (settings.dnd && n && !n->critical) {
+	const struct win *w = n ? win_find(n->win) : NULL;
+	bool settled = n && n->win[0] && (!w || win_here(w)); // it is gone, or the user is there
+	if ((settings.dnd && n && !n->critical) || settled) {
 		popup_end();
 	}
 }
@@ -1571,6 +1607,14 @@ shots(const char *dir)
 	popup_shot(n, dir, "", NULL);
 	popup_shot(n, dir, "-hot", "popup");
 	popup_shot(&notes[3], dir, "-title", NULL);
+	const struct win *w = &wins[3]; // in another space
+	for (int i = 0; i < 3; i++) {
+		copy_str(space_find(w->space)->name, sizeof(spaces[0].name), i < 2 ? "" : "一二三四五六七八九十一二三四五六七八九十一二三四");
+		notes_elsewhere(w, i != 1);
+		popup_shot(&notes[0], dir, (const char *const[]){"-asks", "-new", "-asks-long"}[i], NULL);
+		note_remove(&notes[0]);
+	}
+	space_find(w->space)->name[0] = 0;
 	ui_shot(&panel, dir, "", NULL, NULL);
 	char region[32];
 	snprintf(region, sizeof(region), "note:%u", notes[1].id);

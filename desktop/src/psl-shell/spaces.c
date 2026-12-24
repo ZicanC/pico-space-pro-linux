@@ -25,13 +25,15 @@ int nspaces, space_now;
 static char file[512];
 static int save_timer;
 static bool dirty;
+static bool copy_old; // shell.conf said something else at the start: psl-shell had crashed, or somebody has changed a file
+static int last_id;   // a new space gets a higher number than this
 
 static const struct built_in
 {
 	const char *kind, *en, *zh, *environment;
 	double immersion;
 } built_in[] = {
-    {"default", "Default space", "默认空间", "none", 0},
+    {"default", "Default", "默认空间", "none", 0},
     {"viewing", "Cinema", "观影空间", "studio", 1},
     {"meditation", "Meditation", "冥想空间", "lake", 1},
     {"productivity", "Workspace", "创作空间", "clouds", 0.5},
@@ -85,6 +87,33 @@ space_name(const struct space *s)
 }
 
 /*
+ * Names that the user has typed, or somebody has written into the file.
+ */
+
+// One line of at most SPACE_NAME characters, without blanks around it. "": nothing of it can be seen.
+static void
+clean(char out[sizeof(spaces[0].name)], const char *text)
+{
+	char *valid = g_utf8_make_valid(text, -1);
+	size_t n = 0, shown = 0;
+	int chars = 0;
+	for (const char *c = valid; *c && chars < SPACE_NAME; c = g_utf8_next_char(c)) {
+		gunichar u = g_utf8_get_char(c);
+		GUnicodeType type = g_unichar_type(u);
+		bool blank = g_unichar_isspace(u) || type == G_UNICODE_CONTROL || type == G_UNICODE_LINE_SEPARATOR ||
+		             type == G_UNICODE_PARAGRAPH_SEPARATOR;
+		if (blank && !n) {
+			continue;
+		}
+		n += (size_t)g_unichar_to_utf8(blank ? ' ' : u, out + n);
+		shown = g_unichar_isgraph(u) ? n : shown;
+		chars++;
+	}
+	out[shown] = 0;
+	g_free(valid);
+}
+
+/*
  * The file.
  */
 
@@ -108,19 +137,16 @@ set(struct space *s, const char *key, const char *value)
 	char *end;
 	double v;
 	if (!strcmp(key, "kind")) {
-		bool taken = false; // there is one of each kind, but for those that the user has added
+		bool own = !built_in_find(value); // of the others there is one each
 		for (int i = 0; i < nspaces; i++) {
-			taken = taken || (&spaces[i] != s && !strcmp(spaces[i].kind, value));
+			own = own || (&spaces[i] != s && !strcmp(spaces[i].kind, value));
 		}
-		if (strcmp(value, "own") != 0 && (taken || !built_in_find(value))) {
-			return false;
-		}
-		copy_str(s->kind, sizeof(s->kind), value);
+		copy_str(s->kind, sizeof(s->kind), own ? "own" : value);
 	} else if (!strcmp(key, "name")) {
-		if (!g_utf8_validate(value, -1, NULL) || g_utf8_strlen(value, -1) > SPACE_NAME) {
+		if (!g_utf8_validate(value, -1, NULL)) {
 			return false;
 		}
-		copy_str(s->name, sizeof(s->name), value);
+		clean(s->name, value);
 	} else if (!strcmp(key, "environment")) {
 		if (!scenery_ok(value)) {
 			return false;
@@ -140,23 +166,49 @@ set(struct space *s, const char *key, const char *value)
 	return true;
 }
 
-// <number>.<key>=<value>; its first line makes a space.
+// <number>.<key>=<value>; its first line makes a space. When nobody knows its kind it counts as one that the user has added:
+// then it is not lost.
 static bool
 read_line(char *line)
 {
 	char *key = NULL, *value = strchr(line, '=');
 	long id = strtol(line, &key, 10);
-	if (!value || *key != '.' || id < 1 || id > MAX_SPACE_ID) {
+	struct space *s = space_find((int)id);
+	bool fresh = !s;
+	if (!value || *key != '.' || id < 1 || id > MAX_SPACE_ID || (fresh && nspaces == MAX_SPACES)) {
 		return false;
 	}
 	*value++ = 0;
-	struct space *s = space_find((int)id);
-	if (!s && nspaces < MAX_SPACES) {
-		s = &spaces[nspaces++];
-		*s = (struct space){.id = (int)id, .environment = "none"};
+	if (fresh) {
+		s = &spaces[nspaces];
+		*s = (struct space){.id = (int)id, .kind = "own", .environment = "none"};
 		copy_str(s->dock, sizeof(s->dock), settings_defaults()->dock);
 	}
-	return s && set(s, key + 1, value);
+	bool ok = set(s, key + 1, value);
+	nspaces += fresh && ok;
+	return ok;
+}
+
+// Not the one of a space that has been deleted, as long as there are others: psl-spaced still knows how the user stood in there,
+// and a new one begins without that (3.12).
+static int
+free_id(void)
+{
+	do {
+		last_id = last_id % MAX_SPACE_ID + 1;
+	} while (space_find(last_id));
+	return last_id;
+}
+
+// One of them has to be the default space: that is where everything goes that has no other place.
+static void
+put_default(void)
+{
+	nspaces -= nspaces == MAX_SPACES;
+	struct space s = {.id = free_id(), .kind = "default", .environment = "none"};
+	copy_str(s.dock, sizeof(s.dock), settings_defaults()->dock);
+	memmove(&spaces[1], &spaces[0], (size_t)nspaces++ * sizeof(spaces[0]));
+	spaces[0] = s;
 }
 
 static bool
@@ -171,24 +223,23 @@ load(void)
 		if (*next) {
 			*next++ = 0;
 		}
+		line[strcspn(line, "\r")] = 0;
 		n++;
 		if (!line[0] || line[0] == '#') {
 			continue;
 		}
 		if (!strncmp(line, "current=", 8)) {
 			space_now = atoi(line + 8);
+		} else if (!strncmp(line, "last=", 5)) {
+			last_id = atoi(line + 5);
+			last_id = last_id > 0 && last_id <= MAX_SPACE_ID ? last_id : 0;
 		} else if (!read_line(line)) {
 			fprintf(stderr, "psl-shell: %s line %d is left out\n", file, n);
 		}
 	}
 	free(text);
-	for (int i = nspaces - 1; i >= 0; i--) {
-		if (!spaces[i].kind[0]) {
-			memmove(&spaces[i], &spaces[i + 1], (size_t)(--nspaces - i) * sizeof(spaces[0]));
-		}
-	}
-	if (!space_default()) {
-		nspaces = 0;
+	if (nspaces && !space_default()) {
+		put_default();
 	}
 	return nspaces > 0;
 }
@@ -199,8 +250,10 @@ save(void *data)
 	(void)data;
 	static char text[MAX_SPACES * (sizeof(struct space) + 160) + 128];
 	ui_timer_stop(&save_timer);
-	dirty = false;
 	size_t n = (size_t)snprintf(text, sizeof(text), "# psl-shell: the parallel spaces\ncurrent=%d\n", space_now);
+	if (last_id) {
+		n += (size_t)snprintf(text + n, sizeof(text) - n, "last=%d\n", last_id);
+	}
 	for (int i = 0; i < nspaces; i++) {
 		const struct space *s = &spaces[i];
 		n += (size_t)snprintf(text + n, sizeof(text) - n, "%d.kind=%s\n", s->id, s->kind);
@@ -213,7 +266,8 @@ save(void *data)
 			n += (size_t)snprintf(text + n, sizeof(text) - n, "%d.dock=%s\n", s->id, s->dock);
 		}
 	}
-	if (file[0] && !write_file(file, text)) {
+	dirty = file[0] && !write_file(file, text);
+	if (dirty) { // tried again with the next change, or at the end
 		perror("psl-shell: spaces.conf cannot be written");
 	}
 }
@@ -244,26 +298,29 @@ spaces_flush(void)
  * The one in view.
  */
 
+// Whether the settings are others than those of this space.
+static bool
+differs(const struct space *s, bool with_immersion)
+{
+	return strcmp(s->environment, settings.environment) != 0 || strcmp(s->dock, settings.dock) != 0 ||
+	       (with_immersion && fabs(s->immersion - settings.immersion) > 1e-9);
+}
+
 void
 spaces_take(void)
 {
 	struct space *s = space_here();
-	if (!s) {
+	if (!s || !differs(s, true)) {
 		return;
 	}
-	bool more = strcmp(s->environment, settings.environment) != 0 || strcmp(s->dock, settings.dock) != 0;
-	bool differs = more || fabs(s->immersion - settings.immersion) > 1e-9;
+	bool at_once = differs(s, false);
 	copy_str(s->environment, sizeof(s->environment), settings.environment);
 	copy_str(s->dock, sizeof(s->dock), settings.dock);
 	s->immersion = settings.immersion;
 	if (env_find(s->environment) >= 0) {
 		copy_str(s->last, sizeof(s->last), s->environment);
 	}
-	if (more) {
-		spaces_save();
-	} else if (differs) {
-		spaces_save_later();
-	}
+	at_once ? spaces_save() : spaces_save_later();
 }
 
 static void
@@ -291,6 +348,7 @@ space_go(int id)
 	if (!s || id == space_now) {
 		return;
 	}
+	panels_call_off();
 	give(s);
 	spaces_save();
 	tell(id);
@@ -311,9 +369,96 @@ spaces_hello(int told)
 	if (told != s->id) {
 		tell(s->id);
 	}
-	if (other) {
+	if (other || copy_old) {
+		copy_old = false;
 		settings_changed();
 	}
+}
+
+/*
+ * More of them, and fewer (9.11).
+ */
+
+// The first scenery that no space has; when there is none it begins again from the front.
+static const char *
+free_scenery(void)
+{
+	int best = 0, least = MAX_SPACES;
+	for (int i = 0; i < env_count(); i++) {
+		int users = 0;
+		for (int k = 0; k < nspaces; k++) {
+			users += !strcmp(spaces[k].environment, env_info(i)->id);
+		}
+		if (users < least) {
+			best = i;
+			least = users;
+		}
+	}
+	return env_info(best)->id;
+}
+
+static void
+new_name(struct space *s)
+{
+	bool taken = true;
+	for (int n = 1; taken; n++) {
+		snprintf(s->name, sizeof(s->name), n > 1 ? "%s %d" : "%s", T("New space", "新空间"), n);
+		taken = false;
+		for (int i = 0; i < nspaces; i++) {
+			taken = taken || !strcmp(space_name(&spaces[i]), s->name);
+		}
+	}
+}
+
+struct space *
+space_add(void)
+{
+	if (nspaces == MAX_SPACES) {
+		return NULL;
+	}
+	struct space *s = &spaces[nspaces];
+	*s = (struct space){.id = free_id(), .kind = "own", .immersion = 0.5};
+	new_name(s);
+	copy_str(s->environment, sizeof(s->environment), free_scenery());
+	copy_str(s->dock, sizeof(s->dock), settings.dock);
+	begin(s);
+	nspaces++;
+	spaces_save();
+	shell_changed(CH_SPACES);
+	return s;
+}
+
+void
+space_rename(struct space *s, const char *name)
+{
+	const struct built_in *b = built_in_find(s->kind);
+	char text[sizeof(s->name)];
+	clean(text, name);
+	if (!text[0] || !strcmp(text, space_name(s))) {
+		return; // one that is called as it was at first goes on following the language
+	}
+	copy_str(s->name, sizeof(s->name), b && !strcmp(text, T(b->en, b->zh)) ? "" : text);
+	spaces_save();
+	shell_changed(CH_SPACES);
+}
+
+void
+space_delete(struct space *s)
+{
+	const struct space *to = space_default();
+	int id = s->id;
+	if (s == to) {
+		return;
+	}
+	if (id == space_now) {
+		space_go(to->id);
+	}
+	wins_leave_space(id, to->id); // as long as it is known
+	apps_leave_space(id, to->id);
+	last_id = id > last_id ? id : last_id;
+	memmove(s, s + 1, (size_t)(&spaces[--nspaces] - s) * sizeof(*s));
+	spaces_save();
+	shell_changed(CH_SPACES);
 }
 
 /*
@@ -323,12 +468,7 @@ spaces_hello(int told)
 static void
 start(void)
 {
-	const char *dir = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
-	if (dir && dir[0] == '/') {
-		snprintf(file, sizeof(file), "%s/psl-desktop/spaces.conf", dir);
-	} else if (home && home[0] == '/') {
-		snprintf(file, sizeof(file), "%s/.config/psl-desktop/spaces.conf", home);
-	}
+	config_path(file, sizeof(file), "spaces.conf");
 	if (!load()) {
 		// So far there was only one space, or the file is gone: what the settings say is for the first one.
 		nspaces = NBUILT_IN;
@@ -343,7 +483,9 @@ start(void)
 	for (int i = 0; i < nspaces; i++) {
 		begin(&spaces[i]);
 	}
-	give(space_here() ? space_here() : space_default());
+	const struct space *s = space_here() ? space_here() : space_default();
+	copy_old = differs(s, true);
+	give(s);
 }
 
 // space next | previous | <number>
@@ -355,7 +497,10 @@ command(int argc, char **argv)
 	}
 	int by = !strcmp(argv[1], "next") ? 1 : !strcmp(argv[1], "previous") ? -1 : 0;
 	int at = (int)(space_here() - spaces);
-	const struct space *s = by ? &spaces[(at + by + nspaces) % nspaces] : space_find(atoi(argv[1]));
+	char *end;
+	long id = strtol(argv[1], &end, 10);
+	bool number = !*end && id >= 1 && id <= MAX_SPACE_ID;
+	const struct space *s = by ? &spaces[(at + by + nspaces) % nspaces] : number ? space_find((int)id) : NULL;
 	if (s) {
 		space_go(s->id);
 	} else {

@@ -19,7 +19,9 @@ import mmap, os, re, select, shutil, socket, struct, subprocess, tempfile, time,
 EXCLUSIVE = ("library", "control", "tasks", "notes", "spaces")
 ATTACHED = ("bar", "menu", "tip")
 OVER = EXCLUSIVE + ("menu", "tip")  # closed when the space changes
-ALWAYS = ("power", "volume", "immersion", "toast", "cursor")  # to be seen in every mode
+ALWAYS = ("power", "volume", "immersion", "toast", "cursor")  # to be seen in every mode, a toast only when it says so
+MODES = ("open", "shut", "setup")
+IN_ROOM = ("toast", "palm")  # to be seen also while the user looks at the room
 NOWHERE = dict(space=0, host="", seat=0, stacked=0)  # a window in a space without a number, by itself
 
 
@@ -45,6 +47,32 @@ def decode(data):
     return words[0], pairs
 
 
+def png_read(path):
+    """(width, height, rows of RGB or RGBA) of a PNG with 8 bits"""
+    with open(path, "rb") as f:
+        data = f.read()
+    at, idat = 8, b""
+    while at < len(data):
+        n, kind = struct.unpack(">I4s", data[at:at + 8])
+        if kind == b"IHDR":
+            w, h, bits, color = struct.unpack(">IIBB", data[at + 8:at + 18])
+        elif kind == b"IDAT":
+            idat += data[at + 8:at + 8 + n]
+        at += 12 + n
+    assert bits == 8 and color in (2, 6), (bits, color)
+    k = 3 if color == 2 else 4
+    raw, rows, last = zlib.decompress(idat), [], bytes(k * w)
+    for y in range(h):
+        kind, line = raw[y * (k * w + 1)], bytearray(raw[y * (k * w + 1) + 1:(y + 1) * (k * w + 1)])
+        for x in range(k * w):
+            a, b, c = line[x - k] if x >= k else 0, last[x], last[x - k] if x >= k else 0
+            paeth = min((abs(b - c), 0, a), (abs(a - c), 1, b), (abs(a + b - 2 * c), 2, c))[2]
+            line[x] = (line[x] + (0, a, b, (a + b) // 2, paeth)[kind]) & 255
+        rows.append(bytes(line))
+        last = line
+    return w, h, rows
+
+
 class Region:
     def __init__(self, text):
         self.name, self.kind, box = text.rsplit(":", 2)
@@ -58,9 +86,11 @@ class Panel:
         self.w = self.h = 0.0
         self.scale = 1
         self.map = None
+        self.picture = b""  # what has been taken from there
         self.regions = {}
         self.commits = 0
         self.wanted = self.shown = False
+        self.always = False  # a toast that everybody may read
         self.parent = None
         self.at = None  # (x, y, align, lift)
         self.shown_from = None
@@ -77,6 +107,7 @@ class Shell:
         self.env.update(env or {})
         self.panels = {}
         self.windows = {}  # id -> dict of the keys of "window"
+        self.used = []  # their names, the one that had the focus last at the end
         self.log = []  # every message psl-shell sent: (verb, {key: value}), without commit, regions
         self.when = {}  # (verb, id) -> the time of the last message of this kind
         self.settings = {}
@@ -84,11 +115,18 @@ class Shell:
         self.view = b"P6\n2 1\n255\n" + bytes(range(6))  # the whole view as a PPM; a text: why there is none; None: no answer
         self.mode = "none"  # "open", "shut", "setup"; "none": nobody has said anything yet, it is as "open"
         self.space = 0  # the one in view; 0: it has not been given a number yet
+        self.expected = {}  # window that has not come up yet -> its space
         self.room = 0
         self.worn = "none"  # 1, 0
         self.away = 0  # s since it was taken off
+        self.eyes = {}  # what has been said about their data (4.6): "seen": 1, "lost": 0 or 1
+        self.point = None  # (n, panel, x, y): the user is to look there, and a pinch says that they do
+        self.measured = set()  # the points that have been
+        self.six = "-1.5,0,0,2,0,0"  # what comes out of all five
+        self.misfits = []  # what the next answers to "fit" say instead: the number of a point, or "all"
         self.told = {}  # panel or window -> whether it was in view when psl-shell was told last
         self.hot = None
+        self.busy = False  # with a message; the next one is read when it is done with this one
         self.server = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.server.bind(self.path)
         self.server.listen(1)
@@ -167,7 +205,9 @@ class Shell:
         self.when[verb, m.get("id")] = time.monotonic()
         if not hasattr(self, "_on_" + verb):
             self._error("psl-spaced does not know %s %r" % (verb, m))
+        self.busy = True
         getattr(self, "_on_" + verb)(m, pairs, fds)
+        self.busy = False
         for fd in fds:
             os.close(fd)
 
@@ -188,7 +228,11 @@ class Shell:
                   *([("surroundings", self.surroundings)] if self.surroundings else []),
                   ("mode", self.mode), ("space", self.space), ("room", self.room), ("worn", self.worn),
                   *([("away", self.away)] if self.worn == 0 else []))
-        for w in self.windows.values():
+        self._no_points()
+        for k in "lost", "seen":
+            if self.eyes.get(k):
+                self.send("eyes", (k, 1))
+        for w in sorted(self.windows.values(), key=lambda w: self.used.index(w["id"]) if w["id"] in self.used else -1):  # 8.3
             for k, v in dict(NOWHERE, space=self.space).items():
                 w.setdefault(k, v)
             self._tell(w)
@@ -201,7 +245,7 @@ class Shell:
         size = round(p.w * p.scale) * round(p.h * p.scale) * 4
         if os.fstat(fds[0]).st_size < size:
             self._error("the canvas of %s is too small" % p.id)
-        p.map = mmap.mmap(fds[0], size, mmap.MAP_SHARED, mmap.PROT_READ)
+        p.map, p.picture = mmap.mmap(fds[0], size, mmap.MAP_SHARED, mmap.PROT_READ), bytearray(size)
         p.regions = {}
         p.commits = 0
 
@@ -214,7 +258,12 @@ class Shell:
                 p.regions[r.name] = r
 
     def _on_commit(self, m, pairs, fds):
+        """Takes this part of it. After "done" psl-shell may draw there again."""
         p = self._panel(m)
+        x, y, w, h = (int(m[k]) for k in "xywh")
+        row = 4 * round(p.w * p.scale)
+        for at in range(y * row + 4 * x, (y + h) * row + 4 * x, row):
+            p.picture[at:at + 4 * w] = p.map[at:at + 4 * w]
         p.commits += 1
         self.send("done", ("id", p.id), ("n", int(m["n"])))
 
@@ -227,7 +276,7 @@ class Shell:
         p = self._panel(m)
         if not p.commits:
             self._error("panel %s is shown before it was drawn" % p.id)
-        p.wanted, p.shown_from = True, m.get("from")
+        p.wanted, p.shown_from, p.always = True, m.get("from"), m.get("always") == "1"
         if p.kind in EXCLUSIVE:
             for q in self.panels.values():
                 if q is not p and q.kind in EXCLUSIVE and q.wanted:
@@ -240,26 +289,60 @@ class Shell:
         self._update("asked")
 
     def _on_drop(self, m, pairs, fds):
-        self.panels.pop(self._panel(m).id)
+        p = self.panels.pop(self._panel(m).id)
+        if self.point and self.point[1] == p.id:
+            self._no_points()
         self._update("parent")
 
     def _on_set(self, m, pairs, fds):
         self.settings.update(m)
 
     def _on_expect(self, m, pairs, fds):
+        self.expected[m["id"]] = int(m.get("space", self.space))
+
+    def _on_immersion(self, m, pairs, fds):
         pass
 
-    _on_immersion = _on_do = _on_eyes = _on_expect
+    _on_do = _on_immersion
+
+    def _no_points(self):
+        self.point, self.measured = None, set()
+
+    def _on_eyes(self, m, pairs, fds):
+        """The points for the eyes, and what comes of them (4.6). What a pinch at a point says is for pinch()"""
+        if m["do"] == "look":
+            p, n, x, y = self._panel(m), int(m["n"]), float(m["x"]), float(m["y"])
+            if not (0 <= n <= 4 and 0 < x < p.w and 0 < y < p.h):
+                self._error("there cannot be such a point: %r" % m)
+            self.measured.discard(n)
+            self.point = (n, p.id, x, y)
+        elif m["do"] == "fit":
+            wrong = "all" if len(self.measured) < 5 else self.misfits.pop(0) if self.misfits else None
+            self.send("eyes", ("fit", wrong is None), ("worst", 0.4 if wrong is None else 4.2),
+                      *([("p", self.six)] if wrong is None else [("n", wrong)] if wrong != "all" else []))
+            if wrong in (None, "all"):
+                self._no_points()
+        elif m["do"] == "stop":
+            self._no_points()
+        else:
+            self._error("eyes %r" % m)
 
     def _on_mode(self, m, pairs, fds):
-        """Closes what does not come back by itself (6.8), and answers"""
-        name, leaves = m["name"], self.mode in ("none", "open") and m["name"] not in ("none", "open")
-        if name not in ("open", "shut", "setup"):
-            self._error("mode %r" % name)
+        if m["name"] not in MODES or m.get("from") not in (None, *MODES):
+            self._error("mode %r" % m)
+        if m.get("from", self.mode) != self.mode:  # it did not know yet that the headset is locked
+            self.send("mode", ("name", self.mode))
+        else:
+            self.change_mode(m["name"])
+
+    def change_mode(self, name):
+        """Closes what does not come back by itself (6.8), and says so. psl-spaced also does this by itself (6.9)"""
+        leaves = self.mode in ("none", "open") and name != "open"
         for p in self.panels.values():
             if (leaves and p.kind in OVER + ("power",)) or (name == "shut" and p.kind in ("toast", "volume", "immersion")):
                 p.wanted = False
         self.mode = name
+        self._no_points()
         self.send("mode", ("name", name))
         self._tell_all("mode")
 
@@ -289,14 +372,33 @@ class Shell:
         return [o for o in self.windows.values() if o is w or (w["host"] and o["host"] == w["host"])]
 
     def _join(self, w, m):
-        """To the right of the other one, or to the left when somebody is there"""
-        host = self.windows.get(m.get("with"))
-        if not host or w["host"] or w is host or len(self._group(host)) > 2:
+        """To the right of the other one, or to the left when somebody is there; into a column below it"""
+        to = self.windows.get(m.get("with"))
+        if not to or w["host"] or w is to or len(self._group(to)) > 2 or any(o["locked"] or not self.in_view(o) for o in (w, to)):
             self._error("these two cannot stand together: %r" % m)
-        main = host["host"] or host["id"]
-        taken = [o["seat"] for o in self._group(host)] if host["host"] else [0]
-        self.window(host["id"], host=main, seat=host["seat"], stacked=host["stacked"])
-        self.window(w["id"], host=main, seat=1 if 1 not in taken else -1, stacked=host["stacked"], focus=1)
+        group, main = self._group(to), to["host"] or to["id"]
+        for o in group:
+            o.update(host=main, seat=-1 if o["stacked"] and o["seat"] else o["seat"])
+        w.update(host=main, seat=-1 if 1 in [o["seat"] for o in group] else 1, stacked=to["stacked"])
+        self._tell_all("group", group + [w])
+
+    def _all_of(self, w, why="parent", **keys):
+        """The same for a window and those that stand together with it, told in one go"""
+        group = self._group(w)
+        for o in group:
+            o.update(keys)
+        self._tell_all(why, group)
+
+    def _raise(self, w):
+        """To the front of its space. In the one in view a panel that is open makes way for it (3.4)."""
+        for p in self.panels.values():
+            p.wanted = p.wanted and (w["space"] != self.space or p.kind not in EXCLUSIVE)
+        self._update("window")
+        for o in self.windows.values():
+            if o["focus"] and o is not w and o["space"] == w["space"]:
+                self.window(o["id"], focus=0)
+        self._all_of(w, visible=1, min=0)
+        self.window(w["id"], focus=1)
 
     def _on_win(self, m, pairs, fds):
         """What can be done with a window: as the real one, but without places and pictures"""
@@ -304,23 +406,20 @@ class Shell:
         if not w:
             self._error("win about an unknown window: %r" % m)
         if do in ("raise", "restore"):
-            for o in self.windows.values():
-                if o["focus"] and o is not w and o["space"] == w["space"]:
-                    self.window(o["id"], focus=0)
-            self.window(w["id"], visible=1, min=0, focus=1)
+            self._raise(w)
         elif do == "space":
-            for o in self._group(w):
-                self.window(o["id"], space=int(m["space"]))
+            if w["space"] != int(m["space"]):
+                self._all_of(w, space=int(m["space"]))
+                if w["space"] == self.space:
+                    self._raise(w)
         elif do == "join":
             self._join(w, m)
         elif do == "split":
-            for o in self._group(w):
-                self.window(o["id"], host="", seat=0, stacked=0)
+            self._all_of(w, "group", host="", seat=0, stacked=0, only=0)
         elif do in ("stack", "row"):
-            for o in self._group(w):
-                self.window(o["id"], stacked=int(do == "stack"))
+            self._all_of(w, "group", stacked=int(do == "stack" and w["host"] != ""))
         elif do == "min":
-            self.window(w["id"], visible=0, min=1, focus=0)
+            self._all_of(w, visible=0, min=1, focus=0)
         elif do in ("lock", "unlock"):
             self.window(w["id"], locked=int(do == "lock"))
         elif do in ("only", "unonly"):
@@ -330,10 +429,10 @@ class Shell:
 
     def in_view(self, w):
         """A window: w["visible"] is whether it would be, if its space were in view and nothing were locked"""
-        return bool(int(w["visible"])) and w["space"] == self.space and self.mode in ("none", "open")
+        return bool(int(w["visible"])) and w["space"] == self.space and self.mode in ("none", "open") and not self.room
 
     def _is_shown(self, p, depth=0):
-        if not p.wanted or depth > 4:
+        if not p.wanted or depth > 4 or (self.room and p.kind not in IN_ROOM):
             return False
         if p.kind in ATTACHED:
             parent, w = self.panels.get(p.parent), self.windows.get(p.parent)
@@ -341,16 +440,18 @@ class Shell:
                 return self._is_shown(parent, depth + 1)
             return bool(w and self.in_view(w) and w["host"] in ("", w["id"]))  # a group has only one bar
         if p.kind in ALWAYS:
-            return True
+            return p.kind != "toast" or p.always or self.mode != "shut"
         return self.mode == "setup" if p.kind == "setup" else self.mode != "setup" if p.kind == "pin" else self.mode in ("none", "open")
 
     def _tell(self, w):
         seen = self.in_view(w)
         m = dict(w, visible=int(seen), focus=int(bool(w["focus"]) and seen))
+        if m["focus"]:
+            self.used = [id for id in self.used if id != w["id"]] + [w["id"]]
         self.send("window", *[(k, v) for k, v in m.items() if m["host"] or k not in ("host", "seat", "stacked")])
 
-    def _tell_all(self, why):
-        for w in self.windows.values():
+    def _tell_all(self, why, windows=None):
+        for w in windows or self.windows.values():
             self._tell(w)
         self._update(why)
 
@@ -360,7 +461,9 @@ class Shell:
         for p in list(self.panels.values()):
             if now[p.id] != p.shown:
                 p.shown = now[p.id]
-                follows = p.kind in ATTACHED and why != "mode" and now.get(p.parent) != self.told.get(p.parent)
+                follows = p.kind in ATTACHED and why not in ("mode", "room") and now.get(p.parent) != self.told.get(p.parent)
+                if self.point and self.point[1] == p.id and not p.shown:
+                    self._no_points()
                 self.send("shown", ("id", p.id), ("on", p.shown), ("why", "parent" if follows else why))
         self.told = now
 
@@ -409,6 +512,8 @@ class Shell:
 
     def _press(self, id, region):
         self.wait_shown(id)
+        if self.point:
+            raise AssertionError("while a point is measured nothing can be clicked")
         r = self.wait_region(id, region)
         self.look(id, region)
         where = (("id", id), ("region", region), ("x", r.mid[0]), ("y", r.mid[1]), ("by", "eyes"))
@@ -440,17 +545,41 @@ class Shell:
 
     def window(self, id, **keys):
         """Creates a window or changes its state, and tells psl-shell."""
-        w = self.windows.setdefault(id, dict(id=id, output="HEADLESS-%d" % (len(self.windows) + 2), w=1280, h=800, visible=1,
-                                             min=0, locked=0, only=0, focus=1, **dict(NOWHERE, space=self.space)))
+        if id not in self.windows:
+            space = self.expected.pop(id, self.space)
+            self.windows[id] = dict(id=id, output="HEADLESS-%d" % (len(self.windows) + 2), w=1280, h=800, visible=1, min=0, locked=0,
+                                    only=0, focus=1, **dict(NOWHERE, space=space))
+        w = self.windows[id]
         w.update(keys)
         self._tell(w)
         self._update("parent")
-        self.pump(0.02)
+        if not self.busy:
+            self.pump(0.02)
 
     def gone(self, id):
-        self.windows.pop(id)
+        """A window is no more. The others of its group stay together; the left one takes the place of the main window, in a
+        column the lowest one"""
+        w = self.windows.pop(id)
+        rest = sorted((o for o in self._group(w) if o is not w), key=lambda o: o["seat"])
+        main = next((o for o in rest if o["host"] == o["id"]), rest[-1 if w["stacked"] else 0] if rest else None)
+        for o in rest:
+            o.update(dict(host=main["id"], seat=0 if o is main else o["seat"]) if len(rest) > 1 else dict(host="", seat=0, stacked=0))
         self.send("gone", ("id", id))
         self._update("parent")
+        if rest:
+            self._tell_all("group", rest)
+        self.pump(0.02)
+
+    def group(self, main, right=None, left=None, stacked=0):
+        """From now on these stand together (3.13), and nobody else with them. Only the main window: it is alone. right is
+        below in a column, left above; but a single one is above, whatever it was."""
+        before = self._group(self.windows[main])
+        for w in before:
+            w.update(host="", seat=0, stacked=0)
+        group = [(self.windows[id], seat) for id, seat in ((main, 0), (right, 1), (left, -1)) if id]
+        for w, seat in group if len(group) > 1 else []:
+            w.update(host=main, seat=seat, stacked=stacked)
+        self._tell_all("group", before + [w for w, _ in group if w not in before])
         self.pump(0.02)
 
     def hide(self, id, why):
@@ -462,13 +591,26 @@ class Shell:
     def again(self):
         """psl-spaced ends and starts anew. It still knows the mode and the space."""
         self.sock.close()
+        self.panels.clear()
         self.told = {}
         self.accept()
+
+    def look_at_the_room(self, on):
+        """The user looks at the room, or has seen enough (6.3): what was there goes out of sight, and comes back as it was."""
+        self.room = int(on)
+        self.send("action", ("name", "room_on" if on else "room_off"), ("by", "key"))
+        self._tell_all("room")
+        self.pump(0.05)
 
     def wear(self, on, away=0):
         """Somebody puts the headset on, or takes it off."""
         self.worn, self.away = int(on), away
         self.send("worn", ("on", self.worn))
+        self.pump(0.05)
+
+    def locks(self):
+        """It locks by itself: the headset has been off for long enough."""
+        self._on_mode({"name": "shut"}, (), ())
         self.pump(0.05)
 
     def action(self, name, by="key"):
@@ -479,12 +621,39 @@ class Shell:
         self.send("cmd", ("text", text))
         self.pump(0.05)
 
+    def home(self, by="palm"):
+        """The house at the hand is pinched, or the crown pressed: what is open goes, or the home page comes (6.1)"""
+        opened = [p for p in self.panels.values() if p.kind in EXCLUSIVE and p.wanted]
+        self.send("action", ("name", "home"), ("by", by))
+        for p in opened or [self.panels["library"]]:
+            p.wanted = not opened
+        self._update("home")
+        self.pump(0.05)
+
+    def pinch(self, why="ok"):
+        """The user pinches, or presses the crown, while a point is to be measured. Returns which one it was"""
+        n = self.wait(lambda: self.point, text="a point to look at")[0]
+        if why == "ok":
+            self.measured.add(n)
+            self.point = None
+            self.send("eyes", ("ok", 1), ("n", n))
+        else:
+            self.send("eyes", ("ok", 0), ("n", n), ("why", why))
+        self.pump(0.05)
+        return n
+
+    def eyes_are(self, **what):
+        """eyes_are(seen=1): there are data from them for the first time; eyes_are(lost=1), eyes_are(lost=0)"""
+        self.eyes.update(what)
+        self.send("eyes", *what.items())
+        self.pump(0.05)
+
     # ---- pictures
 
     def pixels(self, id):
         """(width, height, premultiplied BGRA bytes) of a panel"""
         p = self.panels[id]
-        return round(p.w * p.scale), round(p.h * p.scale), p.map[:]
+        return round(p.w * p.scale), round(p.h * p.scale), bytes(p.picture)
 
     def png(self, id, path, ground=(120, 140, 130)):
         w, h, px = self.pixels(id)

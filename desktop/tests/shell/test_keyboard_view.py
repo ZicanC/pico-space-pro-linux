@@ -9,7 +9,7 @@ What test_view.py needs. One test is left out without Thunar, one without a C co
 import os, random, re, select, shutil, signal, subprocess, sys, tempfile, time, tty, unittest
 
 from fakepinyin import WORDS, Pinyin
-from test_view import LEFT, SHOTS, W, Session, ctl, nodes, seen, until, where
+from test_view import LEFT, SHOTS, SPACED, W, Session, ctl, nodes, seen, until, where
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LETTERS = "ffffffffffffffff ffffffffffffffff"  # the keys that the kernel says a keyboard has
@@ -485,6 +485,63 @@ class Typing(Session):
             self.shows("dialog \u597d|")
             self.say("end", self.log)
             until(lambda: not window("dialog"), "the end of the application")
+
+    def rename(self, id, language):
+        """The dialog for the name of this space"""
+        ctl("shell", "open spaces")
+        until(lambda: seen("spaces"), "the panel")
+        self.click("spaces", "more:%d" % id)
+        until(lambda: seen("menu"), "the menu")
+        self.click("menu", "item:0")
+        until(lambda: seen("dialog"), "the dialog")
+        ctl("shell", "typing " + language)  # in the terminal it would count only there
+        time.sleep(0.5)
+
+    def name(self, id):
+        """The one that somebody has given to it"""
+        with open(self.rig.path("home/.config/psl-desktop/spaces.conf")) as f:
+            return next((line.split("=", 1)[1][:-1] for line in f if line.startswith("%d.name=" % id)), None)
+
+    def test_33_the_name_of_a_space(self):
+        """A dialog of the shell with a field (9.7): what is typed is seen there and reaches no window. Then the terminal gets the
+        keys again."""
+        self.terminal()
+        self.plug()
+        for language, keys, want in (("en", (*["backspace"] * 6, "shift+m", "y", "space", *"room", "ctrl+c"), "My room"),
+                                     ("zh", (*["backspace"] * 7, *"nihao", "space", *"ma", "enter"), "\u4f60\u597dma")):
+            self.rename(2, language)
+            self.hit(*keys)
+            if SHOTS:
+                ctl("dump", "view", "%s/name-%s.ppm" % (SHOTS, language))
+            self.assertTrue(seen("dialog"))
+            self.hit("enter")
+            until(lambda: not seen("dialog"), "the end of the dialog")
+            self.assertEqual((self.name(2), self.arrived()), (want, ""))
+            self.hit("a", "enter")
+            self.arrives("a\r")
+
+    def test_34_the_field_keeps_the_keys(self):
+        """Whatever happens around it: the space changes, a window is clicked, psl-spaced starts again."""
+        self.terminal()
+        self.plug()
+        self.rename(4, "en")
+        self.hit("1")
+        ctl("shell", "space next")
+        until(lambda: not seen(self.win), "the other space")
+        self.hit("2")
+        ctl("shell", "space previous")
+        until(lambda: seen(self.win), "the window")
+        self.hit("3")
+        self.click(self.win)
+        self.hit("4")
+        self.rig.kill("spaced")
+        self.rig.start("spaced", SPACED)
+        until(lambda: seen("dialog"), "the dialog again", 20)
+        self.hit("5", "enter")
+        until(lambda: not seen("dialog"), "the end of the dialog")
+        self.assertEqual((self.name(4), self.arrived()), ("Workspace12345", ""))
+        self.hit("a")
+        self.arrives("a")
 
 
 if __name__ == "__main__":

@@ -543,6 +543,7 @@ click(struct panel *p, const char *region, double x, double y)
 	} else if (moving()) {
 		return; // the icons are not where they were
 	} else if ((a = app_of_region(region, "app:"))) {
+		lessons_opens(a);
 		app_open(a, p->id);
 	} else if ((a = app_of_region(region, "remove:"))) {
 		app_hide(a, true);
@@ -584,12 +585,17 @@ dots(void *data)
 static void
 shown(struct panel *p, bool on, const char *why)
 {
-	(void)p;
-	(void)why;
 	if (on) {
+		if (pulled) { // psl-spaced has ended meanwhile, and nobody says how the pull has
+			stop_moving();
+			panel_redraw(p);
+		}
 		ui_timer_stop(&dots_timer);
 		dots(NULL);
-	} else {
+		if (!strcmp(why, "home")) {
+			lessons_home();
+		}
+	} else if (strcmp(why, "room") != 0) { // after a look at the room everything is as it was (8.3)
 		stop_moving();
 		set_edit(false);
 	}
