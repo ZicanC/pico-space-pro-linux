@@ -206,6 +206,18 @@ def until(test, what, seconds=15):
         time.sleep(0.03)
 
 
+def frames():
+    """How many pictures psl-spaced has made; -1: it is not there"""
+    found = re.search(r" frames=(\d+) ", ctl("status"))
+    return int(found[1]) if found else -1
+
+
+def drawn():
+    """One more picture is made from now on: what has just changed is in it, and in the files (8.9)"""
+    n = frames()
+    until(lambda: frames() > n, "a picture")
+
+
 def nodes():
     return {n["id"]: n for n in map(json.loads, (l for l in ctl("nodes").splitlines() if l.startswith("{")))}
 
@@ -286,6 +298,7 @@ class Session(unittest.TestCase):
     def setUp(self):
         ctl("view", "look", 0, 0)
         ctl("view", "zoom", 1)
+        drawn()  # else what the test opens comes up in front of where the head was
 
     def tearDown(self):
         self.shot("")
@@ -1424,8 +1437,8 @@ class Desktop(Session):
         client = self.stand_in()
 
         def closes(*words):
-            """Its program ends, and this is said. Returns when that was"""
-            self.assertEqual(subprocess.run(["pkill", "-f", "foot --title Probe"]).returncode, 0)
+            """Its program ends, not that of another session on this machine, and this is said. Returns when that was"""
+            self.assertEqual(subprocess.run(["pkill", "-f", "foot --title Probe .*" + self.rig.path("probe.jsonl")]).returncode, 0)
             if words:
                 client.say("win", ("id", APP), ("do", *words))
             return time.monotonic()
@@ -1786,6 +1799,7 @@ class FirstUse(Session):
         ctl("shell", "set pointing eyes")
         ctl("view", "eyes")
         ctl("view", "look", 0, 0)
+        until(lambda: ctl("view", "idle") == "OK\n", "the head to look ahead")
         ctl("shell", "lessons")
         until(lambda: seen("lesson") and not seen("library"), "the card")
         _, y, _, h = where("lesson")

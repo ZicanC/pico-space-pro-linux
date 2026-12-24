@@ -9,7 +9,8 @@ import math, os, re, shutil, signal, socket, subprocess, sys, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from geometry import add, dot, norm, qrot, sub
-from test_view import FIELDS, H, HERE, LEFT, SIZE, SPACED, UP, W, Client, Session, ctl, decode, nodes, seen, until, where
+from test_view import (FIELDS, H, HERE, LEFT, SIZE, SPACED, UP, W, Client, Session, ctl, decode, drawn, frames, nodes, seen,
+                       until, where)
 
 HEAD = (0.0, 1.6, 0.0)
 MIDDLE = SIZE * UP  # there it looks
@@ -22,16 +23,6 @@ def angle(a, b):
 
 def status():
     return dict(re.findall(r"(\w+)=(\S+)", next(l for l in ctl("status").splitlines() if l.startswith("shell "))))
-
-
-def frames():
-    return int(re.search(r" frames=(\d+) ", ctl("status"))[1])
-
-
-def drawn():
-    """One more picture is made from now on: what has just changed is in it, and in the files (8.9)"""
-    n = frames()
-    until(lambda: frames() > n, "a picture")
 
 
 class Stand(Client):
@@ -738,6 +729,7 @@ class Rules(Alone):
         self.assertEqual(status()["measuring"], "0")
         self.assertFalse(c.quiet("click"), "looking at a point is no click")
         ctl("view", "look", 0, 0)
+        drawn()
         c.say("set", ("pointing", "eyes"))
         c.panel("setup", "setup", 760, 560, (32, 31, 20, 255), [("b", "button", 350, 252, 60, 56)])
 

@@ -37,7 +37,8 @@
  *   view outline on|off|toggle    edges of everything that can be pinched
  *   view where NODE [REGION]      where it is seen: X Y WIDTH HEIGHT
  *                                 REGION may also be @0 ... @3: the corners of a window (upper left, upper right, lower ...)
- *   view idle                     OK when all of the above is done
+ *   view idle                     OK when all of the above is done and the rules have seen it, which takes a picture. What is
+ *                                 opened before that comes up in front of where the head was
  *   dump view FILE                the picture (PPM)
  *
  * Included by psl-spaced.c after shell.h.
@@ -164,6 +165,7 @@ static struct
 
 	struct vw_act acts[VW_ACTS];
 	int nacts;
+	bool told; // by a command, since the last frame
 	int64_t next_ns;
 } vw = {.x = -1, .zoom = 1, .mouse_fd = -1};
 
@@ -938,6 +940,7 @@ vw_input(void)
 {
 	const struct fl_eye *eye = &vw.fl.eye;
 	double t = sh_seconds(), d[3];
+	vw.told = false;
 	vw_mouse_read(t);
 	vw_mouse_step(t);
 	vw_act_step(t);
@@ -1417,9 +1420,10 @@ vw_command(const char *line, struct reply *r)
 		ok = vw_switch(argv[2], &vw.outline);
 		vw.fresh = (struct fl_rect){0, 0, vw.fl.w, vw.fl.h};
 	} else if (!strcmp(what, "idle") && argc == 2) {
-		rprintf(r, vw.nacts || vw.down ? "BUSY\n" : "OK\n");
+		rprintf(r, vw.told || vw.nacts || vw.down ? "BUSY\n" : "OK\n");
 		return true;
 	}
+	vw.told = vw.told || ok;
 	rprintf(r, ok ? "OK\n" : "ERR wrong arguments, or too much at once\n");
 	return true;
 }
