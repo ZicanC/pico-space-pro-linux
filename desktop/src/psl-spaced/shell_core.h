@@ -45,7 +45,7 @@ enum sc_kind
 	SC_BAR,    // the bar under a window
 	SC_MENU,   // a list of choices that belongs to a bar or to an item of a panel
 	SC_TIP,    // the name of a button that has been looked at for a while; is never hit
-	SC_CORNER, // the dot at the corner of a window that is being looked at (3.3); one for all windows; never hit
+	SC_CORNER, // the drop beside the corner of a window that is being looked at (3.3); one for all windows; never hit
 	SC_CURSOR, // the dot where a controller or the head points (4.1); one; never hit
 	// only one of these at a time (3.4)
 	SC_LIBRARY,
@@ -88,7 +88,7 @@ enum sc_region_kind
 	SC_R_MOVE,   // the same, and pinch + move moves the node (a bar: the window it belongs to)
 	SC_R_SLIDER, // the same, and pinch + move gives SC_EV_DRAG
 	SC_R_SCROLL, // not highlighted; pinch + move inside it, also when it began on a button in it, gives SC_EV_DRAG
-	SC_R_AREA,   // not highlighted, not clicked: only stops the ray (the plate behind the buttons)
+	SC_R_AREA,   // not highlighted, not clicked: only stops the ray (the plate behind the buttons). That of a bar is pointed at (4.3)
 	SC_R_KINDS
 };
 const char *sc_region_kind_name(enum sc_region_kind kind); // "button", "move", "slider", "scroll", "area"
@@ -127,17 +127,18 @@ struct sc_node
 	bool visible; // drawn and hit at this moment
 	bool min;     // windows: minimised
 	bool locked;  // windows: stays where it is when the view is recentered (3.2)
+	bool one_size; // windows: the user cannot change it, so there is nothing to pull at the corners (3.3)
 	bool upper;   // dock: has its place above the horizon (3.5)
 	bool always;  // toast: everybody may read it, so it is there also while the headset is locked (6.9)
+	bool at_once; // it has gone without fading, and nothing is left of it in the picture (3.11)
 
 	struct sc_pose pose; // where it stands, without the step back of 3.4
 	double mpdp;         // metres per dp: width in metres = w_dp * mpdp
-	double law;          // windows: metres per dp by 2.2 when it was placed or moved last; the size of its bar and corners
-	double back;         // windows: how far it steps back while a panel is open (m)
-	double back0;        // windows: how far back it stood when that began (3.4)
-	double k;            // windows: the divisor of 2.2 that its size was made with
+	double back;         // windows, dock: how far it steps back while a panel is open (m)
+	double back0;        // windows, dock: how far back it stood when that began (3.4)
+	double k;            // windows, the dock, panels: the divisor of 2.2 that its size was made with
 	double order_d;      // windows: the distance from the head that the drawing order goes by (3.10)
-	double user_d;       // keyboard: how far from the head the user wants it (3.8)
+	double user_d;       // keyboard: how far from the head it is as long as it is open (3.8)
 	int row;             // windows: which place it has in the row of windows of 3.1, -1: none
 	unsigned long used_n; // windows: grows every time the window gets the focus
 
@@ -145,12 +146,15 @@ struct sc_node
 	int host;     // windows: the main window of its group, this one itself if it is that; -1: it is alone (3.13)
 	int seat;     // in the group: -1 left of the main window or above it, 0 the main window, 1 right of it or below (sc_seat())
 	bool stacked; // the group stands one above the other
-	double centre[3]; // the group is arranged around this point: where the head was when the user did that last
+	double centre[3]; // windows: what it faces and its group is arranged around (2.3): where the head was when the user did that
+	                  // last, or what a hand from afar turned it around (3.2)
 
 	int from;         // the node it is to be placed from once the head is known, or -1
 	bool called;      // windows: it was called to the front, or has come up, while nobody could tell whether it is in view (3.1, 3.12)
 	double since;     // time of the last change of visible
 	double calm_t;    // headed nodes: since when the head has been calm and the node out of the middle, or -1
+	double settle;    // it has been let go here: the time constant its picture takes for the rest of the way (3.2), 0: none (s)
+	unsigned jumps;   // windows: grows when it was called from where it could not be seen: its picture does not slide then (3.1)
 };
 
 /*
@@ -232,15 +236,15 @@ const char *sc_source_name(enum sc_source source);
 
 enum sc_event_type
 {
-	SC_EV_HOVER, // node, region, corner: what is highlighted from now on. node -1: nothing. Window content: region -1
+	SC_EV_HOVER, // node, region, corner: what is pointed at from now on (4.3). node -1: nothing. Window content: region -1
 	SC_EV_POINT, // window content: a controller points at x, y (4.5)
 	// a press (4.4): DOWN CLICK | DOWN LONG UP | DOWN DRAG... UP | DOWN LONG DRAG... UP | DOWN WINDOW_MOVE... UP
 	SC_EV_DOWN,  // node, region, x, y
 	SC_EV_LONG,  // it has been held still for the long press time; x, y as in DOWN
-	SC_EV_DRAG,  // phase; x, y: where the held point is now; dx, dy: since the press began; held: after LONG
+	SC_EV_DRAG,  // phase; x, y: where the held point is now; dx, dy: since it began to move, after LONG since DOWN; held: after LONG
 	SC_EV_UP,    // the press ended without a click. flag: right after LONG, without a drag; x, y as in DOWN
 	SC_EV_CLICK, // the press ended as a click; x, y as in DOWN
-	SC_EV_WINDOW_MOVE,   // phase; the pose of the node changed (windows, dock, keyboard); by
+	SC_EV_WINDOW_MOVE,   // phase; the pose of the node changed (windows, dock, keyboard); by; at the end value: how far off the keyboard is
 	SC_EV_WINDOW_RESIZE, // phase, corner, w_dp, h_dp: the node has this size now, the user pulls at a corner
 	SC_EV_ZOOM,          // phase, value: two hands pull the content of a window apart or together; x, y as in DOWN
 	SC_EV_LOCKED,        // node, flag
@@ -261,9 +265,9 @@ enum sc_reason
 {
 	SC_WHY_ASKED,    // sc_show(), sc_hide(), sc_window_place(), sc_window_min() ...
 	SC_WHY_HOME,     // the home rule (6.1)
-	SC_WHY_REPLACED, // another panel of the same group took its place
+	SC_WHY_REPLACED, // another panel of the same group took its place; the keyboard: a panel came up (3.4)
 	SC_WHY_WINDOW,   // a window came up or was clicked
-	SC_WHY_OUTSIDE,  // a pinch outside of a menu
+	SC_WHY_OUTSIDE,  // a pinch outside of a menu, or on nothing beside a panel
 	SC_WHY_AWAY,     // the user walked away from it
 	SC_WHY_PARENT,   // the node it is attached to went away or came back
 	SC_WHY_ONLY,     // focus view of one window (3.9)
@@ -351,9 +355,10 @@ struct sc_config
 	double gaze_s;       // time constant for small movements of the eyes (4.1); 0: they are followed at once, too
 	double eyes[6];      // how the eyes of this user are corrected (4.6); all 0: not at all
 	double pinch_close_m, pinch_open_m;
-	double window_k;     // divisor of the size rule for windows (2.2)
+	double window_k;     // divisor of the size rule for windows; the dock and the library go by it as well (2.2)
 	double min_w, min_h; // smallest and largest window (dp)
 	double max_w, max_h;
+	double keyboard_d;   // how far from the head the keyboard opens, 0.30 to 1.0; where the user has put it last (3.8)
 	bool palm;           // the palm button is used
 	bool touch;          // fingers can touch things (5.5)
 	bool typing;         // there is a real keyboard: hands that lie on it do not pinch (5.7)
@@ -377,21 +382,33 @@ struct sc_press
 	bool is_long, is_drag, is_move, is_resize;
 	bool is_zoom; // the other hand has closed as well (5.6)
 	bool dead;    // moved, but there is nothing to drag here
+	bool quiet;   // nobody hears of it and nothing moves with it: it has closed a panel (3.4), or lies on the plate of a bar (4.3)
+	bool spent;   // quiet because of a panel: nothing comes of it, however the hand goes on
 	double t0;        // when it began
 	double held;      // for how long it has been closed for certain
 	double x0, y0;    // where it began (dp in the node)
 	double x, y;      // where the held point is now
-	double point0[3]; // the same, room frame
-	double hand0[3];  // hands: the pinch point relative to the neck when it began; by touch: the point in the room
+	double x1, y1;    // is_drag, is_resize: the way of the held point counts from here (4.4)
+	double point0[3]; // where it began, room frame
+	double hand0[3];  // hands: the pinch point relative to the neck when it began, or began to move; by touch: the point in the room
 	double neck0[3];
-	double gain;      // hands: how much further than the hand the held point goes
+	double gain;      // hands: how much further than the hand the held point goes; not for what goes round with them (3.2)
 	double ray_len;   // controllers: distance to the held point along the ray
 	int target;       // is_move: the node that moves
-	struct sc_pose pose0; // of that node (is_resize: of the window)
-	double mpdp0, law0;
+	struct sc_pose pose0; // of that node, with its middle for p (is_resize: of the window)
+	double mpdp0, law0;   // how large it was then (metres per dp), and how large 2.2 has a new one there
+	double by0[3];    // is_move: how far the held point had gone when that began
+	double off[3], own[4], left; // is_move: a window faced another point then and was turned otherwise; so much of that is left (3.2)
+	// is_move, by a hand from afar (3.2): both go round the same point
+	double spot[3];       // the held point, from the middle of the target or the lower edge of a window (dp)
+	double aim[3], dir[3]; // the directions of that point and of the middle of the target, in the frame of the hand
+	double at[3];         // where the hand has been seen last (its pinch point, room frame)
+	double reach, far;    // how far the hand and the held point are from the point they go round
+	double to[3];         // where the middle belongs; it follows within a few frames
+	double speed[3];      // how fast it does that (m/s)
 	double w0, h0;    // is_resize
 	double apart0, zoom; // is_zoom: how far apart the hands were when it began; the factor that was sent last
-	double sent_t;    // is_move, is_drag: when it began to move; is_resize: when the last SC_MOVE was sent
+	double sent_t;    // when it began to move; is_resize: when the last SC_MOVE was sent
 	double start[3];  // is_move: where the node stood
 	bool apart[SC_MAX_NODES]; // is_move: the bars it has been away from since then (3.13)
 };
@@ -444,7 +461,9 @@ struct sc_keystate
 {
 	bool down, spent; // spent: this press has already done something else than a click
 	double t_down, t_up;
-	int count; // clicks that wait for more
+	int count; // clicks that wait for more; the keys for the volume: how often it has been repeated
+	bool done; // the crown: the library has come up already, though it may be the first of two clicks (6.2)
+	double t_next; // the keys for the volume: when it repeats next
 	bool early; // a release came without its press, at t_early
 	double t_early;
 };
@@ -563,6 +582,7 @@ void sc_node_attach(struct sc *c, int n, int parent, double ax, double ay, enum 
 // panel comes up (3.4). A node that is already visible is placed again when it is out of view.
 void sc_show(struct sc *c, int n, int from);
 void sc_hide(struct sc *c, int n);
+void sc_hide_now(struct sc *c, int n); // it does not fade either (3.11)
 void sc_toast_always(struct sc *c, int n, bool always); // see sc_node; false to begin with
 
 // Windows. A new window is not visible until sc_window_place() puts it where new windows go (3.1) or
@@ -574,6 +594,7 @@ void sc_window_set(struct sc *c, int n, const struct sc_pose *pose, double width
 void sc_set_stand(struct sc *c, int space, const double p[3], double yaw, double front, const double left[4]);
 void sc_window_min(struct sc *c, int n, bool min); // false: the same as sc_window_raise(c, n, -1)
 void sc_window_lock(struct sc *c, int n, bool locked);
+void sc_window_one_size(struct sc *c, int n); // nobody can pull at its corners from now on (3.3)
 // Visible again, focused, and where it can be seen (3.1). from: as for sc_window_place(), when it has to be placed again.
 void sc_window_raise(struct sc *c, int n, int from);
 void sc_window_only(struct sc *c, int n); // focus view; -1 ends it
@@ -612,12 +633,13 @@ void sc_key(struct sc *c, enum sc_key key, bool down, double t);
 void sc_crown_turn(struct sc *c, double turns, double t); // 1.0: one full turn towards more immersion
 void sc_home(struct sc *c, enum sc_source by);
 void sc_recenter(struct sc *c, enum sc_source by);
+void sc_dock(struct sc *c); // 3.5: the dock comes to where it was at first, if it is there at all
 void sc_room(struct sc *c, bool on, enum sc_source by);
 void sc_set_mode(struct sc *c, enum sc_mode mode); // 6.8
 void sc_set_immersion(struct sc *c, double value);
 double sc_immersion_drawn(const struct sc *c); // less than what was set when the user has walked away (6.7)
 void sc_set_scenery(struct sc *c, bool on);    // a picture of other surroundings is chosen, or none (6.6)
-void sc_set_window_k(struct sc *c, double k); // cfg.window_k; the windows have their new size at once, not with the next frame
+void sc_set_window_k(struct sc *c, double k); // cfg.window_k; everything has its new size at once, not with the next frame
 
 // One frame.
 void sc_step(struct sc *c, const struct sc_input *in);
@@ -641,6 +663,9 @@ double sc_kind_k(const struct sc *c, enum sc_kind kind);
 double sc_ease(double x);                       // the curve of all movements (3.4), 0 ... 1
 double sc_ease_back(double v);                  // the x with sc_ease(x) = v
 void sc_neck(const struct sc_pose *head, double out[3]); // 4.4
+// Where a hand that moves something from afar has to be for the held point to come to at (3.2). When that is too near or too far, at becomes
+// where it comes to instead, seen from the head in the same direction.
+void sc_hand_to(const struct sc *c, double at[3], double hand[3]);
 // The orientation of a node at p for a head at head_p, upright (2.3; high above them the rules turn its top to the top of their head).
 // panel: the rule for panels instead of windows.
 void sc_facing(const double head_p[3], const double p[3], bool panel, double out_q[4]);
@@ -650,7 +675,7 @@ void sc_direction(const double head_p[3], double yaw_deg, double elev_deg, doubl
 void sc_correct(const double by[6], const double head_q[4], const double d[3], double out[3]);
 double sc_yaw_deg(const double q[4]);   // which way a head faces (2.1)
 double sc_pitch_deg(const double q[4]); // how high it looks
-bool sc_in_view(const struct sc_pose *head, const struct sc_pose *node); // 3.1: not out of view, not from behind
+bool sc_in_view(const struct sc_pose *head, const struct sc_pose *window); // 3.1: not out of view, not from behind
 // Pose and metres per dp a node is drawn with in this frame.
 void sc_node_drawn(const struct sc *c, int n, struct sc_pose *pose, double *mpdp);
 // Where a ray meets the plane of a rectangle from its front: distance along the ray, or -1; x, y in dp.
