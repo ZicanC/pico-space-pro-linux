@@ -15,6 +15,8 @@ def mul(a, s): return tuple(x * s for x in a)
 def dot(a, b): return sum(x * y for x, y in zip(a, b))
 def norm(a): return math.sqrt(dot(a, a))
 def dist(a, b): return norm(sub(a, b))
+def unit(a): return mul(a, 1 / norm(a))
+def cross(a, b): return a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]
 
 
 def qmul(a, b):
@@ -103,8 +105,8 @@ def panel(kind, head, yaw, elev, d, w, h):
     return Node(p, facing(head, p, True), law(d, K_WIDE if kind in EXCLUSIVE else K_OTHER), w, h)
 
 
-def dock(head, yaw, w, h=148):
-    """3.5, for a head that is not raised"""
+def dock(head, yaw, w, h=292):
+    """3.5, for a head that is not raised. 76 dp above and below its two rows are empty, but for the grip (9.2)"""
     p = at(head, yaw, -31, 1.765)
     return Node(p, euler(yaw, -31), law(1.765, K_OTHER), w, h)
 
@@ -128,22 +130,20 @@ def window(head, yaw, elev, d, w, h, k=K_WINDOW["large"]):
     return Node(p, facing(head, p, False), law(d, k), w, h)
 
 
-def bar(win, head_distance, k=K_WINDOW["large"], w=300, h=104):
-    """3.6: under the lower edge of a window that was placed or moved last at head_distance"""
-    m = law(head_distance, k)
+def bar(win, w=300, h=104):
+    """3.6: under the lower edge of a window; 2.2: its dp is that of the window"""
     down = qrot(win.q, (0.0, -1.0, 0.0))
-    return Node(add(win.p, mul(down, win.h / 2 * win.mpdp + h / 2 * m)), win.q, m, w, h)
+    return Node(add(win.p, mul(down, (win.h + h) / 2 * win.mpdp)), win.q, win.mpdp, w, h)
 
 
-def beside(head, main, other, side):
+def beside(centre, main, other, side):
     """3.13: a window that is grouped with main, at its right (1) or left (-1). It is main turned about an axis through the
-    head that goes the way main stands, so far that 5 degrees are between their edges."""
-    d = dist(head, main.p)
-    m = law(d, K_WINDOW["large"])
-    half = [math.degrees(math.atan(w / 2 * k / d)) for w, k in ((main.w, main.mpdp), (other.w, m))]
+    centre of the group that goes the way main stands, so far that 5 degrees are between their edges."""
+    d = dist(centre, main.p)
+    half = [math.degrees(math.atan(w / 2 * main.mpdp / d)) for w in (main.w, other.w)]
     a = -side * math.radians(sum(half) + 5) / 2
     turn = (*mul(qrot(main.q, (0.0, 1.0, 0.0)), math.sin(a)), math.cos(a))
-    return Node(add(head, qrot(turn, sub(main.p, head))), qmul(turn, main.q), m, other.w, other.h)
+    return Node(add(centre, qrot(turn, sub(main.p, centre))), qmul(turn, main.q), main.mpdp, other.w, other.h)
 
 
 def bars_apart(head, held, other):
@@ -157,7 +157,7 @@ def menu(win_bar, items):
     """3.6, 9.7: the menu of a bar hangs from it, 20 dp in front of it. How wide it is depends on the words in it; its middle
     does not."""
     h = 8 + MENU_ROW * items + 8
-    p = add(win_bar.point(win_bar.w / 2, 80 + h / 2), qrot(win_bar.q, (0.0, 0.0, 20 * win_bar.mpdp)))
+    p = add(win_bar.point(win_bar.w / 2, MENU_AT + h / 2), qrot(win_bar.q, (0.0, 0.0, 20 * win_bar.mpdp)))
     return Node(p, win_bar.q, win_bar.mpdp, 300, h)
 
 
@@ -166,11 +166,13 @@ def pad(head, yaw):
     return Node(at(head, yaw, -10, 0.45), euler(yaw, -10), law(0.45, K_OTHER), 420, 508)
 
 
-def keyboard(head, win, win_bar):
-    """3.8: in front of the window with the focus, below its bar. That is the place of the keys: the row of words (9.8) is
-    above them."""
-    yaw, low = direction(head, win.p)[0], direction(head, win_bar.point(win_bar.w / 2, win_bar.h))[1]
-    keys = panel("keyboard", head, yaw, max(-45, min(-30, low - 13.2)), 0.45, 744, 400)
+def keyboard(head, head_yaw, win, win_bar):
+    """3.8, for a head that is not raised: below the bar of the window with the focus, 0.45 m away. That is the place of the keys:
+    the row of words (9.8) is above them."""
+    yaw, low = direction(head, win.p)[0], direction(head, win_bar.point(win_bar.w / 2, win_bar.h))[1] - 13.2
+    aside = (yaw - head_yaw + 180) % 360 - 180
+    assert abs(low + 30) > 0.5 and abs(aside) < 39.5  # else the slightest difference would put it somewhere else
+    keys = panel("keyboard", head, head_yaw + aside / (1 if low > -30 else 4.5), max(-45, low), 0.45, 744, 400)
     return Node(add(keys.p, qrot(keys.q, (0.0, 32 * keys.mpdp, 0.0))), keys.q, keys.mpdp, 744, 464)
 
 
@@ -187,7 +189,7 @@ def ease(x):
 
 
 def carried(head, win):
-    """3.11: how much is seen of a window that the user holds"""
+    """3.11: how much is seen of a window that the user holds, and of its bar"""
     return 1 - (0.3 + 0.4 / (1 + math.exp(-3 * (dist(head, win.p) - 2.4))))
 
 
@@ -197,12 +199,8 @@ def recentred(seconds):
     return 1 - ease(seconds / 0.30) if seconds < 0.30 else ease(max(0.0, seconds - 0.60) / 0.48) if seconds < 1.08 else 1.0
 
 
-def neck(head, q):
-    return add(head, qrot(q, (0.0, -0.08, 0.08)))
-
-
 def hand_gain(head, held, hand):
-    """3.2: how much further than the hand a window goes"""
+    """3.3: how much further than the hand a corner goes"""
     return max(1.0, dist(head, held) / max(dist(head, hand), 0.2))
 
 
@@ -211,20 +209,57 @@ def drag_gain(head, held):
     return 0.84 * (1 + 2 * dist(head, held))
 
 
-def moved(win, head, held, hand0, hand1, k=K_WINDOW["large"]):
-    """3.2: the window after the hand has gone from hand0 to hand1 with the head at rest"""
-    p = add(win.p, mul(sub(hand1, hand0), hand_gain(head, held, hand0)))
-    m = win.mpdp * law(dist(head, p), k) / law(dist(head, win.p), k)
-    return Node(p, facing(head, p, False), m, win.w, win.h)
+def pivot(head):
+    """3.2: what a hand and the window that it moves turn around, for a head that looks along -Z"""
+    return add(head, (0.0, -0.02, 0.08))
 
 
-def resized(win, head, held, hand0, hand1, right, lower):
-    """3.3: size in dp after the hand has pulled a corner; even numbers"""
-    d = mul(sub(hand1, hand0), hand_gain(head, held, hand0))
-    dx, dy = dot(d, qrot(win.q, (1.0, 0.0, 0.0))) / win.mpdp, -dot(d, qrot(win.q, (0.0, 1.0, 0.0))) / win.mpdp
-    w = win.w + 2 * dx * (1 if right else -1)
-    h = win.h + 2 * dy * (1 if lower else -1)
-    return min(2048, max(320, w)), min(1536, max(180, h))
+def moved(win, head, held, hand0, hand1):
+    """3.2: where a window is let go. A hand has taken hold of its bar, at the point held (dp), and has gone from hand0, where the
+    movement began (4.4), to hand1; the head was at rest. The held point turns around the pivot as the hand does, and goes farther away
+    as the hand does; the window hangs on it, turns to the pivot and changes its size."""
+    c = pivot(head)
+    frames = []
+    for hand in (hand0, hand1):  # to the right, up, back
+        back = unit(sub(c, hand))
+        right = unit(cross((0.0, 1.0, 0.0), back))
+        frames.append((right, cross(back, right), back))
+
+    def turned(v):
+        x, y, z = (mul(new, dot(old, v)) for old, new in zip(*frames))
+        return add(add(x, y), z)
+    point = bar(win).point(*held)
+    far = ((1 + 4 * dist(c, point)) * math.exp(4 * 1.9 * (dist(c, hand1) - dist(c, hand0))) - 1) / 4
+    d0 = dist(head, win.p)
+    want, p, node = add(c, mul(turned(unit(sub(point, c))), far)), add(c, turned(sub(win.p, c))), win
+    for _ in range(60):
+        node = Node(p, facing(c, p, False), win.mpdp * law(dist(head, p), 1) / law(d0, 1), win.w, win.h)
+        p = add(p, sub(want, bar(node).point(*held)))
+    assert dist(p, node.p) < 1e-6
+    assert 0.45 < dist(head, node.p) < 11
+    return node
+
+
+def resized(win, by, right, lower):
+    """3.3: size in dp after a corner has been pulled so far (metres in the room); even numbers"""
+    dx, dy = dot(by, qrot(win.q, (1.0, 0.0, 0.0))) / win.mpdp, -dot(by, qrot(win.q, (0.0, 1.0, 0.0))) / win.mpdp
+    w, h = win.w + 2 * dx * (1 if right else -1), win.h + 2 * dy * (1 if lower else -1)
+    return 2 * round(min(2700, max(320, w)) / 2), 2 * round(min(1800, max(180, h)) / 2)
+
+
+def drop(win, win_bar, right, lower):
+    """3.3: the drop at a corner of a window. It is drawn for the lower right one, with its upper left corner on that of the window; for
+    the others it is turned around that point. 2.2: its dp is that of the window, as that of the bar is."""
+    a = math.radians({(True, True): 0, (True, False): 90, (False, False): 180, (False, True): -90}[right, lower]) / 2
+    q = qmul(win.q, (0.0, 0.0, math.sin(a), math.cos(a)))
+    middle = qrot(q, (20 * win_bar.mpdp, -20 * win_bar.mpdp, 0.0))
+    return Node(add(win.point(win.w if right else 0, win.h if lower else 0), middle), q, win_bar.mpdp, 40, 40)
+
+
+def stepped_back(head, node):
+    """3.4: how a window or the dock stands while a panel is open that is nearer than it"""
+    d = max(0.05, 1.5 * 0.01 / 0.45 * (dist(head, node.p) - 0.45))
+    return Node(sub(node.p, mul(qrot(node.q, (0.0, 0.0, 1.0)), d)), node.q, node.mpdp, node.w, node.h)
 
 
 # Section 9: places inside the panels (dp)
@@ -243,18 +278,18 @@ def dock_width(items, separators=0):
 def dock_item(i, items, separators=0, after_separator=False):
     """Middle of item i of the icon row (0: the library button), when they are not shrunk"""
     left = (dock_width(items, separators) - (76 * items + 20 * separators)) / 2
-    return left + 76 * i + 38 + (20 if after_separator else 0), 48
+    return left + 76 * i + 38 + (20 if after_separator else 0), 120
 
 
 def dock_status(width):
     """Middle of the capsule with the time: two buttons are at its left, one is at its right"""
-    return width / 2 - 164 + 2 * 56 + 80, 120
+    return width / 2 - 164 + 2 * 56 + 80, 192
 
 
-CONTROL, CONTROL_CLOSE = (740, 592), (370, 548)
-BAR_MOVE, BAR_CLOSE, BAR_MIN = (150, 52), (86, 52), (214, 52)
+CONTROL, CONTROL_HOME, CONTROL_CLOSE = (740, 592), (370, 484), (370, 564)
+BAR_MOVE, BAR_CLOSE, BAR_MIN = (150, 52), (90, 52), (210, 52)
 FIRST_WORD = (48, 40)
-MENU_ROW = 56
+MENU_ROW, MENU_AT = 48, 107  # its upper edge on the bar
 
 
 def menu_item(node, i):

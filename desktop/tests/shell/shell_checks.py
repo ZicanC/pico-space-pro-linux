@@ -12,7 +12,7 @@ import json, math, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "../in-container")]
-import geometry as g
+import geometry as g, tour
 
 STEP = 24           # 画面上采样点的间隔（像素）
 TOL = 16            # 每通道容差
@@ -21,8 +21,8 @@ FLAT = 20           # 参考图里一个点周围的通道极差不超过它才�
 POS_TOL = 0.004     # 节点位置（米）
 ANG_TOL = 0.25      # 节点朝向（度）
 EXTRA = ("tip", "corner", "cursor", "toast")    # 可以看得见而不在计划里的节点；短提示按自己的钟走，到那一站还在不在说不准
-CORNER_DP = 24      # 窗口圆角的半径
-SHADE = 0.45        # 主页开着时窗口的亮度（3.4）
+CORNER_DP = 32      # 窗口圆角的半径
+BEHIND, PALE = ("window", "bar", "corner", "dock"), 0.5     # 有一个面板在，后面的这些只看得见一半；有一个模态的在，后面的面板也是（3.4）
 
 LIN = [((c / 255 + 0.055) / 1.055) ** 2.4 if c > 10 else c / 255 / 12.92 for c in range(256)]
 
@@ -87,6 +87,8 @@ def drawing_order(nodes, kinds, head):
             return 0, -g.dist(head, nodes[name].p), 0
         if kind == "bar":
             return 0, -g.dist(head, nodes[name[4:]].p), 1
+        if kind == "corner":    # it goes with its window, too; the walk has one only while there is no other window
+            return 0, 0, 0
         return after.get(kind, 9), 0, 0
     return sorted(nodes, key=key)
 
@@ -145,7 +147,9 @@ class Scene:
         self.q = g.qmul(head[1], view.ori)
         self.per_px = (view.tr - view.tl) / self.w      # tangent per pixel
         self.order = drawing_order(nodes, kinds, head[0])
-        self.shade = SHADE if "library" in kinds.values() else 1.0
+        there = set(kinds.values())
+        pale = g.EXCLUSIVE + BEHIND if there & {"dialog", "power", "pin"} else BEHIND if there & set(g.EXCLUSIVE) else ()
+        self.plain = {n: PALE if kinds[n] in pale else 1 for n in nodes}    # what is seen of it without an animation
         self.axes = {n: [g.qrot(nodes[n].q, e) for e in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))] for n in nodes}
 
     def pixel(self, p):
@@ -189,11 +193,9 @@ class Scene:
                 unsure = True
                 continue
             rgba = s[0]
-            if self.kinds[name] == "window":        # the references are the pictures of the applications
-                rgba = [int(c * self.shade + 0.5) for c in rgba[:3]] + rgba[3:]
             if rgba[3] < 1 and max(rgba[:3]) < 1:
                 continue
-            much = self.much.get(name, 1)
+            much = self.much.get(name, self.plain[name])
             a = rgba[3] / 255 * much
             out = [LIN[int(rgba[k] + 0.5)] * much + (1 - a) * out[k] for k in range(3)]
             if a > 0.99:
@@ -240,6 +242,10 @@ def predict(img, views, head, nodes, kinds, refs, step=STEP, **more):
                 compare(scene, ei, x, y)
         for name, n in nodes.items():
             foot = scene.per_px * g.dist(scene.eye, n.p) / n.mpdp
+            for k in range(144 if min(n.w, n.h) < 2 * step * foot else 0):  # so small that the grid may miss it
+                p = scene.pixel(n.point((k % 12 + 0.5) / 12 * n.w, (k // 12 + 0.5) / 12 * n.h))
+                if p:
+                    compare(scene, ei, int(p[0]), int(p[1]))
             for k in range(16):
                 s = 0.06 + 0.88 * (k + 0.5) / 16
                 for out in (-4.5 * foot, 4.5 * foot):
@@ -417,6 +423,26 @@ def picture_check(rep, d, tag, stop, views, label, expect=True, change=None, mor
     return ok
 
 
+def drop_sides(d, tag, stop, views, turned=0):
+    """3.3: the drop is round but for its tip, which points at the corner of the window. How bright the picture is a little outside
+    of the round part: towards the corner, then the other three ways round; for every eye that sees all of it. turned: degrees."""
+    import checks
+    drop = from_plan(stop["nodes"]["corner"])
+    a = math.radians(turned) / 2
+    drop.q = g.qmul(drop.q, (0.0, 0.0, math.sin(a), math.cos(a)))
+    try:
+        img = checks.Image(os.path.join(d, tag + stop["name"] + ".ppm"))
+    except (OSError, ValueError):
+        return []
+    out = []
+    for view in views:
+        scene = Scene(view, (tuple(stop["head"]["p"]), g.euler(stop["head"]["yaw_deg"], 0)), {}, {}, {})
+        at = [scene.pixel(drop.point(20 + x, 20 + y)) for x, y in ((-10, -10), (10, -10), (10, 10), (-10, 10))]
+        if all(at):
+            out.append([round(max(scene.seen(img, int(x), int(y)))) for x, y in at])
+    return out
+
+
 def keep_thumbnail(d, name):
     """The pictures take 50 MB for every stop: only a small copy stays, unless KEEP_PPM=1."""
     import checks
@@ -483,8 +509,12 @@ def scenario(rep, d, sc):
     told = [e for e in keys if e["region"] != "key" or "x" in e or "y" in e]
     rep.check({e["object"] for e in keys} == {"keyboard", "pin"} and not told, "事件记录里看不出按的是哪个键（打的字和密码）", str(told[:3]))
 
-    late = re.findall(r"(?:made|failed) for (\S+): a swapchain of (\S+) while frames are made", read(d, "spaced-t1.log"))
-    rep.check(not late, "走一遍的过程中没有在两帧之间建交换链（开始时建的够用）", " ".join("%s:%s" % x for x in late))
+    log = read(d, "spaced-t1.log") + read(d, "spaced-t2.log")    # with real units both runs are in the first one
+    late = re.findall(r"(made|failed) for (\S+): a swapchain of (\S+) while frames are made", log)
+    rep.check(late == [("made", "psl-probe", "2700x1800")], "在两帧之间只建了一条交换链：窗口拉得放不进小的那种的时候（开始时建的够用，8.4）",
+              " ".join("%s:%s:%s" % x for x in late) or "一条也没有")
+    pools = [int(n) for n in re.findall(r"shell: (\d+) swapchains", log)]
+    rep.check(len(pools) >= 2 and pools[-1] == pools[0] + 1, "psl-spaced 重新起来时先给眼前的大窗口建好一条大的", "开始时建了 %s 条" % "、".join(map(str, pools)))
 
     # —— 3. 应用收到的
     probe = jsonl(read(d, tag + "probe.jsonl"))
@@ -507,12 +537,16 @@ def scenario(rep, d, sc):
     s = stops["scrolled"]
     win = from_plan(s["nodes"]["psl-probe"])
     head = tuple(s["head"]["p"])
-    expected = g.drag_gain(head, win.point(640, 520)) * 0.06 / win.mpdp
+    expected = g.drag_gain(head, win.point(640, 520)) * (0.06 - tour.JERK) / win.mpdp
     rep.check(abs(scroll - expected) <= 0.03 * expected, "滚动的总量 = 手的位移按规则放大", "%.1f，应是 %.1f" % (scroll, expected))
     size = [(e["w"], e["h"]) for e in probe if e["type"] == "size"]
-    want = [(1280, 800), tuple(stops["resized"]["nodes"]["psl-probe"][k] for k in ("w", "h"))]
-    rep.check(len(size) >= 2 and all(abs(a - b) <= 40 for got, w in zip((size[0], size[-1]), want) for a, b in zip(got, w)),
-              "它的窗口先是 1280x800，拉角以后是新的大小（终端按整格算，差不到一格）", " → ".join("%dx%d" % x for x in size))
+    sizes = [tuple(int(stops[s]["nodes"]["psl-probe"][k]) for k in ("w", "h")) for s in ("opened", "resized", "wide")]
+
+    def fits(got, want):
+        return all(abs(a - b) <= 40 for a, b in zip(got, want))
+    rep.check(len(size) >= 3 and fits(size[0], sizes[0]) and any(fits(s, sizes[1]) for s in size) and fits(size[-1], sizes[2]),
+              "它的窗口先是 1280x720，两次拉角以后是新的大小（终端按整格算，差不到一格）",
+              "%s，应是 %s" % (" → ".join("%dx%d" % x for x in size), " → ".join("%dx%d" % x for x in sizes)))
 
     # —— 4. 画面
     for s in plan["stops"]:
@@ -524,6 +558,12 @@ def scenario(rep, d, sc):
     picture_check(rep, d, tag, stops["two"], views, "反向：计划里把一个窗口右移 3 厘米，画面的检查判失败", expect=False, change=moved_by("thunar", (0.03, 0, 0)))
     picture_check(rep, d, tag, stops["carried"], views, "反向：把不透明度多算 0.15，画面的检查判失败", expect=False, more=0.15)
     picture_check(rep, d, tag, stops["start"], views, "反向：计划里把主页上移 3 厘米，画面的检查判失败", expect=False, change=moved_by("library", (0, 0.03, 0)))
+
+    def pointed(sides):
+        return bool(sides) and all(s[0] > 100 and max(s[1:]) < 50 for s in sides)
+    sides, wrong = drop_sides(d, tag, stops["wide"], views), drop_sides(d, tag, stops["wide"], views, 90)
+    rep.check(pointed(sides), "[wide] 拉着窗口左下角的时候，水滴的尖朝着这个角", str(sides))
+    rep.check(bool(wrong) and not pointed(wrong), "反向：把水滴多转 90°，判失败", str(wrong))
     for s in plan["stops"]:
         if s["view"]:
             keep_thumbnail(d, tag + s["name"] + "-view")
@@ -540,8 +580,7 @@ def scenario(rep, d, sc):
     rep.check(tour_files(was) in was and was[tour_files(was)] not in out, "关掉的应用，它的虚拟显示器收掉了", "%s，还剩 %s" % (was, " ".join(sorted(out))))
     o = out.get(was.get("psl-probe"))
     mode = (o or {}).get("current_mode") or {}
-    size = tuple(int(v) for v in (stops["resized"]["nodes"]["psl-probe"][k] for k in ("w", "h")))
-    rep.check((mode.get("width"), mode.get("height")) == size, "拉过角的窗口，它的虚拟显示器换成了新的大小", "%s，应是 %s" % (mode, size))
+    rep.check((mode.get("width"), mode.get("height")) == sizes[-1], "拉过角的窗口，它的虚拟显示器换成了新的大小", "%s，应是 %s" % (mode, sizes[-1]))
     rep.check(not read(d, tag + "thunar.txt").strip(), "用窗口条关掉的应用退出了", read(d, tag + "thunar.txt").strip())
 
     # —— 6. 外壳或 psl-spaced 自己重启
@@ -643,6 +682,13 @@ def selftest(rep):
     under = sc.colour(int(x), int(y))
     rep.check(over is not None and abs(over[0][0] - 206) <= 1.5 and over[1] == "high" and under is not None and round(under[0][0]) == 127,
               "[自测 外壳] 半透明的面板在线性光里盖在别的上面", "%s %s" % (over, under))
+    # Behind a panel half of the same grey is left (92), and the panel in front of it is as it was
+    sc = Scene(views[0], head, glass, {"low": "dock", "high": "library"}, {"low": Flat(127, 127, 127, 255), "high": Flat(188, 188, 188, 255)})
+    under = sc.colour(int(x), int(y))
+    x, y = sc.pixel((0.0, 1.62, -0.9))
+    over = sc.colour(int(x), int(y))
+    rep.check(under is not None and abs(under[0][0] - 92) <= 1.5 and over is not None and round(over[0][0]) == 188,
+              "[自测 外壳] 面板后面的只看得见一半", "%s %s" % (over, under))
 
     events = [{"type": "hover", "object": "dock", "region": "library", "frame": 3}, {"type": "down", "object": "dock", "region": "library", "by": "gaze", "frame": 9},
               {"type": "click", "object": "dock", "region": "library", "frame": 14}, {"type": "down", "object": "w", "region": None, "by": "gaze", "frame": 30},

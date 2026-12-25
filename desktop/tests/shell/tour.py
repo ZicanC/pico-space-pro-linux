@@ -17,10 +17,13 @@ import geometry as g
 RATE = 72
 HEAD = (0.0, 1.62, 0.6)
 HAND = (0.20, 1.30, 0.20)  # where the right hand pinches
+JERK = 0.016  # with so much of a jerk every movement of it begins, see Tour.carry()
 PALM = (-0.10, 1.50, 0.20)  # where the left hand shows its palm
 AWAY = (0.0, 3.2, -1.2)  # nothing is there
 PROBE, FILES = "psl-probe", "thunar"  # ids of the applications, and of their windows
+FIRST = 1280, 720  # the size in which they are opened (10.3)
 PINNED = 2  # both are in the dock
+WIDE = 2250  # about so wide is a window pulled that needs one of the large swapchains: more than 2048 (8.4)
 
 
 RELOAD = """swaymsg -q reload; sleep 2; i=0  # it comes back before sway has begun
@@ -75,17 +78,40 @@ class Tour:
         self.grip(0.0)
         self.step("wait", 4)
 
-    def drag(self, node, region, result, x, y, by, corner=None, frames=36):
-        """Looks at a point, pinches, moves the hand by so many metres and lets go."""
+    def carry(self, by, frames):
+        """The hand that holds something goes so far. The way until that counts as a movement is lost (4.4). How far the hand is by
+        then would depend on the frame, so it begins with a jerk that is just enough. Returns where the movement begins."""
+        begin = g.add(HAND, g.mul(by, JERK / g.norm(by)))
+        for frames, to in ((1, begin), (0, None), (frames, g.add(HAND, by))):
+            if to:
+                self.step("carry", frames, effector="hand_right", to=[round(v, 6) for v in to])
+            else:
+                self.step("wait", 3)
+        return begin
+
+    def hold(self, node, region, result, x, y, by, corner=None, frames=36):
+        """Looks at a point, pinches and moves the hand by so many metres. Returns where the movement begins."""
         self.look_at(node, x, y)
         self.press(node, region, result, corner)
         self.grip(1.0)
         self.step("wait", 4)
-        self.step("carry", frames, effector="hand_right", to=[round(a + b, 6) for a, b in zip(HAND, by)])
+        return self.carry(by, frames)
+
+    def pinch_beside(self, node, x, y):
+        """A pinch that only closes the panel beside this window: nobody is told that something has been pressed (4.4)."""
+        self.look_at(node, x, y)
+        self.grip(1.0)
+        self.step("wait", 4)
+        self.grip(0.0)
+
+    def drag(self, *what, **more):
+        """hold(), and then it lets go."""
+        begin = self.hold(*what, **more)
         self.step("wait", 4)
         self.grip(0.0)
         self.step("wait", 4)
         self.step("carry", 14, effector="hand_right", to=list(HAND))
+        return begin
 
     def stop(self, name, wait=(), shot=False, then=(), seen=None, drawn=None, around=None, view=False):
         """The recording stands still here. wait: conditions for run_tour.py; shot: a picture is taken; then: commands
@@ -111,10 +137,10 @@ class Tour:
     def put(self, name, node):
         self.nodes[name] = node
 
-    def put_window(self, name, node, distance=None):
-        """A window and its bar; distance: from the head when it was placed or moved last."""
+    def put_window(self, name, node):
+        """A window and its bar"""
         self.nodes[name] = node
-        self.nodes["bar:" + name] = g.bar(node, distance or g.dist(HEAD, node.p))
+        self.nodes["bar:" + name] = g.bar(node)
 
     def take(self, *names):
         for n in names:
@@ -123,12 +149,20 @@ class Tour:
     def take_window(self, name):
         self.take(name, "bar:" + name)
 
-    def back(self, name, panel_distance=1.5):
-        """3.4: how a window stands while a panel is open"""
-        w = self.nodes[name]
-        d = max(0.05, 1.5 * 0.01 / 0.45 * (g.dist(HEAD, w.p) - 0.45))
-        n = g.qrot(w.q, (0.0, 0.0, 1.0))
-        return g.Node(g.sub(w.p, g.mul(n, d)), w.q, w.mpdp, w.w, w.h)
+    def while_held(self, held, *others):
+        """3.11: how much is seen of everything while one of the windows is held: id -> (least, most)"""
+        some = [g.carried(HEAD, self.nodes[held])] * 2
+        return {held: some, "bar:" + held: some, "dock": (1, 1), **{n: (1, 1) for w in others for n in (w, "bar:" + w)}}
+
+    def step_back(self):
+        """3.4: the windows and the dock while a panel is open. Returns how they stand without it."""
+        here = dict(self.nodes)
+        for name, node in here.items():
+            if name == "dock" or "bar:" + name in here:
+                self.put(name, g.stepped_back(HEAD, node))
+                if name != "dock":
+                    self.put("bar:" + name, g.bar(self.nodes[name]))
+        return here
 
 
 def build():
@@ -140,6 +174,7 @@ def build():
     t.put("dock", dock)
     t.put("library", library)
     t.stop("start", [("shown", "dock"), ("shown", "library")], shot=True)
+    t.put("dock", g.stepped_back(HEAD, dock))
     t.step("reach", 14, effector="hand_right", point=list(HAND))
 
     # 2. Looking at an application makes it bright.
@@ -148,14 +183,17 @@ def build():
 
     # 3. Pinching opens it: at 1.75 m in the direction of the library, which goes away (3.1, 3.4).
     t.click("library", "app:" + PROBE, *g.library_icon(0))
-    t.look(AWAY)
-    probe = g.window(HEAD, *g.direction(HEAD, library.p), g.row_distance(0), 1280, 800)
+    probe = g.window(HEAD, *g.direction(HEAD, library.p), g.row_distance(0), *FIRST)
     t.take("library")
     t.put_window(PROBE, probe)
-    # Until the probe has begun, the terminal is a field for text, and the keyboard may come by itself for a moment (9.8).
-    t.stop("opened", [("window", PROBE, 1280, 800), ("shown", "bar:" + PROBE), ("hidden", "library"), ("probe", "size", 1),
+    # Right after the click: the application is awaited while the recording stands still, so no time has passed for the dock,
+    # however long that takes. Until the probe has begun, the terminal is a field for text, and the keyboard may come by itself for a
+    # moment (9.8).
+    t.stop("opened", [("window", PROBE, *FIRST), ("shown", "bar:" + PROBE), ("hidden", "library"), ("probe", "size", 1),
                       ("hidden", "keyboard")])
-    t.step("wait", 45)  # it comes within 0.48 s, and nobody knows when the application was ready
+    t.look(AWAY)
+    t.put("dock", dock)
+    t.step("wait", 60)  # the library goes within 0.26 s, then the window comes within 0.48 s and the dock within 0.72 s (3.11)
     t.stop("opened-still", [], shot=True)
 
     # 4. A click arrives in the application where the user looked.
@@ -175,25 +213,22 @@ def build():
     t.stop("scrolled", [("probe", "wheel-down", 1)])
 
     # 7. The bar moves the window (3.2).
-    by = (-0.17, 0.05, -0.02)
-    held = t.nodes["bar:" + PROBE].point(*g.BAR_MOVE)
-    t.drag("bar:" + PROBE, "move", "move", *g.BAR_MOVE, by, frames=50)
+    by = (-0.14, 0.05, -0.07)
+    begin = t.drag("bar:" + PROBE, "move", "move", *g.BAR_MOVE, by, frames=50)
     t.look(AWAY)
-    t.put_window(PROBE, g.moved(probe, HEAD, held, HAND, g.add(HAND, by)))
+    t.put_window(PROBE, g.moved(probe, HEAD, g.BAR_MOVE, begin, g.add(HAND, by)))
     t.stop("moved", [], shot=True)
 
     # 8. A corner changes its size (3.3); the application gets the new resolution.
     probe = t.nodes[PROBE]
     corner = (probe.w + 5, probe.h + 5)
-    held = probe.point(*corner)
-    by = g.mul(g.add(g.mul(g.qrot(probe.q, (1.0, 0.0, 0.0)), -100 * probe.mpdp), g.mul(g.qrot(probe.q, (0.0, 1.0, 0.0)), 50 * probe.mpdp)),
-               1 / g.hand_gain(HEAD, held, HAND))
-    t.drag(PROBE, None, "resize", *corner, by, corner="lower_right")
+    gain = g.hand_gain(HEAD, probe.point(*corner), HAND)
+    by = g.mul(g.add(g.mul(g.qrot(probe.q, (1.0, 0.0, 0.0)), -110 * probe.mpdp), g.mul(g.qrot(probe.q, (0.0, 1.0, 0.0)), 50 * probe.mpdp)), 1 / gain)
+    begin = t.drag(PROBE, None, "resize", *corner, by, corner="lower_right")
     t.look(AWAY)
-    size = g.resized(probe, HEAD, held, HAND, g.add(HAND, by), True, True)
-    size = tuple(2 * round(v / 2) for v in size)
+    size = g.resized(probe, g.mul(g.sub(g.add(HAND, by), begin), gain), True, True)
     t.put_window(PROBE, g.Node(probe.p, probe.q, probe.mpdp, *size))
-    t.stop("resized", [("window", PROBE, *size), ("probe", "size", 2)], shot=True)
+    t.stop("resized", [("window", PROBE, *size), ("fits", *size)], shot=True)
 
     # 9. The palm of the left hand: a button appears beside it, a pinch opens the library in front (5.4, 6.1).
     t.step("parallel", 0, steps=[
@@ -212,41 +247,35 @@ def build():
         [{"do": "wrist", "dur": 20 / RATE, "effector": "hand_left", "yaw_deg": 0, "pitch_deg": 0}]])
     t.frames += 20
     t.look(AWAY)
-    front = t.nodes[PROBE]
-    t.put(PROBE, t.back(PROBE))
-    t.put("bar:" + PROBE, g.bar(t.nodes[PROBE], g.dist(HEAD, front.p)))
+    here = t.step_back()
     t.put("library", library)
     t.stop("home", [("shown", "library")])
-    t.step("wait", 45)  # the windows step back for 0.54 s
+    t.step("wait", 45)  # what is behind it steps back for 0.54 s and pales for 0.72 s
     t.stop("home-still", [], shot=True)
 
     # 10. A second application stands a little nearer in the same row (3.1).
     t.click("library", "app:" + FILES, *g.library_icon(1))
     t.take("library")
-    files = g.window(HEAD, *g.direction(HEAD, library.p), g.row_distance(1), 1280, 800)
+    files = g.window(HEAD, *g.direction(HEAD, library.p), g.row_distance(1), *FIRST)
     t.put_window(FILES, files)
-    # Right after the click: the application is awaited while the recording stands still, so no time has passed for the
-    # other window, however long that takes.
-    t.stop("files", [("window", FILES, 1280, 800), ("shown", "bar:" + FILES), ("hidden", "library")])
+    t.stop("files", [("window", FILES, *FIRST), ("shown", "bar:" + FILES), ("hidden", "library")])  # right after the click, as before
     t.look(AWAY)
-    t.put_window(PROBE, front)
-    t.step("wait", 26)  # which is back within 0.30 s
+    t.nodes.update(here)
+    t.step("wait", 60)  # as before
     t.stop("two", [], shot=True, view=True)
 
     # A window in the hand lets through what is behind it (3.11). It goes back to where it was.
-    held, by = t.nodes["bar:" + FILES].point(*g.BAR_MOVE), (0.03, 0.02, 0.0)
-    t.look_at("bar:" + FILES, *g.BAR_MOVE)
-    t.press("bar:" + FILES, "move", "move")
-    t.grip(1.0)
-    t.step("wait", 4)
-    t.step("carry", 20, effector="hand_right", to=[round(a + b, 6) for a, b in zip(HAND, by)])
+    by = (0.03, 0.02, 0.0)
+    begin = t.hold("bar:" + FILES, "move", "move", *g.BAR_MOVE, by, frames=20)
     t.step("wait", 20)  # it takes 0.24 s
-    t.put_window(FILES, g.moved(files, HEAD, held, HAND, g.add(HAND, by)))
-    t.stop("carried", [], shot=True, seen={FILES: [g.carried(HEAD, t.nodes[FILES])] * 2, PROBE: (1, 1), "dock": (1, 1)})
-    t.step("carry", 20, effector="hand_right", to=list(HAND))
+    t.put_window(FILES, g.moved(files, HEAD, g.BAR_MOVE, begin, g.add(HAND, by)))
+    t.stop("carried", [], shot=True, seen=t.while_held(FILES, PROBE))
+    t.step("carry", 20, effector="hand_right", to=[round(v, 6) for v in begin])
     t.step("wait", 4)
     t.grip(0.0)
+    files = g.moved(files, HEAD, g.BAR_MOVE, begin, begin)  # but it faces the point that it has been turned around
     t.put_window(FILES, files)
+    t.step("carry", 14, effector="hand_right", to=list(HAND))
     t.step("wait", 20)
 
     # 11. Minimised with the bar, brought back from the dock to where it was.
@@ -258,22 +287,29 @@ def build():
     t.look(AWAY)
     t.stop("restored", [("shown", FILES), ("shown", "bar:" + FILES)])
 
-    # 12. The control centre comes from the dock.
+    # 12. The control centre comes from the dock. The first pinch on a window beside it closes it and does nothing else (3.4).
+    control = g.exclusive("control", HEAD, 0, *g.CONTROL, dock)
     t.click("dock", "status", *g.dock_status(dock.w))
     t.look(AWAY)
-    control = g.exclusive("control", HEAD, 0, *g.CONTROL, dock)
+    here = t.step_back()
     t.put("control", control)
-    for name, node in ((PROBE, front), (FILES, files)):
-        t.put(name, t.back(name))
-        t.put("bar:" + name, g.bar(t.nodes[name], g.dist(HEAD, node.p)))
     t.stop("control", [("shown", "control")])
     t.step("wait", 45)
     t.stop("control-still", [], shot=True)
+    t.pinch_beside(PROBE, 100, 300)
+    t.nodes = dict(here)
+    t.step("wait", 26)  # they are back within 0.30 s
+    t.stop("control-gone", [("hidden", "control")])
+
+    # Once more, and closed with its button.
+    t.click("dock", "status", *g.dock_status(dock.w))
+    t.step_back()
+    t.put("control", control)
+    t.step("wait", 40)
+    t.stop("control-again", [("shown", "control")])
     t.click("control", "close", *g.CONTROL_CLOSE)
-    t.take("control")
-    t.put_window(PROBE, front)
-    t.put_window(FILES, files)
-    t.step("wait", 26)
+    t.nodes = dict(here)
+    t.step("wait", 45)
     t.stop("control-closed", [("hidden", "control")], then=[("psl-spacectl", "shell", "space 2")])
 
     # 13. Another space (3.12): the dock and the surroundings of that space (9.11), no window. Back again they stand where they were.
@@ -285,30 +321,29 @@ def build():
     t.stop("space-back", [("shown", PROBE), ("shown", FILES)])
 
     # 14. Two windows become one group (3.13): one of them is held with its bar beside the bar of the other one.
-    held, by = t.nodes["bar:" + FILES].point(*g.BAR_MOVE), (-0.15, 0.05, 0.0)
+    by = (-0.14, 0.08, -0.07)
     assert g.bars_apart(HEAD, t.nodes["bar:" + FILES], t.nodes["bar:" + PROBE]) > 1  # as long as it is there it does not count
-    t.look_at("bar:" + FILES, *g.BAR_MOVE)
-    t.press("bar:" + FILES, "move", "move")
-    t.grip(1.0)
-    t.step("wait", 4)
-    t.step("carry", 40, effector="hand_right", to=[round(a + b, 6) for a, b in zip(HAND, by)])
+    begin = t.hold("bar:" + FILES, "move", "move", *g.BAR_MOVE, by, frames=40)
     t.step("wait", 60)  # it takes 0.75 s
-    t.put_window(FILES, g.moved(files, HEAD, held, HAND, g.add(HAND, by)))
+    t.put_window(FILES, g.moved(files, HEAD, g.BAR_MOVE, begin, g.add(HAND, by)))
     assert g.bars_apart(HEAD, t.nodes["bar:" + FILES], t.nodes["bar:" + PROBE]) < 0.5
-    t.stop("joining", [("around", "none", 0)], seen={FILES: [g.carried(HEAD, t.nodes[FILES])] * 2, PROBE: (1, 1), "dock": (1, 1)})
+    t.stop("joining", [("around", "none", 0)], seen=t.while_held(FILES, PROBE))
     t.grip(0.0)
     t.step("carry", 14, effector="hand_right", to=list(HAND))
     t.take_window(FILES)
+    front = t.nodes[PROBE]  # it stays there, but now both are arranged around the head
+    front = g.Node(front.p, g.facing(HEAD, front.p, False), front.mpdp, front.w, front.h)
+    t.put_window(PROBE, front)
     t.put(FILES, g.beside(HEAD, front, files, 1))  # it was at the right; there is one bar for both
     t.stop("joined", [("hidden", "bar:" + FILES)])
     t.step("wait", 45)  # it slides there within 0.66 s
 
-    # They move together.
-    held, by = t.nodes["bar:" + PROBE].point(*g.BAR_MOVE), (-0.07, 0.02, 0.03)
-    t.drag("bar:" + PROBE, "move", "move", *g.BAR_MOVE, by)
+    # They move together, and are arranged around the point that they have been turned around.
+    by = (-0.03, 0.02, -0.02)
+    begin = t.drag("bar:" + PROBE, "move", "move", *g.BAR_MOVE, by)
     t.look(AWAY)
-    t.put_window(PROBE, g.moved(front, HEAD, held, HAND, g.add(HAND, by)))
-    t.put(FILES, g.beside(HEAD, t.nodes[PROBE], files, 1))
+    t.put_window(PROBE, g.moved(front, HEAD, g.BAR_MOVE, begin, g.add(HAND, by)))
+    t.put(FILES, g.beside(g.pivot(HEAD), t.nodes[PROBE], files, 1))
     t.stop("together", [], shot=True)
 
     # A click on the bar opens its menu (9.6). Taken apart they stay where they are, and each has its own bar again.
@@ -332,7 +367,7 @@ def build():
     t.look(AWAY)
     t.nodes = here
     t.stop("unlocked", [("hidden", "pin"), ("shown", "dock"), ("shown", PROBE), ("shown", FILES)])
-    t.step("wait", 45)
+    t.step("wait", 80)
     t.stop("unlocked-still", [], shot=True)
 
     # 16. The user turns round and holds the crown: everything comes along (6.4).
@@ -369,7 +404,7 @@ def build():
 
     # 18. The cursor is in a field for text now: the keyboard comes by itself (9.8). Chinese is chosen, the pinyin is
     # spelled, and the word above the keys is taken.
-    t.put("keyboard", g.keyboard(HEAD, t.nodes[PROBE], t.nodes["bar:" + PROBE]))
+    t.put("keyboard", g.keyboard(HEAD, t.head_yaw, t.nodes[PROBE], t.nodes["bar:" + PROBE]))
     t.stop("keyboard", [("shown", "keyboard")])
     t.step("wait", 26)
     t.stop("keyboard-still", [], shot=True)
@@ -398,9 +433,29 @@ def build():
     t.step("wait", 26)
     t.stop("scenery-full", [], shot=True, around=("lake", front, 1),
            then=[("psl-spacectl", "shell", "set environment none"), ("psl-spacectl", "crown", "-1")])
+
+    # 20. Another corner is pulled out so far that the window does not fit into the swapchains of the beginning any more (8.4). The
+    # hand stands still before it lets go: the application has got its size by then, and beside the corner there is the drop (3.3).
+    probe = t.nodes[PROBE]
+    t.head_yaw = round(g.direction(HEAD, probe.p)[0], 1)  # so that all of it can be seen
+    t.step("turn", 40, yaw_deg=t.head_yaw)
+    t.stop("scenery-gone", [("around", "none", 0)])
+    corner = (-5, probe.h + 5)
+    gain = g.hand_gain(HEAD, probe.point(*corner), HAND)
+    by = g.mul(g.add(g.mul(g.qrot(probe.q, (1.0, 0.0, 0.0)), -(WIDE - probe.w) / 2 * probe.mpdp), g.mul(g.qrot(probe.q, (0.0, 1.0, 0.0)), -40 * probe.mpdp)), 1 / gain)
+    begin = t.hold(PROBE, None, "resize", *corner, by, corner="lower_left")
+    t.step("wait", 16)  # its size changes every 0.2 s
+    size = g.resized(probe, g.mul(g.sub(g.add(HAND, by), begin), gain), False, True)
+    probe = g.Node(probe.p, probe.q, probe.mpdp, *size)
+    t.put_window(PROBE, probe)
+    t.put("corner", g.drop(probe, t.nodes["bar:" + PROBE], False, True))
+    t.stop("wide", [("window", PROBE, *size), ("fits", *size)], shot=True, seen={**t.while_held(PROBE), "corner": (1, 1)})
+    t.grip(0.0)
+    t.take("corner")
+    t.look(AWAY)
     t.head_yaw = front  # what starts again after this puts the dock in front of the head
     t.step("turn", 40, yaw_deg=front)
-    t.stop("end", [("around", "none", 0)])
+    t.stop("end")
     return t
 
 

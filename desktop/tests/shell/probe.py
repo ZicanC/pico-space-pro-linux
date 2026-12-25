@@ -15,7 +15,7 @@ def say(**what):
     log.write(json.dumps(what) + "\n")
 
 
-def draw(*_):
+def draw():
     rows, cols, w, h = struct.unpack("HHHH", fcntl.ioctl(0, termios.TIOCGWINSZ, b"\0" * 8))
     left = cols // 2
     lines = []
@@ -27,7 +27,7 @@ def draw(*_):
     say(type="size", rows=rows, cols=cols, w=w, h=h)
 
 
-def text_field(*_):
+def text_field():
     """SIGUSR1: from now on (or no longer) this is a place to write: the input method is told, and what arrives is shown."""
     global writing
     writing = not writing
@@ -38,8 +38,14 @@ def text_field(*_):
 writing = False
 old = termios.tcgetattr(0)
 tty.setraw(0)
-signal.signal(signal.SIGWINCH, draw)
-signal.signal(signal.SIGUSR1, text_field)
+# A signal may come in the middle of a write, and there Python does not let anybody write: it would end this program. So the loop
+# below does what is to be done, and all that a signal does is to wake it.
+does = {signal.SIGWINCH: draw, signal.SIGUSR1: text_field}
+woken, wake = os.pipe()
+os.set_blocking(wake, False)
+signal.set_wakeup_fd(wake)
+for number in does:
+    signal.signal(number, lambda *_: None)
 # The title; all mouse events, in pixels; no input method, so that the keyboard of the shell only comes when it is called.
 sys.stdout.write("\033]2;Probe\007\033[?1003h\033[?1006h\033[?1016h\033[?737769l")
 draw()
@@ -47,7 +53,11 @@ buf = b""
 mouse = re.compile(rb"\033\[<(\d+);(-?\d+);(-?\d+)([Mm])")
 try:
     while True:
-        if not select.select([0], [], [])[0]:
+        ready = select.select([0, woken], [], [])[0]
+        if woken in ready:
+            for number in os.read(woken, 64):
+                does[number]()
+        if 0 not in ready:
             continue
         got = os.read(0, 4096)
         if not got:

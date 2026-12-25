@@ -199,7 +199,7 @@ mkdir -p $HOME/Documents $HOME/Downloads $HOME/Pictures
 if [ "${SCENARIO:-replay}" = mr ]; then mr_steps; exit 0; fi
 # 这个场景里的终端不跑 shell，跑一个 cat：打进来的每一行写进 /tmp/typed.txt（检查虚拟键盘用）。其它两个应用和默认的一样
 cat > /tmp/apps-replay.conf <<'C'
-browser|netsurf-gtk3|1280x800|netsurf-gtk3 file:///usr/share/psl/desktop/start/index.html
+browser|netsurf-gtk3|1280x800|netsurf-gtk3 file:///usr/share/psl/desktop/start/blocks.html
 terminal|psl-terminal|1024x768|foot --app-id psl-terminal -e sh -c 'echo psl-desktop test: typed lines go to /tmp/typed.txt; exec cat > /tmp/typed.txt'
 files|thunar|1024x768|thunar
 C

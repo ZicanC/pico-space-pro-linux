@@ -13,7 +13,7 @@
 # 步骤：shell-unit、container-parts、container-around、container-shell、qemu-shell 是外壳的（docs/05-shell.md），container-layers 只测运行时怎样画图层，
 # 不启动桌面；其余到 qemu-replay 是第一、二阶段的，
 # container-mr、qemu-replay-lease、qemu-mr、qemu-mr-lease 是第三阶段加的。
-# 两个 MR 的 QEMU 场景和租约上的回放很慢（软件渲染下一帧几十秒到一分多钟），整轮要两个小时左右。
+# QEMU 场景很慢（软件渲染，一帧要十几秒到一分多钟）：qemu-shell 将近一小时，两个回放各一刻多钟；container-parts 约半小时。整轮要两个半小时左右。
 source "$(dirname "$0")/env.sh"
 FORCE=; LIST=0
 for a in "$@"; do case "$a" in --force) FORCE=--force;; --list) LIST=1;; *) die "未知参数 $a";; esac; done
@@ -72,7 +72,8 @@ static_checks() {   # 不需要容器的检查：脚本语法、锁文件覆盖�
   for f in "$DESK_DIR"/run-all.sh "$DESK_DIR"/env.sh "$DESK_DIR"/*/*.sh "$DESK_DIR"/*/in-container/*.sh "$DESK_DIR"/tests/guest/*.sh "$DESK_DIR"/tests/shell/*.sh \
            "$DESK_DIR"/pkgs/psl-desktop/psl-desktopctl "$DESK_DIR"/pkgs/psl-desktop/psl-desktop-session "$DESK_DIR"/pkgs/psl-desktop/psl-launcher-menu \
            "$DESK_DIR"/pkgs/psl-desktop/psl-settings-menu "$DESK_DIR"/pkgs/psl-desktop/psl-notify-hook "$DESK_DIR"/pkgs/psl-desktop/settings.sh \
-           "$DESK_DIR"/pkgs/psl-desktop/displays.sh "$DESK_DIR"/pkgs/psl-desktop/psl-app-run \
+           "$DESK_DIR"/pkgs/psl-desktop/displays.sh "$DESK_DIR"/pkgs/psl-desktop/psl-app-run "$DESK_DIR"/pkgs/psl-desktop/psl-browser \
+           "$DESK_DIR"/pkgs/psl-desktop/psl-terminal \
            "$DESK_DIR"/pkgs/psl-desktop/check-layout.sh "$DESK_DIR"/pkgs/psl-desktop/check-settings.sh "$DESK_DIR"/pkgs/psl-desktop/check-shell.sh \
            "$DESK_DIR"/pkgs/psl-desktop/PKGBUILD "$DESK_DIR"/pkgs/psl-desktop-tests/PKGBUILD; do
     bash -n "$f" || { echo "语法错误：$f"; rc=1; }; n=$((n+1))

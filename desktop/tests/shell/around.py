@@ -142,9 +142,11 @@ def told():
         return [e["on"] for e in map(json.loads, (l for l in f if l.endswith("\n"))) if e["type"] == "safety"]
 
 
-until(lambda: visible("dock"), "程序坞")
+until(lambda: visible("dock") and visible("library"), "程序坞，和没有窗口时自己打开的主页")
+dock = nodes()["dock"]["p"]             # no time goes by before the recording starts: the open panel has not pushed it back yet (3.4)
 rep.check(state().get("can") == "yes" and state()["scenery"] == "none", "能画环境，开始时没有环境", line())
 play(STANDS, True)
+rep.check(visible("library") and nodes()["dock"]["p"] != dock, "主页开着，程序坞在后退", "%s，原处 %s" % (nodes()["dock"]["p"], dock))
 Shot("none", START).check("没有环境，沉浸度是 0：四周都是房间", "none", least=(0, 0, 2000))
 
 ctl("shell", "set environment lake")
@@ -158,11 +160,11 @@ ctl("crown", 1)
 there("lake", 180)
 Shot("all", START).check("转旋钮到头：四周都是环境，一点房间也看不到", "lake", START[1], 1, (2000, 0, 0))
 
-dock = nodes()["dock"]["p"]
 play(WALKED)
 there("lake", 99 * FACTOR)
 rep.check(told() == [True] and visible("toast"), "走开 0.95 米：说一次走远了，外壳有提示", "%s，提示%s" % (told(), "看得见" if visible("toast") else "看不见"))
-rep.check(" immersion=1.000 " in ctl("status") and nodes()["dock"]["p"] == dock, "设置的沉浸度没有变，程序坞没有动", line())
+rep.check(" immersion=1.000 " in ctl("status") and not visible("library") and nodes()["dock"]["p"] == dock,
+          "设置的沉浸度没有变；主页关掉了，程序坞回到原处", "%s；程序坞 %s" % (line(), nodes()["dock"]["p"]))
 shot = Shot("away", THERE)
 shot.check("环境合拢到沉浸度 %.2f 的大小，正面不变，四周露出房间" % FACTOR, "lake", START[1], FACTOR, (100, 100, 500))
 shot.check("反向：不算安全圈，判失败", "lake", START[1], 1, wrong=True)

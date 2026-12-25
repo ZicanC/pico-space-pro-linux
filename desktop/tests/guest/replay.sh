@@ -182,7 +182,7 @@ cp $REC/desk-drag/manifest.json "$RES/recording-manifest.json"; cp $REC/desk-dra
 uenv mkdir -p /home/psl/Documents /home/psl/Downloads /home/psl/Pictures
 # 这个场景里的终端跑一个 cat：打进来的每一行写进 /tmp/typed.txt（检查虚拟键盘用）
 cat > /tmp/apps-replay.conf <<'C'
-browser|netsurf-gtk3|1280x800|netsurf-gtk3 file:///usr/share/psl/desktop/start/index.html
+browser|netsurf-gtk3|1280x800|netsurf-gtk3 file:///usr/share/psl/desktop/start/blocks.html
 terminal|psl-terminal|1024x768|foot --app-id psl-terminal -e sh -c 'echo psl-desktop test: typed lines go to /tmp/typed.txt; exec cat > /tmp/typed.txt'
 files|thunar|1024x768|thunar
 C

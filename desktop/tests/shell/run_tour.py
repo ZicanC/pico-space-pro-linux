@@ -79,6 +79,11 @@ def probe_count(what):
     return n
 
 
+def probe_size():
+    """What the terminal has told the probe last: its size in pixels, whole cells"""
+    return next(((e["w"], e["h"]) for e in reversed(read(probe_file)) if e.get("type") == "size"), (0, 0))
+
+
 def typed():
     """The text that the probe has got from a keyboard"""
     return b"".join(e["bytes"].encode("latin-1") for e in read(probe_file) if e.get("type") == "key").decode("utf-8", "replace")
@@ -97,6 +102,8 @@ def met(cond):
         return bool(hover) and hover[-1].get("object") == args[0] and hover[-1].get("region") == args[1]
     if kind == "probe":
         return probe_count(args[0]) >= args[1]
+    if kind == "fits":  # less than a cell is missing
+        return all(abs(a - b) <= 40 for a, b in zip(probe_size(), args))
     if kind == "typed":
         return typed() == args[0]
     if kind in ("loaded", "around"):  # the picture args[0], or none
