@@ -5,6 +5,11 @@
 #   /usr/bin/psl-shell         外壳：主页、程序坞、控制中心、窗口条这些面板（docs/05-shell.md），图标在 /usr/share/psl/shell/icons
 #   /usr/lib/psl-desktop/psl-pinyin   中文输入：把拼音变成词，外壳的键盘用；它自己的数据在 /usr/share/psl/pinyin
 #   /usr/share/applications/psl-settings.desktop   设置应用（psl-shell --settings）
+#   /usr/share/applications/psl-browser.desktop、mimeapps.list   别的程序要打开网页和图片时，也用下面的 psl-browser
+#   /usr/lib/psl-desktop/psl-browser   外壳里的浏览器：带着本机的起始页（/usr/share/psl/desktop/start）启动 NetSurf，psl-browser-words.so 补上它对话框里的字，
+#                                      告诉输入法光标在网页的哪个输入框里
+#   /usr/lib/psl-desktop/psl-terminal   外壳里的终端：启动 foot，四边留一点空；/usr/bin/xdg-terminal-exec 是它，别的程序按这个名字找终端
+#   /usr/share/psl/desktop/xdg/Thunar/uca.xml   文件管理器菜单里的“在这里打开终端”
 #   /etc/psl/desktop/desktop.env     用外壳还是旧规则
 #   /etc/psl/desktop/shell.conf      外壳的默认设置
 #   /etc/psl/compositor/sway.d/      sway 的按键：50-psl-desktop.conf 旧规则，60-psl-shell.conf 外壳
@@ -16,7 +21,7 @@
 # 构建：desktop/pkgs/build-pkgs.sh
 pkgname=psl-desktop
 pkgver=0.1.0
-pkgrel=12
+pkgrel=13
 pkgdesc='PICO Space Linux spatial desktop: Wayland windows as OpenXR quad layers'
 arch=('aarch64')
 license=('BSL-1.0')
@@ -35,6 +40,8 @@ optdepends=('adobe-source-han-sans-cn-fonts: 外壳和应用的中文，没有�
             'wireplumber: 控制中心里的音量（wpctl）'
             'alsa-utils: 没有 PipeWire 时的音量（amixer）'
             'adwaita-icon-theme: 通知里按名字给的图标')
+provides=('xdg-terminal-exec')
+conflicts=('xdg-terminal-exec')
 backup=('etc/psl/desktop/apps.conf' 'etc/psl/desktop/launcher.conf' 'etc/psl/desktop/default-layout'
         'etc/psl/desktop/desktop.env' 'etc/psl/desktop/shell.conf')
 source=()
@@ -54,7 +61,7 @@ check() {
 package() {
   install -Dm755 -t "$pkgdir/usr/bin" "$srcdir/build/psl-spaced" "$srcdir/build/psl-spacectl" "$srcdir/build/psl-shell"
   install -Dm644 -t "$pkgdir/usr/share/psl/shell/icons" "$(_src)"/psl-shell/icons/*.svg
-  install -Dm755 -t "$pkgdir/usr/lib/psl-desktop" "$srcdir/build/psl-pinyin"
+  install -Dm755 -t "$pkgdir/usr/lib/psl-desktop" "$srcdir/build/psl-pinyin" "$srcdir/build/psl-browser-words.so"
   install -Dm644 -t "$pkgdir/usr/share/psl/pinyin" "$(_src)"/psl-pinyin/data/*.yaml
   install -Dm644 -t "$pkgdir/usr/share/psl/pinyin/opencc" "$(_src)"/psl-pinyin/data/opencc/*
   cd "$startdir"
@@ -64,6 +71,9 @@ package() {
   install -Dm755 psl-settings-menu "$pkgdir/usr/lib/psl-desktop/psl-settings-menu"
   install -Dm755 psl-notify-hook "$pkgdir/usr/lib/psl-desktop/psl-notify-hook"
   install -Dm755 psl-app-run "$pkgdir/usr/lib/psl-desktop/psl-app-run"
+  install -Dm755 psl-browser "$pkgdir/usr/lib/psl-desktop/psl-browser"
+  install -Dm755 psl-terminal "$pkgdir/usr/lib/psl-desktop/psl-terminal"
+  ln -s ../lib/psl-desktop/psl-terminal "$pkgdir/usr/bin/xdg-terminal-exec" # GLib 不认识 foot，认识这个名字
   install -Dm644 -t "$pkgdir/usr/lib/psl-desktop" settings.sh displays.sh
   install -Dm644 -t "$pkgdir/etc/psl/desktop" desktop.env shell.conf
   install -Dm644 launcher.conf "$pkgdir/etc/psl/desktop/launcher.conf"
@@ -72,10 +82,13 @@ package() {
   install -Dm644 sway-desktop.conf "$pkgdir/etc/psl/compositor/sway.d/50-psl-desktop.conf"
   install -Dm644 sway-shell.conf "$pkgdir/etc/psl/compositor/sway.d/60-psl-shell.conf"
   install -Dm644 start-page.html "$pkgdir/usr/share/psl/desktop/start/index.html"
+  install -Dm644 start-blocks.html "$pkgdir/usr/share/psl/desktop/start/blocks.html"
+  install -Dm644 search-engines "$pkgdir/usr/share/psl/desktop/netsurf/SearchEngines"
+  install -Dm644 thunar-actions.xml "$pkgdir/usr/share/psl/desktop/xdg/Thunar/uca.xml"
   install -Dm644 fonts.conf "$pkgdir/usr/share/fontconfig/conf.avail/60-psl-desktop.conf"
   install -d "$pkgdir/usr/share/fontconfig/conf.default" # fontconfig 的 pacman 钩子按这里的链接启用
   ln -s ../conf.avail/60-psl-desktop.conf "$pkgdir/usr/share/fontconfig/conf.default/60-psl-desktop.conf"
-  install -Dm644 -t "$pkgdir/usr/share/applications" psl-settings.desktop
+  install -Dm644 -t "$pkgdir/usr/share/applications" psl-settings.desktop psl-browser.desktop mimeapps.list
   install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/apps" psl-settings.svg
   install -Dm644 -t "$pkgdir/usr/lib/systemd/user" psl-desktop.service psl-desktop-apps.service psl-shell.service psl-desktop.target
 }

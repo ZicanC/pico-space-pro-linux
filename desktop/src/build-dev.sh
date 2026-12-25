@@ -1,5 +1,5 @@
 #!/bin/bash
-# 把 psl-spaced、psl-spacectl、psl-shell 和 psl-pinyin 编到指定目录。正式构建（pkgs/psl-desktop/PKGBUILD）、测试和模拟器的调试模式用的都是它。
+# 把 psl-spaced、psl-spacectl、psl-shell、psl-pinyin 和 psl-browser-words.so 编到指定目录。正式构建（pkgs/psl-desktop/PKGBUILD）、测试和模拟器的调试模式用的都是它。
 # 用法：build-dev.sh <源码目录 desktop/src> <输出目录>。编译选项可以用 CFLAGS 换。
 # psl-pinyin 要 librime 和 LevelDB 的头文件，没有就不编它：外壳照样能用，只是不能打中文。
 set -euo pipefail
@@ -37,6 +37,8 @@ C="-std=c11 -Wall -Wextra -Werror -I$G $(pkg-config --cflags $SPACED_LIBS $SHELL
   cc $CFLAGS -o "$OUT/psl-spaced" "$OUT"/obj/psl-spaced/*.o $(pkg-config --libs $SPACED_LIBS) -lm -pthread
   cc $CFLAGS -o "$OUT/psl-shell" "$OUT"/obj/psl-shell/*.o $(pkg-config --libs $SHELL_LIBS) -lm
   cc $CFLAGS -o "$OUT/psl-spacectl" "$OUT"/obj/psl-spacectl/*.o
+  # 只在 NetSurf 里面用，GTK 的函数到那里才找，所以不用 GTK 的头文件和库
+  cc $CFLAGS -std=c11 -Wall -Wextra -Werror -fPIC -shared -o "$OUT/psl-browser-words.so" "$SRC"/psl-browser/*.c $(pkg-config --cflags --libs gobject-2.0 pangocairo) -ldl
   if [ -n "$PINYIN" ]; then
     cc $CFLAGS -o "$OUT/psl-pinyin" "$OUT"/obj/psl-pinyin/*.o $(pkg-config --libs xkbcommon) -ldl   # 两个库在运行时才找
   else

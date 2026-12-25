@@ -25,6 +25,7 @@ if [ -S "$XDG_RUNTIME_DIR/systemd/private" ]; then
        -p TimeoutStopSec=10 -- "${app[@]}")
 fi
 cd "${HOME:-/}" || cd /
-env -i "${vars[@]}" ${XDG_ACTIVATION_TOKEN:+"XDG_ACTIVATION_TOKEN=$XDG_ACTIVATION_TOKEN" "DESKTOP_STARTUP_ID=$XDG_ACTIVATION_TOKEN"} \
+dirs=/etc/xdg; for v in "${vars[@]}"; do case $v in XDG_CONFIG_DIRS=?*) dirs=${v#*=} ;; esac; done
+env -i "${vars[@]}" XDG_CONFIG_DIRS="/usr/share/psl/desktop/xdg:$dirs" ${XDG_ACTIVATION_TOKEN:+"XDG_ACTIVATION_TOKEN=$XDG_ACTIVATION_TOKEN" "DESKTOP_STARTUP_ID=$XDG_ACTIVATION_TOKEN"} \
   GDK_BACKEND=wayland NO_AT_BRIDGE=1 "${app[@]}" > "$log" 2>&1 < /dev/null
 echo $? > "$run/status.new" && mv "$run/status.new" "$run/status"

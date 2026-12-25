@@ -1,0 +1,8 @@
+#!/bin/sh
+# psl-terminal [参数…]：打开 foot。外壳里的终端就是它（docs/05-shell.md 10.3），Terminal=true 的程序也在它里面开。和直接运行 foot 的差别：
+#   四边留 12 dp 的空：窗口的角是圆的，不留的话第一行头两个字看不见
+# 用户在 foot.ini 里自己定过的，照他定的
+ini=${XDG_CONFIG_HOME:-${HOME:-}/.config}/foot/foot.ini
+[ -r "$ini" ] || ini=/etc/xdg/foot/foot.ini   # foot 自己也这样找
+grep -qs '^[[:space:]]*pad[[:space:]]*=' "$ini" || set -- --override=pad=12x12 "$@"
+exec foot "$@"

@@ -1,0 +1,41 @@
+#!/bin/bash
+# psl-browser [地址…]：打开 NetSurf。外壳里的浏览器就是它（docs/05-shell.md 10.3）。和直接运行 netsurf 的差别：
+#   没有给地址时，还有新开的标签页里，是本机的起始页
+#   用户没有要什么的时候，什么也不去网上拿：NetSurf 自己的那张搜索引擎的表，一启动就去拿图标，所以换成我们的一张
+#   下载的文件放在单独的文件夹里，在 ~/.config/user-dirs.dirs 里别的程序也查得到
+#   对话框、菜单和按钮上的字跟着语言走，捏网页里的输入框会出来键盘，能打中文（psl-browser-words.so）
+# 用户在 NetSurf 的首选项里自己定过的，照他定的
+set -u
+LIB=${PSL_DESKTOP_LIB:-/usr/lib/psl-desktop}
+DATA=${PSL_BROWSER_DATA:-/usr/share/psl/desktop}
+START=$DATA/start/index.html
+CONFIG=${XDG_CONFIG_HOME:-${HOME:?没有 HOME}/.config}
+DIRS=$CONFIG/user-dirs.dirs
+
+# 下载到哪里：user-dirs.dirs 里写着的；没有写就用已经有的“下载”或 Downloads，都没有就按语言建一个
+# shellcheck disable=SC2016  # 文件里写的就是 $HOME 这几个字
+download_dir() {
+  local dir name
+  # 值写在双引号里，以 $HOME 或者 / 开头，反斜杠后面的那个字是它自己（\"、\\、\$、\`）
+  dir=$(sed -nE '/^[[:space:]]*XDG_DOWNLOAD_DIR[[:space:]]*=[[:space:]]*"(\$HOME[/"]|\/)/{s/^[^"]*"(([^"\\]|\\.)*)".*/\1/;s/\\(.)/\1/g;p;}' "$DIRS" 2>/dev/null | tail -n1)
+  case "$dir" in '$HOME'*) echo "$HOME${dir#'$HOME'}"; return ;; /*) echo "$dir"; return ;; esac
+  case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in zh*) name=下载 ;; *) name=Downloads ;; esac
+  for dir in 下载 Downloads; do [ ! -d "$HOME/$dir" ] || { name=$dir; break; }; done
+  if [ ! -e "$DIRS" ] && mkdir -p "$CONFIG"; then
+    # 先写在旁边：盘满了就不留下空的一个，有了它以后就不会再写
+    if printf 'XDG_DOWNLOAD_DIR="$HOME/%s"\n' "$name" > "$DIRS.new"; then mv "$DIRS.new" "$DIRS"; else rm -f "$DIRS.new"; fi
+  fi
+  echo "$HOME/$name"
+}
+# 用户自己定过这一项没有
+chosen() { grep -qs "^$1:." "$CONFIG/netsurf/Choices" "$HOME/.netsurf/Choices"; }
+
+export NETSURFRES=${NETSURFRES:-$DATA/netsurf}   # 先在这里找它的文件；用户自己的（~/.config/netsurf）还排在前面
+args=()
+[ ! -r "$START" ] || chosen homepage_url || args+=("--homepage_url=file://$START")
+dir=$(download_dir)
+if ! chosen downloads_directory && mkdir -p "$dir" && [ -w "$dir" ]; then args+=("--downloads_directory=$dir"); fi
+if [ -r "$LIB/psl-browser-words.so" ]; then
+  export LD_PRELOAD="$LIB/psl-browser-words.so${LD_PRELOAD:+:$LD_PRELOAD}" GTK_MODULES="$LIB/psl-browser-words.so${GTK_MODULES:+:$GTK_MODULES}"
+fi
+exec netsurf-gtk3 "${args[@]}" "$@"

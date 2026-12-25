@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- /usr/share/psl/desktop/xdg/Thunar/uca.xml —— 文件管理器菜单里外加的项目（docs/05-shell.md 10.3）。Thunar 自带的那一份靠 xfce4-settings
+     找终端，这里没有装它，点了只会报错。psl-app-run 让 Thunar 先找到这一份；用户在 Thunar 里自己改过的，记在 ~/.config/Thunar/uca.xml，还排在前面 -->
+<actions>
+  <action>
+    <icon>utilities-terminal</icon>
+    <patterns>*</patterns>
+    <name>Open Terminal Here</name>
+    <name xml:lang="zh_CN">在这里打开终端</name>
+    <command>/usr/lib/psl-desktop/psl-terminal --working-directory=%f</command>
+    <description>Opens a terminal in this folder</description>
+    <description xml:lang="zh_CN">打开一个终端，从这个文件夹开始</description>
+    <directories/>
+  </action>
+</actions>

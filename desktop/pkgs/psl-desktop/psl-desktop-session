@@ -53,7 +53,7 @@ notify_start() {
     [ -n "$out" ] || { say "通知：建了虚拟输出但找不到它"; return 0; }
   fi
   # 排在应用的输出（32768 + n × 8192，n 最大 14）和启动器开的输出（n 从 17 起）之间
-  swaymsg -- output "$out" mode "${NOTE_W}x${NOTE_H}" position $((32768 + 15 * 8192)) 0 scale 1 >/dev/null || say "通知：输出 ${out} 设不上 ${NOTE_W}x${NOTE_H}"
+  swaymsg -- output "$out" mode "${NOTE_W}x${NOTE_H}" position 0 $((32768 + 15 * 8192)) scale 1 >/dev/null || say "通知：输出 ${out} 设不上 ${NOTE_W}x${NOTE_H}"
   swaymsg "workspace desk-notifications output $out" >/dev/null
   echo "$out" > "$DIR/notify-output"
   # 一次显示一条，占满这个输出的宽度；默认 10 秒后消失（应用可以自己指定时间）
@@ -110,8 +110,9 @@ shell_next() {
 }
 keys() {
   if [ -e "$DIR/shell-session" ]; then
-    # 重读配置的 sway 也忘掉了 mouse_warping，和每个虚拟指针属于哪块显示器（点按会落到别的窗口里）
+    # 重读配置的 sway 也忘掉了 mouse_warping、虚拟显示器的位置，和每个虚拟指针属于哪块显示器（点按会落到别的窗口里）
     swaymsg -q "mouse_warping none; mode $(shell_keys)"
+    displays_back
     ctl pointers >/dev/null
   elif [ "$(shell_keys)" = psl-shut ] && shell_next; then
     # sway 刚起来。到会话开始为止是旧规则的按键，它们能打开终端
@@ -185,8 +186,8 @@ start() {
       out=$(outputs | grep -vxF -- "$before" | head -n1)
       [ -n "$out" ] || { say "建了虚拟输出但找不到它"; exit 1; }
     fi
-    # 虚拟输出排在头显输出和虚拟桌面的右边，互不重叠
-    swaymsg -- output "$out" mode "${w}x${h}" position $((32768 + n * 8192)) 0 scale 1 >/dev/null \
+    # 虚拟输出排在头显输出和虚拟桌面的下面，互不重叠。左边都是 0，原因见 displays.sh
+    swaymsg -- output "$out" mode "${w}x${h}" position 0 $((32768 + n * 8192)) scale 1 >/dev/null \
       || say "输出 ${out} 设不上 ${w}x${h}"
     swaymsg "workspace desk-$id output $out" >/dev/null
     # 条件是正则，要写成整串匹配：不然 psl-terminal 也会匹配启动器开的 psl-terminal-2-…

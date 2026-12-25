@@ -1,0 +1,13 @@
+# 从别的程序里打开网页和图片时用的（mimeapps.list），不在主页上：主页上的浏览器是 netsurf.desktop，它的命令由外壳换成同一个
+[Desktop Entry]
+Type=Application
+Name=Browser
+Name[zh_CN]=浏览器
+Comment=Shows a page or a picture
+Comment[zh_CN]=打开网页和图片
+Exec=/usr/lib/psl-desktop/psl-browser %u
+TryExec=netsurf-gtk3
+Icon=netsurf
+Terminal=false
+NoDisplay=true
+StartupWMClass=netsurf-gtk3

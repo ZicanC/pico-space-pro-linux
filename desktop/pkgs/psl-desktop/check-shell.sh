@@ -27,6 +27,7 @@ while IFS= read -r line; do
     language) re='auto|zh|en' ;;
     keyboard) re='auto|asked' ;;
     typing) re='auto|zh|en' ;;
+    keyboard_distance) re='0\.[3-9][0-9]*|1(\.0+)?' ;;
     environment) re='none|lake|clouds|night|studio' ;;
     picture) re='window|view' ;;
     dock|hidden|first|hide) re='([A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*)?' ;;
@@ -37,7 +38,7 @@ while IFS= read -r line; do
   [[ $value =~ ^($re)$ ]] || fail "shell.conf：${key} 的值不对：$value"
   V[$key]=$value; ok
 done < <(lines "$D/shell.conf")
-[ "${#V[@]}" = 20 ] || fail "shell.conf 应当把 20 个键都写出来，现在有 ${#V[@]} 个"; ok
+[ "${#V[@]}" = 21 ] || fail "shell.conf 应当把 21 个键都写出来，现在有 ${#V[@]} 个"; ok
 for app in ${V[dock]//,/ } ${V[first]//,/ }; do
   case ",${V[hide]}," in *",$app,"*) fail "shell.conf：${app} 既要显示又列在 hide 里" ;; esac
 done; ok
@@ -63,6 +64,15 @@ ours="(${keys[0]}$(printf '|%s' "${keys[@]:1}"))"
 odd=$(grep -vE "^[[:space:]]*bindsym (--(release|no-repeat|inhibited|locked) )*$ours(\+$ours)? exec (\"psl-spacectl [^\"]*\"|psl-spacectl [^;]*)\$" "$T/psl-shut" \
   | grep -vE '^[[:space:]]*bindsym --whole-window (button[1-9]|BTN_FORWARD|BTN_BACK|BTN_TASK) nop$' || true)
 [ -z "$odd" ] || fail "sway-shell.conf：这些不能放在 psl-shut 里：$odd"; ok
+# 平时 Esc 是应用的：有面板开着时才由外壳绑上（10.4）
+odd=$(grep -E '^[[:space:]]*bind(sym|code) (--[a-z-]+ )*(Escape|9) ' "$T/psl-shell" || true)
+[ -z "$odd" ] || fail "sway-shell.conf：Esc 不能写在 psl-shell 里：$odd"; ok
+# 浏览器的搜索引擎：名字、主机、地址（%s 是要搜的词）、图标。图标要是在网上，浏览器一打开就会去拿（10.3）
+odd=$(grep -vE '^[^|]+\|[^|]+\|https://[^|%]*%s\|resource:[^|]+\|$' "$D/search-engines" || true)
+[ -z "$odd" ] || fail "search-engines：写错了，或者图标不在本机：$odd"; ok
+# 网页和图片用什么打开：写错一行，那一种就悄悄换成 NetSurf 自己的启动脚本
+odd=$(lines "$D/mimeapps.list" | grep -vE '^(\[Default Applications\]|[a-z-]+/[a-z+-]+=psl-browser\.desktop)$' || true)
+[ -z "$odd" ] || fail "mimeapps.list：写错了：$odd"; ok
 for button in button{1..9} BTN_FORWARD BTN_BACK BTN_TASK; do
   grep -qE "^[[:space:]]*bindsym --whole-window $button nop\$" "$T/psl-shut" || fail "sway-shell.conf，psl-shut：没有挡住鼠标的 $button"
 done; ok

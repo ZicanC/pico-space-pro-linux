@@ -1,14 +1,47 @@
 <!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>PICO Space Linux</title>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>起始页 Start page</title>
+<!-- 浏览器的起始页，装在 /usr/share/psl/desktop/start/index.html。NetSurf 要看得懂：不用脚本，样式只用最老的那些。
+     这一页自己什么也不去网上拿。 -->
 <style>
-html,body{margin:0;padding:0;background:#102040;}
-.c{display:block;float:left;width:25%;height:200px;}
-h1{color:#ffffff;font-size:40px;margin:20px;font-family:sans-serif;clear:both;padding-top:20px;}
-p{color:#c0c0c0;margin:20px;font-size:24px;font-family:sans-serif;}
-</style></head>
+html, body { margin: 0; padding: 0; background: #14201f; color: #f1f3f2; font-family: sans-serif; }
+table { margin: 0 auto; border-spacing: 0; }
+td { padding: 0; }
+#search { padding-top: 88px; }
+#q { box-sizing: border-box; width: 587px; height: 64px; padding: 0 20px; font-size: 28px; color: #14201f; background: #f1f3f2; border: 0; }
+#go { box-sizing: border-box; width: 192px; margin-left: 12px; padding: 17px 0; font-size: 24px; line-height: 30px; color: #f1f3f2; background: #1f5fbf; border: 0; }
+#sites { margin-top: 56px; }
+#sites td { padding: 12px; }
+#sites a { display: block; width: 248px; height: 152px; color: #f1f3f2; background: #2a3b38; text-decoration: none; text-align: center; }
+#sites a:hover { background: #3d524e; }
+b { display: block; padding-top: 20px; font-size: 44px; line-height: 56px; }
+span { display: block; padding-top: 8px; font-size: 22px; line-height: 30px; }
+small { display: block; font-size: 16px; line-height: 22px; color: #c9d4d0; }
+p { margin: 48px 0 32px 0; text-align: center; font-size: 18px; line-height: 28px; color: #c9d4d0; }
+</style>
+</head>
 <body>
-<div class="c" style="background:#ff0000"></div><div class="c" style="background:#00ff00"></div><div class="c" style="background:#0000ff"></div><div class="c" style="background:#ffff00"></div>
-<h1>PICO Space Linux</h1>
-<p>这是空间桌面里浏览器的起始页，保存在本机，不需要网络。<br><span lang="en">The start page of the browser in the spatial desktop. It is kept on this device and needs no network.</span></p>
-<p>上面四个色块依次是红、绿、蓝、黄。<br><span lang="en">The four blocks above are red, green, blue and yellow.</span></p>
-</body></html>
+<form id="search" action="https://html.duckduckgo.com/html/" method="get">
+<table><tr>
+<td><input id="q" type="text" name="q"></td>
+<td><input id="go" type="submit" value="搜索 Search"></td>
+</tr></table>
+</form>
+<table id="sites">
+<tr>
+<td><a href="https://zh.wikipedia.org/"><b>维</b><span>维基百科</span><small>Wikipedia</small></a></td>
+<td><a href="https://www.baidu.com/"><b>百</b><span>百度</span><small>Baidu</small></a></td>
+<td><a href="https://cn.bing.com/"><b>必</b><span>必应</span><small>Bing</small></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/"><b>G</b><span>代码</span><small>GitHub</small></a></td>
+<td><a href="https://wiki.archlinux.org/"><b>A</b><span>系统文档</span><small>ArchWiki</small></a></td>
+<td><a href="https://wttr.in/"><b>天</b><span>天气</span><small>Weather, wttr.in</small></a></td>
+</tr>
+</table>
+<p>这一页在本机上，不用网络。搜索交给 DuckDuckGo，按下以后才联网。<br>
+This page is on this device and needs no network. DuckDuckGo searches, once you ask it to.</p>
+</body>
+</html>

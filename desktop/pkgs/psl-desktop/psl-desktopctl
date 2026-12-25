@@ -89,8 +89,8 @@ new_display() {
   out=$(outputs | grep -vxF -- "$before" | head -n1) || true
   [ -n "$out" ] || die "建了虚拟输出但找不到它"
   num=${out##*-}
-  # 排在会话自己建的那些输出（32768 + n × 8192，n 从 1 起）的右边，互不重叠
-  swaymsg -- output "$out" mode "${w}x${h}" position $((32768 + (num + 16) * 8192)) 0 scale 1 >/dev/null || die "输出 ${out} 设不上 ${w}x${h}"
+  # 排在会话自己建的那些输出（32768 + n × 8192，n 从 1 起）的下面，互不重叠。左边都是 0，原因见 displays.sh
+  swaymsg -- output "$out" mode "${w}x${h}" position 0 $((32768 + (num + 16) * 8192)) scale 1 >/dev/null || die "输出 ${out} 设不上 ${w}x${h}"
   swaymsg "workspace desk-$id output $out" >/dev/null
   ctl attach "$id" "$out" >/dev/null || die "psl-spaced 不接受窗口 ${id}"
   mkdir -p "$DIR"; echo "$id $out" >> "$STATE"
@@ -398,7 +398,7 @@ case "$cmd" in
     ;;
   focus)
     [ $# = 1 ] || die "用法：psl-desktopctl focus <窗口|next|prev>"
-    if shell_mode; then die "外壳模式下焦点跟着最后点过的窗口走：看着窗口捏一下，或者用任务面板（Super+Tab）"; fi
+    if shell_mode; then die "外壳模式下焦点跟着最后点过的窗口走：看着窗口捏一下，或者用任务中心（Super+Tab）"; fi
     case "$1" in
       next|prev)
         cur=$(focused_output); list=$(windows | awk '{print $2}'); n=$(echo "$list" | grep -c . || true)
