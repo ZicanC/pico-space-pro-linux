@@ -212,7 +212,7 @@ class BridgeKeysTest(unittest.TestCase):
         self.used = re.findall(r"KEY_(\w+)", src[start:src.index("\n}\n", start)].replace("HEADSET_KEY_COUNT", ""))
 
     def test_what_they_send(self):
-        """The words of psl-spacectl (05-shell.md 8.4, 8.5)."""
+        """The words of psl-spacectl (05-shell.md 8.5)."""
         self.assertEqual(self.tables, {
             "HEADSET_KEYS": {"H": "key crown", "J": "key function", "MINUS": "key volume_down", "EQUAL": "key volume_up"},
             "SHORTCUTS": {"X": "shell lock", "LEFT": "shell space previous", "RIGHT": "shell space next"}})

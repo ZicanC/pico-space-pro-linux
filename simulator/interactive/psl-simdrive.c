@@ -91,10 +91,12 @@ static const double PITCH_MAX = 85.0 * 3.14159265358979323846 / 180.0;
 static const double EYES_YAW_MAX = 20.0 * 3.14159265358979323846 / 180.0;
 static const double EYES_PITCH_MAX = 15.0 * 3.14159265358979323846 / 180.0;
 /* The open right hand, from the head, in the direction of the body. At 0.45 m from the head, what
- * it holds or scrolls in the desktop turns by about the angle of the gaze. */
+ * it scrolls or resizes in the desktop turns by about the angle of the gaze. A window that it moves
+ * goes round a point behind the head (desktop/docs/05-shell.md, 3.2): it follows the gaze roughly
+ * and comes nearer or goes farther away meanwhile. */
 static const double HAND_REST[3] = { 0.15, -0.32, -0.28 };
 /* The desktop measures a hand from this point of the head. While the hand holds something it keeps its
- * place relative to it when the head alone turns: then what it holds stays where it is. */
+ * place relative to it when the head alone turns: then what it scrolls or resizes stays where it is. */
 static const double NECK[3] = { 0.0, -0.08, 0.08 };
 static const double PINCH_S = 0.05;     /* s from open to closed and back */
 static const double CLOSED_S = 0.06;    /* a click is made at least this long: a few frames of the desktop */
@@ -237,7 +239,7 @@ static void rest_hand(double k)
 }
 
 /* The pinch and the hand. Closed, the hand moves by its distance from the head times the change of
- * the gaze, so that what it holds stays where one looks. */
+ * the gaze, so that what it pulls stays about where one looks. */
 static void step_hand(double dt)
 {
     double head[3], look[3];
