@@ -22,18 +22,19 @@
 
 #define SH_MAX_CHAINS 64
 #define SH_WINDOW_CHAINS 4 // made before the first frame; more windows get theirs while frames are made, when they are seen
+#define SH_LARGE_W 2700    // of a swapchain for a window that is larger than SC_MIN_W x SC_MIN_H: the largest there are (3.3)
+#define SH_LARGE_H 1800
 #define SH_MAX_PANELS (SC_MAX_NODES - MAX_WINDOWS)
 #define SH_MAX_SIDE 4096   // of a canvas, pixels
 #define SH_MAX_SCALE 4
-#define SH_CORNER 24       // radius of the corners of a window, dp
-#define SH_SHADE 0.45      // how bright windows stay while the library is open (3.4)
+#define SH_CORNER 32       // radius of the corners of a window, dp
 #define SH_RIM 1           // transparent pixels around every picture: the runtime cuts a layer off hard at its edge
 #define SH_EXPECTED 16
 #define SH_BTN_LEFT 0x110 // linux/input-event-codes.h
 #define SH_BTN_RIGHT 0x111
 #define SH_CTRL 4 // the modifier Control: this bit in every keymap
-// Toolkits multiply what a finger scrolls (GTK by about 6, foot by 3). With this the content goes about as far as the hand.
-#define SH_SCROLL 0.33
+// Every toolkit multiplies what a finger scrolls by something else. sh_scroll_units() makes up for it (4.5).
+#define SH_SCROLL 0.33          // units for 1 dp: foot and psl-settings multiply by 3
 #define SH_NOTCH 1.15 // so much further apart are two hands for one notch of the wheel (5.6)
 #define SH_MS 1000000ll // ns
 // A new window whose picture is one colour shows nothing yet: the application is still starting. After this time it is
@@ -104,10 +105,20 @@ struct sh_told // what psl-shell knows about a window
 	bool stacked;
 };
 
+enum sh_law // how the program in a window scrolls (4.5)
+{
+	SH_LAW_NONE,
+	SH_LAW_GTK3,
+	SH_LAW_NETSURF,
+};
+
 struct sh_window
 {
 	struct window *w;
 	struct zwlr_virtual_pointer_v1 *pointer;
+	enum sh_law law;
+	double dialog[4];   // one that is open in it: x, y, w, h, 0: there is none
+	double inside[2];   // the drag that scrolls has begun in that: its size then, 0: beside it
 	double dx, dy;      // of the drag that scrolls: what the application has got
 	int notches;        // of the zoom: the same
 	int64_t since_ns;   // attached
@@ -118,7 +129,6 @@ struct sh_window
 	int64_t new_ns;
 	int64_t black_ns; // since when the output has been black, 0: it is not
 	bool vacant;      // psl-shell has said that there is no window on it
-	bool dark;        // the picture in the layer is the darker one
 	struct sh_told told;
 };
 
@@ -222,8 +232,6 @@ static struct
 	struct staging staging;
 	uint8_t blend[256][256];              // [alpha][colour]: 8.4
 	uint8_t corner[SH_CORNER][SH_CORNER]; // how much of a pixel is inside the round upper left corner
-	uint8_t shade[256];                   // a colour of a window behind the library
-	bool shaded;                          // a window has become darker or brighter in this frame
 
 	bool named;     // psl-shell has said which space the user is in (3.12)
 	bool eyes_told; // and has been told that there are eyes
@@ -352,6 +360,15 @@ sh_by_use(int out[MAX_WINDOWS])
 	return count;
 }
 
+// Whether the hand holds this window: its content, a corner or its bar.
+static bool
+sh_pinched(int n)
+{
+	const struct sc *c = &sh.core;
+	const int at = c->press.active ? c->press.node : -1;
+	return at == n || (at >= 0 && c->nodes[at].kind == SC_BAR && c->nodes[at].parent == n);
+}
+
 // Tells psl-shell about every window that has changed. Called between two frames, so what one frame changes is one
 // message. They come in the order in which they were used: a psl-shell that has just started cannot know it otherwise.
 static void
@@ -385,6 +402,7 @@ sh_tell_windows(void)
 		if (!memcmp(&now, &win->told, sizeof(now))) {
 			continue;
 		}
+		bool pinched = now.focus && !win->told.focus && sh_pinched(n); // psl-shell must know that for the keyboard (9.8)
 		win->told = now;
 		struct sm_out *o = sh_msg("window");
 		sm_str(o, "id", node->id);
@@ -396,6 +414,9 @@ sh_tell_windows(void)
 		sm_int(o, "locked", now.locked);
 		sm_int(o, "only", now.only);
 		sm_int(o, "focus", now.focus);
+		if (pinched) {
+			sm_int(o, "pinched", 1);
+		}
 		sm_int(o, "space", now.space);
 		if (now.host[0]) {
 			sm_str(o, "host", now.host);
@@ -634,17 +655,39 @@ sh_pointer_axis(int n, uint32_t axis, wl_fixed_t step)
 	}
 }
 
+// dp of the width and of the height of a window that are around what is scrolled in it.
+static const double sh_bars[][2] = {
+    [SH_LAW_GTK3] = {170, 115}, // of the files: the places on the left; the bars, and the head that the list has in one of its views
+    [SH_LAW_NETSURF] = {16, 64},
+};
+
+// How much makes the contents go 1 dp. side: how much of them can be seen, in the direction in which they go.
+static double
+sh_scroll_units(enum sh_law law, double side)
+{
+	switch (law) {
+	case SH_LAW_GTK3: return 10 / pow(fmax(side, 50), 2.0 / 3);
+	case SH_LAW_NETSURF: return 100 / fmax(side, 50);
+	case SH_LAW_NONE: break;
+	}
+	return SH_SCROLL;
+}
+
 // The held point is dx, dy from where it began. The content follows it, so the application scrolls the other way. What
 // is less than the smallest step of the protocol comes with the next one.
 static void
 sh_pointer_scroll(int n, double dx, double dy)
 {
 	struct sh_window *win = &sh.nodes[n].win;
-	wl_fixed_t x = wl_fixed_from_double((win->dx - dx) * SH_SCROLL), y = wl_fixed_from_double((win->dy - dy) * SH_SCROLL);
+	const bool in = win->inside[1] > 0; // the dialogs of the browser are GTK's
+	const enum sh_law law = in ? SH_LAW_GTK3 : win->law;
+	const double across = sh_scroll_units(law, (in ? win->inside[0] : sh.core.nodes[n].w_dp) - sh_bars[law][0]);
+	const double down = sh_scroll_units(law, (in ? win->inside[1] : sh.core.nodes[n].h_dp) - sh_bars[law][1]);
+	wl_fixed_t x = wl_fixed_from_double((win->dx - dx) * across), y = wl_fixed_from_double((win->dy - dy) * down);
 	if (x == 0 && y == 0) {
 		return;
 	}
-	double went_x = wl_fixed_to_double(x) / SH_SCROLL, went_y = wl_fixed_to_double(y) / SH_SCROLL;
+	double went_x = wl_fixed_to_double(x) / across, went_y = wl_fixed_to_double(y) / down;
 	win->dx -= went_x;
 	win->dy -= went_y;
 	sh_pointer_axis(n, WL_POINTER_AXIS_VERTICAL_SCROLL, y);
@@ -720,8 +763,12 @@ sh_scroll(const struct sc_event *e)
 {
 	struct sh_window *win = &sh.nodes[e->node].win;
 	if (e->phase == SC_BEGIN) {
+		const double x = e->x - e->dx, y = e->y - e->dy, *d = win->dialog;
+		const bool in = x >= d[0] && y >= d[1] && x < d[0] + d[2] && y < d[1] + d[3];
 		win->dx = win->dy = 0;
-		sh_pointer_move(e->node, e->x - e->dx, e->y - e->dy);
+		win->inside[0] = in ? d[2] : 0;
+		win->inside[1] = in ? d[3] : 0;
+		sh_pointer_move(e->node, x, y);
 	}
 	if (e->phase != SC_CANCEL) {
 		sh_pointer_scroll(e->node, e->dx, e->dy);
@@ -835,8 +882,11 @@ sh_to_shell(const struct sc_event *e) // 8.3
 		break;
 	case SC_EV_SAFETY: sm_int(o, "on", e->flag); break;
 	case SC_EV_WINDOW_MOVE:
-		if (!window || e->phase != SC_END) {
+		if (e->phase != SC_END || !(window || n->kind == SC_KEYBOARD)) {
 			return;
+		}
+		if (!window) {
+			sm_num(o, "distance", e->value); // the shell remembers it (3.8)
 		}
 		break;
 	case SC_EV_JOIN:
@@ -856,18 +906,29 @@ sh_to_shell(const struct sc_event *e) // 8.3
 	sh_send();
 }
 
-// The dot at the corner of a window is held as long as the user pulls there (8.3). The rules engine only says that the
+// The drop beside the corner of a window is held as long as the user pulls there (8.3). The rules engine only says that the
 // window gets another size.
 static void
 sh_corner_held(const struct sc_event *e)
 {
 	for (int n = 0; n < SC_MAX_NODES; n++) {
-		const struct sc_node *dot = &sh.core.nodes[n];
-		if (sh_is_panel(n) && dot->kind == SC_CORNER && e->phase != SC_MOVE) {
+		const struct sc_node *drop = &sh.core.nodes[n];
+		if (sh_is_panel(n) && drop->kind == SC_CORNER && e->phase != SC_MOVE) {
 			sh_to_shell(&(struct sc_event){.type = e->phase == SC_BEGIN ? SC_EV_DOWN : SC_EV_UP, .node = n, .region = 0,
-			                               .x = dot->w_dp / 2, .y = dot->h_dp / 2, .by = e->by, .corner = -1});
+			                               .x = drop->w_dp / 2, .y = drop->h_dp / 2, .by = e->by, .corner = -1});
 		}
 	}
+}
+
+// The application has got a click: perhaps into a field where something can be typed (9.8).
+static void
+sh_tell_tap(const struct sc_event *e)
+{
+	struct sm_out *o = sh_msg("tap");
+	sm_str(o, "id", sh.core.nodes[e->node].id);
+	sm_num(o, "x", e->x);
+	sm_num(o, "y", e->y);
+	sh_send();
 }
 
 // Everything the rules engine has to say. Called after every step and after everything that asks it for something.
@@ -885,6 +946,9 @@ sh_drain(void)
 		}
 		if (e.node >= 0 && sh.core.nodes[e.node].kind == SC_WINDOW && e.region < 0) {
 			sh_to_application(&e);
+			if (e.type == SC_EV_CLICK && sh.nodes[e.node].win.pointer && sh.greeted && !sh.quiet) {
+				sh_tell_tap(&e);
+			}
 		}
 		if (e.type == SC_EV_WINDOW_RESIZE) {
 			struct sh_window *win = &sh.nodes[e.node].win;
@@ -920,7 +984,6 @@ sh_tables(void)
 			double colour = a ? fmin(1, (double)v / a) : 0;
 			sh.blend[a][v] = a == 255 ? (uint8_t)v : (uint8_t)lround(255 * sh_encode(sh_decode(colour) * a / 255));
 		}
-		sh.shade[a] = (uint8_t)lround(a * SH_SHADE);
 	}
 	for (int y = 0; y < SH_CORNER; y++) {
 		for (int x = 0; x < SH_CORNER; x++) {
@@ -964,6 +1027,12 @@ sh_chain_add(int w, int h, bool window) // -1: failed
 	return sh.nchains++;
 }
 
+static bool
+sh_large(int w, int h) // 8.4: a window of this size does not fit into one of the usual swapchains
+{
+	return w > SC_MIN_W || h > SC_MIN_H;
+}
+
 // Before the first frame, while the runtime has nothing to draw.
 static void
 sh_xr_ready(void)
@@ -971,7 +1040,7 @@ sh_xr_ready(void)
 	static const struct
 	{
 		int w, h, count;
-	} sizes[] = {{2304, 1792, 2}, {1792, 1184, 1}, {2880, 320, 1}, {1024, 1472, 2}, {1024, 256, 2}, {576, 448, 1}, {640, 256, 22}}; // for 2 pixels per dp
+	} sizes[] = {{2304, 1792, 2}, {1792, 1184, 1}, {2880, 592, 1}, {1024, 1472, 2}, {1024, 256, 2}, {576, 448, 1}, {640, 256, 22}}; // for 2 pixels per dp
 	int64_t t0 = sh_mono();
 	double mb = 0;
 	if (!sh_chain_make(&sh.veil, 16, 16, false)) {
@@ -982,12 +1051,16 @@ sh_xr_ready(void)
 			sh_chain_add(sizes[i].w * sh.scale / 2, sizes[i].h * sh.scale / 2, false);
 		}
 	}
-	int seen = 0; // windows of the last run that will be in view
+	int seen[2] = {0, 0}; // windows of the last run that will be in view, and the large ones
 	for (int i = 0; i < sh.nrestore; i++) {
-		seen += sh.restore.windows[i].space == sh.core.space && !sh.restore.windows[i].min;
+		const struct sh_place *p = &sh.restore.windows[i];
+		seen[sh_large(p->w, p->h)] += p->space == sh.core.space && !p->min;
 	}
-	for (int k = 0; k < SH_WINDOW_CHAINS || k < seen; k++) {
+	for (int k = 0; k < SH_WINDOW_CHAINS || k < seen[0]; k++) {
 		sh_chain_add(SC_MIN_W, SC_MIN_H, true);
+	}
+	for (int k = 0; k < seen[1]; k++) {
+		sh_chain_add(SH_LARGE_W, SH_LARGE_H, true);
 	}
 	for (int i = 0; i < sh.nchains; i++) {
 		mb += (double)sh.chains[i].w * sh.chains[i].h * 4 * sh.chains[i].count / (1 << 20);
@@ -1058,7 +1131,7 @@ static void
 sh_ghost_make(int n) // before the node is removed
 {
 	struct sh_node *s = &sh.nodes[n];
-	int k = mo_keep(&sh.motion, n);
+	int k = mo_keep(&sh.motion, &sh.core, n);
 	if (k < 0) {
 		return;
 	}
@@ -1091,8 +1164,12 @@ sh_chain_get(int n, int w, int h)
 			return false;
 		}
 		sh.chain_made = true;
-		int cw = window ? (w > SC_MIN_W ? w : SC_MIN_W) : sh_round_up(w, 256);
-		int ch = window ? (h > SC_MIN_H ? h : SC_MIN_H) : sh_round_up(h, 128);
+		int cw = sh_round_up(w, 256), ch = sh_round_up(h, 128);
+		if (window) { // a program may have made its window larger than anybody can pull it
+			const bool large = sh_large(w, h);
+			cw = large ? (w > SH_LARGE_W ? w : SH_LARGE_W) : SC_MIN_W;
+			ch = large ? (h > SH_LARGE_H ? h : SH_LARGE_H) : SC_MIN_H;
+		}
 		i = sh_chain_add(cw, ch, window);
 		logmsg("shell: %s for %s: a swapchain of %dx%d while frames are made", i < 0 ? "failed" : "made", sh.core.nodes[n].id, cw, ch);
 		if (i < 0) {
@@ -1156,9 +1233,6 @@ sh_window_row(const struct sh_window *win, int y, uint32_t *d)
 	int width = (int)w->pix_w, height = (int)w->pix_h, edge = y < height - 1 - y ? y : height - 1 - y;
 	for (int x = 0; x < width; x++) {
 		d[x] = s[x] | 0xff000000u; // the byte is undefined in XRGB8888
-	}
-	for (int x = 0; win->dark && x < width; x++) {
-		d[x] = 0xff000000u | (uint32_t)sh.shade[d[x] >> 16 & 255] << 16 | (uint32_t)sh.shade[d[x] >> 8 & 255] << 8 | sh.shade[d[x] & 255];
 	}
 	for (int x = 0; edge < SH_CORNER && x < SH_CORNER && x < width - 1 - x; x++) {
 		uint32_t a = sh.corner[edge][x];
@@ -1784,8 +1858,13 @@ static void
 sh_on_hide(const struct sm_msg *m)
 {
 	int n = sh_node_of(m, false);
-	if (n >= 0) {
-		sh.nodes[n].panel.show = false;
+	if (n < 0) {
+		return;
+	}
+	sh.nodes[n].panel.show = false;
+	if (sm_int_or(m, "now", 0) == 1) {
+		sc_hide_now(&sh.core, n);
+	} else {
 		sc_hide(&sh.core, n);
 	}
 }
@@ -1881,6 +1960,26 @@ sh_on_space(const struct sm_msg *m) // 3.12
 }
 
 static void
+sh_on_law(int n, const char *name, const char *in) // 4.5
+{
+	static const char *const names[] = {[SH_LAW_NONE] = "none", [SH_LAW_GTK3] = "gtk3", [SH_LAW_NETSURF] = "netsurf"};
+	double d[4] = {0};
+	int end = 0;
+	if (in[0] && (sscanf(in, "%lf,%lf,%lf,%lf%n", &d[0], &d[1], &d[2], &d[3], &end) != 4 || in[end] || !(d[2] > 0 && d[3] > 0))) {
+		sh_error("win: %.40s is not x,y,w,h of a dialog", in);
+		return;
+	}
+	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+		if (!strcmp(name, names[i])) {
+			sh.nodes[n].win.law = (enum sh_law)i;
+			memcpy(sh.nodes[n].win.dialog, d, sizeof(d));
+			return;
+		}
+	}
+	sh_error("win: %.40s is not one of none, gtk3, netsurf", name);
+}
+
+static void
 sh_on_win(const struct sm_msg *m)
 {
 	int n = sh_node_of(m, true), from = sh_from(m);
@@ -1896,12 +1995,16 @@ sh_on_win(const struct sm_msg *m)
 		sc_window_min(c, n, true);
 	} else if (!strcmp(what, "lock") || !strcmp(what, "unlock")) {
 		sc_window_lock(c, n, what[0] == 'l');
+	} else if (!strcmp(what, "fixed")) {
+		sc_window_one_size(c, n);
 	} else if (!strcmp(what, "only")) {
 		sc_window_only(c, n);
 	} else if (!strcmp(what, "unonly")) {
 		sc_window_only(c, -1);
 	} else if (!strcmp(what, "vacant")) {
 		sh.nodes[n].win.vacant = true;
+	} else if (!strcmp(what, "scroll")) {
+		sh_on_law(n, sm_get_or(m, "law", ""), sm_get_or(m, "in", ""));
 	} else if (!strcmp(what, "space")) {
 		int space = sh_space_of(m, "space", 0);
 		space == c->space ? sc_window_fetch(c, n, from) : sc_window_space(c, n, space);
@@ -1914,7 +2017,7 @@ sh_on_win(const struct sm_msg *m)
 	} else if (!strcmp(what, "stack") || !strcmp(what, "row")) {
 		sc_window_stack(c, n, what[0] == 's');
 	} else {
-		sh_error("win: %.40s is not one of raise, min, restore, lock, unlock, only, unonly, vacant, space, join, split, stack, row", what);
+		sh_error("win: %.40s is not one of raise, min, restore, lock, unlock, fixed, only, unonly, vacant, scroll, space, join, split, stack, row", what);
 	}
 }
 
@@ -1967,6 +2070,7 @@ sh_on_set(const struct sm_msg *m)
 	if (!strcmp(v, "0") || !strcmp(v, "1")) {
 		sh.moves = v[0] == '1';
 	}
+	sm_get_num(m, "keyboard_distance", &cfg->keyboard_d);
 	v = sm_get_or(m, "physical_keyboard", "");
 	if (!strcmp(v, "0") || !strcmp(v, "1")) {
 		cfg->typing = v[0] == '1';
@@ -2077,10 +2181,12 @@ sh_on_do(const struct sm_msg *m)
 		sc_home(&sh.core, SC_BY_PROGRAM);
 	} else if (!strcmp(what, "recenter")) {
 		sc_recenter(&sh.core, SC_BY_PROGRAM);
+	} else if (!strcmp(what, "dock")) {
+		sc_dock(&sh.core);
 	} else if (!strcmp(what, "room_on") || !strcmp(what, "room_off")) {
 		sc_room(&sh.core, !strcmp(what, "room_on"), SC_BY_PROGRAM);
 	} else {
-		sh_error("do: %.40s is not one of home, recenter, room_on, room_off", what);
+		sh_error("do: %.40s is not one of home, recenter, dock, room_on, room_off", what);
 	}
 }
 
@@ -2447,21 +2553,6 @@ sh_window_report(int n)
 	w->uploads = s->uploads;
 }
 
-// The library has no plate, so that what is behind it must not be as bright (3.4). One window in a frame, each is a whole
-// picture.
-static void
-sh_window_shade(int n)
-{
-	struct sh_node *s = &sh.nodes[n];
-	int library = sc_node_kind(&sh.core, SC_LIBRARY);
-	bool dark = library >= 0 && sh.core.nodes[library].visible && !sh.motion.on; // with animations it is a property of the layer
-	if (s->win.dark != dark && !sh.shaded) {
-		s->win.dark = dark;
-		s->dirty = true;
-		sh.shaded = true;
-	}
-}
-
 static void
 sh_window_update(int n)
 {
@@ -2477,7 +2568,6 @@ sh_window_update(int n)
 	if (!node->wanted) {
 		sh_window_come_up(n);
 	} else if (node->visible) {
-		sh_window_shade(n);
 		if (sh_newer(n) && !sh_held(n) && sh_upload(n, (int)w->pix_w, (int)w->pix_h)) {
 			w->dirty = false;
 		}
@@ -2571,6 +2661,7 @@ sh_step(bool rendered)
 	bool still = sp.clock_on && !live; // no time passes
 	static const double none[6];
 	memcpy(sh.core.cfg.eyes, sh.exact ? none : sh.eyes, sizeof(sh.eyes));
+	sh.motion.opaque = !g.view && !sp.have_fade;
 	if (still && !first) {
 		mo_step(&sh.motion, &sh.core, true); // panels may have come, gone or changed all the same
 		sh_around_step(true);
@@ -2623,9 +2714,9 @@ static struct
 } sh_frame;
 
 // pw, ph: size of the picture; w, h: the same in metres, all without the rim. Everything is blended by the alpha of its
-// picture, whose colours are multiplied with it already (8.4). a: how much of it is seen; dim: how bright it is; 1: as it is
+// picture, whose colours are multiplied with it already (8.4). a: how much of it is seen, 1: as it is
 static void
-sh_layer(XrSpace space, const struct sh_chain *c, int pw, int ph, const struct sc_pose *at, double w, double h, double a, double dim)
+sh_layer(XrSpace space, const struct sh_chain *c, int pw, int ph, const struct sc_pose *at, double w, double h, double a)
 {
 	const double *p = at->p, *q = at->q, norm = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
 	if (!isfinite(p[0] + p[1] + p[2]) || !(fabs(norm - 1) < 0.01) || !(w > 0 && w < 1000) || !(h > 0 && h < 1000)) {
@@ -2642,10 +2733,9 @@ sh_layer(XrSpace space, const struct sh_chain *c, int pw, int ph, const struct s
 	             .position = {(float)p[0], (float)p[1], (float)p[2]}},
 	    .size = {(float)(w * (pw + 2 * SH_RIM) / pw), (float)(h * (ph + 2 * SH_RIM) / ph)},
 	};
-	if (a < 1 || dim < 1) { // the runtime applies it to colours that are not multiplied with alpha
+	if (a < 1) { // the runtime applies it to colours that are not multiplied with alpha
 		XrCompositionLayerColorScaleBiasKHR *k = &sh_frame.scales[sh_frame.count];
-		*k = (XrCompositionLayerColorScaleBiasKHR){.type = XR_TYPE_COMPOSITION_LAYER_COLOR_SCALE_BIAS_KHR,
-		                                           .colorScale = {(float)dim, (float)dim, (float)dim, (float)a}};
+		*k = (XrCompositionLayerColorScaleBiasKHR){.type = XR_TYPE_COMPOSITION_LAYER_COLOR_SCALE_BIAS_KHR, .colorScale = {1, 1, 1, (float)a}};
 		l->next = k;
 	}
 	sh_frame.count++;
@@ -2668,7 +2758,7 @@ sh_veil(int alpha, double size)
 		swapchain_write(c->handle, c->images[i], &sh.staging, &region);
 		sh.veil_alpha = alpha;
 	}
-	sh_layer(g.view_space, c, c->w, c->h, &ahead, size, size, 1, 1);
+	sh_layer(g.view_space, c, c->w, c->h, &ahead, size, size, 1);
 }
 
 // The layers of this frame, first to last (3.10).
@@ -2693,7 +2783,7 @@ sh_layers(void)
 		if (chain < 0 || (s && s->uploads == 0)) {
 			continue;
 		}
-		sh_layer(g.stage_space, &sh.chains[chain], s ? s->pw : k->pw, s ? s->ph : k->ph, &d->pose, d->w_m, d->h_m, d->a, d->dim);
+		sh_layer(g.stage_space, &sh.chains[chain], s ? s->pw : k->pw, s ? s->ph : k->ph, &d->pose, d->w_m, d->h_m, d->a);
 		if (sh_is_window(d->node) && sh_frame.count > before) {
 			sh_frame.windows[sh_frame.nwindows] = sh_frame.quads[before];
 			sh_frame.windows[sh_frame.nwindows].size = (XrExtent2Df){(float)d->w_m, (float)d->h_m}; // without the rim
@@ -2712,7 +2802,7 @@ static void
 sh_pictures(void)
 {
 	sh_restore();
-	sh.shaded = sh.chain_made = false;
+	sh.chain_made = false;
 	for (int n = 0; n < SC_MAX_NODES; n++) {
 		const struct sh_panel *p = &sh.nodes[n].panel;
 		if (sh_is_window(n)) {
@@ -2818,7 +2908,7 @@ sh_picture_begin(const char *file)
 			continue;
 		}
 		struct fl_quad *q = &now.quads[now.n];
-		*q = (struct fl_quad){.tw = img.w, .th = img.h, .fade = 1 - d->a, .shade = 1 - d->dim};
+		*q = (struct fl_quad){.tw = img.w, .th = img.h, .fade = 1 - d->a};
 		q->w = d->w_m * img.w / (img.w - 2 * SH_RIM);
 		q->h = d->h_m * img.h / (img.h - 2 * SH_RIM);
 		memcpy(q->p, d->pose.p, sizeof(q->p));

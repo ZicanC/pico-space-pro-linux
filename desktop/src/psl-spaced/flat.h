@@ -40,7 +40,7 @@ struct fl_quad
 	int tw, th; // the part of the picture that is shown, from its upper left corner
 	double p[3], q[4];
 	double w, h; // metres
-	double fade, shade; // 0: it is as in the picture; 1: nothing of it is seen, it is black
+	double fade; // 0: it is as in the picture; 1: nothing of it is seen
 };
 
 struct fl_eye
@@ -69,7 +69,7 @@ struct fl
 		double side[4][3];   // side[i] . (1, x, y): how far the pixel is inside of an edge, in pixels
 		struct fl_rect box;
 		int fine; // so many samples along each side of a pixel
-		uint32_t alpha, light; // what alpha and the colours are multiplied with, 65536: they stay as they are
+		uint32_t alpha; // what it is multiplied with, 65536: it stays as it is
 	} shapes[FL_MAX_QUADS];
 	int nshapes;
 };

@@ -29,14 +29,15 @@
  *   view point X Y | button down|up | look YAW PITCH | zoom 1...8
  *   view zoom toggle              three times as large, turned to what the mouse is at; and back
  *   view tap NODE [REGION] [long] looks at a button, or turns the head to it, and pinches; more than one: one after the other
- *   view drag NODE REGION DX DY   pinches it and moves by so many pixels
+ *   view drag NODE REGION DX DY   pinches it and moves by so many pixels. What is moved does not go on by itself afterwards (3.2)
  *   view type hand|controller|toggle   what the mouse stands for
  *   view palm on|off|toggle       the left hand is raised, its palm towards the head (not with a controller)
  *   view eyes [off | N N N N N N] the eyes are not seen; or they are wrong by so much, as six numbers of 4.6 with blanks
  *                                 between them; nothing: they are right again, whatever the setting "eyes" says
  *   view outline on|off|toggle    edges of everything that can be pinched
  *   view where NODE [REGION]      where it is seen: X Y WIDTH HEIGHT
- *                                 REGION may also be @0 ... @3: the corners of a window (upper left, upper right, lower ...)
+ *                                 REGION may also be @0 ... @3: outside of the corners of a window, where they can be
+ *                                 pinched (upper left, upper right, lower ...)
  *   view idle                     OK when all of the above is done and the rules have seen it, which takes a picture. What is
  *                                 opened before that comes up in front of where the head was
  *   dump view FILE                the picture (PPM)
@@ -58,16 +59,17 @@
 #define VW_REST 0.13        // s the eyes rest on something before the fingers close (4.2)
 #define VW_LOOK 0.5         // the same for a point that is there to be looked at (4.6): the rules take what came long before
 #define VW_PINCH 0.05       // s a pinch takes at least, and the pause after it
-#define VW_CATCH 0.1        // s until a window that has begun to move is where the hand is (4.4)
+#define VW_SLOW 0.5         // m/s: what is let go when it is still faster might go on by itself (3.2)
 #define VW_WHEEL_REST 0.12  // s without a step of the wheel: the pinch it makes ends
 #define VW_LEAST 0.02       // m the hand goes at least for a step of the wheel
+#define VW_STEP 0.0155      // m the hand goes for what it holds to begin to move: just enough (4.4)
 #define VW_NOTCH_DP 60.0    // so far goes the content with one step of the wheel
 #define VW_NOTCH_DEG 3.0    // so far turns the head
 #define VW_NOTCH_M 0.1      // so far goes a window that is held
-#define VW_NOTCH_ZOOM 1.16  // so much further apart are two hands
-#define VW_APART 0.3        // m between them at the beginning
-#define VW_STILL 0.3        // s the wheel has to have stood still before the button, or the other hand does not come: that of
-                            // a touch pad runs on for a while
+#define VW_APART 0.45       // m between two hands at the beginning
+#define VW_ZOOMS 10         // steps larger or smaller: then they are as far apart or as near as counts (5.6)
+#define VW_STILL 0.3        // s the wheel has to have stood still, or it is not meant for what the button holds: that of a touch
+                            // pad runs on for a while
 #define VW_CLICK 0.1        // s after which it is no click any more
 #define VW_RING 9           // pixels
 #define VW_BUFFERS 3
@@ -89,7 +91,9 @@ enum vw_what { VW_MOVE, VW_BUTTON, VW_WHEEL };
 struct vw_event // what the mouse has done
 {
 	enum vw_what what;
-	double x, y; // where it is now
+	double t;     // when, by the clock of the mouse
+	double first; // when that has begun, if it is several steps of the wheel
+	double x, y;  // where it is now
 	int button;
 	bool down;
 	int right, up; // steps of the wheel
@@ -146,9 +150,10 @@ static struct
 	double wheel_x, wheel_y, wheel_t; // dp the wheel has pulled, and when it did last
 	bool wheel, wheel_up;             // it turns, upwards
 	bool pulls, turns;                // what is under the mouse, or the head
-	bool still;                       // it stood still when the button went down
+	double pressed, turned;           // when the left button went down, and when the wheel turned last, by the clock of the mouse
+	bool still;                       // it had stood still before it began to turn: this is meant for what the button holds
+	double steps;                     // so many since then
 	int second;                       // frames since the other hand has come to hold the content as well, 0: it has not
-	double apart;                     // steps of the wheel since then
 	bool controller;
 	bool palm;
 	bool blind;       // the eyes are not seen
@@ -161,7 +166,6 @@ static struct
 	// the hand that holds something
 	bool holds;
 	double from[3]; // where the mouse pointed when it began
-	double push;    // m it has been pushed away since
 
 	struct vw_act acts[VW_ACTS];
 	int nacts;
@@ -266,20 +270,23 @@ vw_mouse_to(double x, double y)
 }
 
 static void
-vw_mouse_button(int code, bool down)
+vw_mouse_button(const struct vw_event *e)
 {
-	if (code == BTN_LEFT) {
-		vw.down = down;
+	if (e->button == BTN_LEFT) {
+		vw.down = e->down;
 		vw.wheel = vw.pulls = vw.turns = false; // it has turned for what was held, not for what is under the mouse now
-	} else if (code == BTN_RIGHT && !(down && vw.t < vw.long_until)) { // else it is still the same long pinch
-		vw.long_down = down;
-		if (down) {
+		vw.steps = 0;
+		vw.pressed = e->t;
+		vw.still = e->t > vw.turned + VW_STILL;
+	} else if (e->button == BTN_RIGHT && !(e->down && vw.t < vw.long_until)) { // else it is still the same long pinch
+		vw.long_down = e->down;
+		if (e->down) {
 			vw.long_until = sh_seconds() + VW_LONG;
 			vw.long_x = vw.x;
 			vw.long_y = vw.y;
 		}
-	} else if (code == BTN_MIDDLE) {
-		vw.turning = down;
+	} else if (e->button == BTN_MIDDLE) {
+		vw.turning = e->down;
 	}
 }
 
@@ -287,7 +294,9 @@ static void
 vw_mouse_event(struct vw_event e)
 {
 	struct vw_event *last = vw.nevents ? &vw.events[vw.nevents - 1] : NULL;
-	if (last && last->what == e.what && e.what != VW_BUTTON) { // more of the same
+	e.first = e.t;
+	if (last && last->what == e.what && e.what != VW_BUTTON && !(e.what == VW_WHEEL && e.t > last->t + VW_STILL)) { // more of the same
+		e.first = last->first;
 		e.right += last->right;
 		e.up += last->up;
 		*last = e;
@@ -304,15 +313,37 @@ vw_mouse_event(struct vw_event e)
 	vw.events[vw.nevents++] = e;
 }
 
+// Whether the button that is down has come up again so soon that this is a click. In a click the wheel does not count.
+static bool
+vw_clicks(void)
+{
+	for (int i = 0; vw.down && !sh.core.press.is_move && i < vw.nevents; i++) {
+		const struct vw_event *e = &vw.events[i];
+		if (e->what == VW_BUTTON && e->button == BTN_LEFT) {
+			return e->t <= vw.pressed + VW_CLICK;
+		}
+	}
+	return false;
+}
+
 static void
-vw_mouse_wheel(double t, int right, int up)
+vw_mouse_wheel(const struct vw_event *e, double t)
 {
 	if (!vw.wheel) {
 		vw.wheel_x = vw.wheel_y = 0;
 	}
-	vw.wheel_x -= right * VW_NOTCH_DP; // the content goes against the wheel
-	vw.wheel_y += up * VW_NOTCH_DP;
-	vw.wheel_up = up > 0;
+	vw.still = vw.still || e->first > vw.turned + VW_STILL;
+	vw.turned = e->t;
+	if (vw.down && sh.core.press.active) {
+		if (e->up == 0) {
+			return; // to a side is neither nearer nor farther, neither larger nor smaller
+		}
+		vw.steps += vw.still && !vw_clicks() ? e->up : 0;
+	} else {
+		vw.wheel_x -= e->right * VW_NOTCH_DP; // the content goes against the wheel
+		vw.wheel_y += e->up * VW_NOTCH_DP;
+	}
+	vw.wheel_up = e->up > 0;
 	vw.wheel = true;
 	vw.wheel_t = t;
 }
@@ -325,12 +356,38 @@ vw_holding(void)
 	return press->active && press->by != SC_BY_CTRL_LEFT && press->by != SC_BY_CTRL_RIGHT && press->gain > 0;
 }
 
+// Whether that is the content of a window, which the other hand can hold as well (5.6).
+static bool
+vw_by_two(void)
+{
+	const struct sc_press *press = &sh.core.press;
+	return vw_holding() && !vw.palm && sh_is_window(press->node) && press->target < 0 && press->corner < 0;
+}
+
 // Whether the fingers are closed for something that ends by itself: the wheel, or the long pinch of the right button. They
 // have to be open in one frame before they can close again.
 static bool
 vw_mouse_busy(void)
 {
 	return vw.wheel || vw.t < vw.long_until || (vw.closed && !vw.down && !vw.long_down);
+}
+
+// Whether a step of the wheel has not come to the rules yet, however long a picture takes. It may not be decided what it does, because
+// something else is still lit. A pull takes three pictures: the hand closes in the first one, begins to move in the second one, or it
+// would be a click, and goes the way in the third one: that counts from where it has begun (4.4). And the other hand comes when the
+// button has been down for a moment, and closes in the picture after that (5.6).
+static bool
+vw_wheel_waits(void)
+{
+	const struct sc_press *press = &sh.core.press;
+	if (vw.down) {
+		return vw_holding() && (!vw.holds || (vw.steps != 0 && vw_by_two() && vw.second < 2));
+	}
+	if (!vw.pulls) {
+		return !vw.turns && !press->active && (vw.wheel_x != 0 || vw.wheel_y != 0);
+	}
+	bool there = !press->is_drag || press->x != press->x1 || press->y != press->y1;
+	return vw_holding() && (!vw.holds || (!there && (vw.wheel_x != 0 || vw.wheel_y != 0)));
 }
 
 static double
@@ -347,8 +404,14 @@ vw_mouse_early(const struct vw_event *e, double t)
 	if (t < vw.button_t + VW_PINCH || t <= vw.moved_t) { // what is held goes to where the mouse is before it is let go
 		return true;
 	}
-	if (!e->down && press->active && press->is_move && sh.core.t < press->sent_t + VW_CATCH) {
-		return true; // it is not there yet
+	if (!e->down && press->active && (press->is_move || press->is_drag || press->is_resize) &&
+	    (sh.core.t <= press->sent_t || hypot(hypot(press->speed[0], press->speed[1]), press->speed[2]) > VW_SLOW)) {
+		return true; // it has only just begun to move (4.4), or is still on its way to where the mouse is
+	}
+	if (!e->down && e->button == BTN_LEFT && vw.wheel && vw_holding() &&
+	    ((t <= vw.wheel_t && (vw.steps != 0 || press->is_move || vw.second)) ||
+	     (vw.steps != 0 && (press->target >= 0 ? !press->is_move : vw_by_two() && vw.second < 3)))) {
+		return true; // the rules have not seen yet that the wheel has turned, or that it has turned all the way back
 	}
 	if (!e->down || e->button == BTN_MIDDLE) {
 		return false;
@@ -434,11 +497,12 @@ static void
 vw_mouse_step(double t)
 {
 	int n = 0;
+	vw.steps = vw.down && !vw_clicks() ? vw.steps : 0;
 	for (bool pressed = false; n < vw.nevents && !pressed; n++) {
 		const struct vw_event *e = &vw.events[n];
 		if (e->what == VW_MOVE) {
-			if (vw_holding() && !vw.holds && !vw.controller) {
-				break; // the fingers have only just closed: vw_hand() has to see where the mouse was then
+			if ((vw_holding() && !vw.holds && !vw.controller) || (vw.wheel && vw_wheel_waits())) {
+				break; // the fingers have only just closed: vw_hand() has to see where the mouse was then. And the wheel is for that place
 			}
 			if (!vw.down && !vw.long_down) {
 				vw.off[0] = vw.off[1] = 0;
@@ -450,14 +514,13 @@ vw_mouse_step(double t)
 			if (!vw.wheel && !vw.down && (vw_mouse_busy() || (vw_pulls_here() && vw_face(t)))) {
 				break;
 			}
-			vw_mouse_wheel(t, e->right, e->up);
+			vw_mouse_wheel(e, t);
 		} else {
 			if (vw_mouse_early(e, t) || (e->down && e->button != BTN_MIDDLE && vw_face(t))) {
 				break;
 			}
-			vw_mouse_button(e->button, e->down);
+			vw_mouse_button(e);
 			vw.button_t = t;
-			vw.still = t > vw.wheel_t + VW_STILL;
 			pressed = e->down; // where the mouse was; where it has gone since is for the next frame
 		}
 	}
@@ -486,7 +549,7 @@ vw_mouse_held(int button) // once all that waits has been done
 // The device is asked where the mouse is, because it says so only when it moves, and if some of its events are missing which
 // buttons are held.
 static void
-vw_mouse_ask(bool buttons)
+vw_mouse_ask(bool buttons, double when)
 {
 	for (int i = 0; i < 2; i++) {
 		struct input_absinfo *a = &vw.axis[i];
@@ -506,7 +569,7 @@ vw_mouse_ask(bool buttons)
 	for (int button = BTN_LEFT; buttons && button <= BTN_MIDDLE; button++) {
 		bool down = held[button / 8] >> button % 8 & 1;
 		if (down != vw_mouse_held(button)) {
-			vw_mouse_event((struct vw_event){.what = VW_BUTTON, .button = button, .down = down});
+			vw_mouse_event((struct vw_event){.what = VW_BUTTON, .t = when, .button = button, .down = down});
 		}
 	}
 }
@@ -529,7 +592,9 @@ vw_mouse_open(double t)
 	}
 	vw.mouse_missed = false;
 	vw.mouse_lost = false;
-	vw_mouse_ask(false);
+	int clock = CLOCK_MONOTONIC;
+	ioctl(vw.mouse_fd, EVIOCSCLOCKID, &clock); // the other one can be set back
+	vw_mouse_ask(false, 0);
 	logmsg("view: the mouse is %s", path);
 }
 
@@ -551,11 +616,12 @@ vw_mouse_read(double t)
 		if (n != (ssize_t)sizeof(e)) {
 			return;
 		}
+		const double when = (double)e.input_event_sec + (double)e.input_event_usec / 1e6;
 		if (e.type == EV_SYN && e.code == SYN_DROPPED) { // we were too slow: what comes up to the next SYN_REPORT is a remainder
 			vw.mouse_lost = true;
 		} else if (vw.mouse_lost && e.type == EV_SYN && e.code == SYN_REPORT) {
 			vw.mouse_lost = false;
-			vw_mouse_ask(true);
+			vw_mouse_ask(true, when);
 		}
 		if (vw.mouse_lost || e.type == EV_SYN) {
 			continue;
@@ -569,10 +635,10 @@ vw_mouse_read(double t)
 			vw.at[i] += e.value;
 		} else if (e.type == EV_REL && (e.code == REL_WHEEL || e.code == REL_HWHEEL)) {
 			bool up = e.code == REL_WHEEL;
-			vw_mouse_event((struct vw_event){.what = VW_WHEEL, .right = up ? 0 : e.value, .up = up ? e.value : 0});
+			vw_mouse_event((struct vw_event){.what = VW_WHEEL, .t = when, .right = up ? 0 : e.value, .up = up ? e.value : 0});
 			continue;
 		} else if (e.type == EV_KEY && e.value < 2) {
-			vw_mouse_event((struct vw_event){.what = VW_BUTTON, .button = e.code, .down = e.value});
+			vw_mouse_event((struct vw_event){.what = VW_BUTTON, .t = when, .button = e.code, .down = e.value});
 			continue;
 		} else {
 			continue;
@@ -762,6 +828,13 @@ vw_dot(const double a[3], const double b[3])
 	return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
+static double
+vw_far(const double p[3]) // how far away from the eye
+{
+	const double *eye = vw.fl.eye.p, to[3] = {p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]};
+	return sqrt(vw_dot(to, to));
+}
+
 // Where a ray meets the plane of a node, else the point on it that is as far away as far.
 static void
 vw_meet(const double o[3], const double d[3], const struct sc_pose *plane, double far, double out[3])
@@ -829,15 +902,15 @@ vw_act_pinch(double *x, double *y)
 	return ok && vw_act_add(0, true, *x, *y, -1) && vw_act_add(vw_rest(), false, 0, 0, 1);
 }
 
-// The right hand: at rest beside the body. When it holds something it goes as far as the held point has to go to stay
-// under the mouse, or as far as the wheel pulls it.
+// The right hand: at rest beside the body, which is turned to where the mouse is. When it holds something it goes as far as the held
+// point has to go to stay under the mouse, or as far as the wheel pulls it.
 static void
 vw_hand(const double d[3], bool wheel, double p[3])
 {
 	static const double rest[3] = {0.20, -0.24, -0.42};
 	const struct sc_press *press = &sh.core.press;
-	double q[4], r[3], at[3], by[3] = {0};
-	quat_from_yaw_pitch(vw.yaw, 0, q);
+	double q[4], r[3], at[3], by[3] = {0}, push = 0;
+	quat_from_yaw_pitch(atan2(-d[0], -d[2]) * 180 / M_PI, 0, q);
 	quat_rotate(q, rest, r);
 	bool holds = vw_holding();
 	if (holds && wheel) {
@@ -848,38 +921,59 @@ vw_hand(const double d[3], bool wheel, double p[3])
 		if (!sh_is_window(press->node) && dx == 0) {
 			dx = dy; // the library is pulled to the side, lists up and down: each takes what it can use
 		}
-		// Never so little that the pinch would count as a click.
-		double least = VW_LEAST * press->gain / press->mpdp0, way = hypot(dx, dy);
+		// Never so little that the pinch would count as a click. After that also back to where it began, when the wheel turns back.
+		double least = press->is_drag ? 0 : VW_LEAST * press->gain / press->mpdp0, way = hypot(dx, dy);
 		dy = way > 0 ? dy * fmax(1, least / way) : least;
 		dx = way > 0 ? dx * fmax(1, least / way) : 0;
 		for (int i = 0; i < 3; i++) {
 			by[i] = press->mpdp0 * (dx * right[i] - dy * up[i]);
 		}
 	} else if (holds) {
-		const struct fl_eye *eye = &vw.fl.eye;
-		double far = hypot(hypot(press->point0[0] - eye->p[0], press->point0[1] - eye->p[1]), press->point0[2] - eye->p[2]);
-		vw.push = vw.holds ? vw.push : 0;
-		if (press->target >= 0) {
-			for (int i = 0; i < 3; i++) {
-				at[i] = eye->p[i] + fmax(far + vw.push, 0.1) * d[i];
-			}
+		const double *eye = vw.fl.eye.p, far = vw_far(press->point0);
+		if (press->target < 0) {
+			vw_meet(eye, d, &press->pose0, far, at);
 		} else {
-			vw_meet(eye->p, d, &press->pose0, far, at);
+			for (int i = 0; i < 3; i++) {
+				at[i] = eye[i] + far * d[i];
+			}
+			bool click = !press->is_move && vw.t <= vw.button_t + VW_CLICK; // it may still become one
+			vw.steps = fmax(vw.steps, (0.1 - far) / VW_NOTCH_M); // nearer would be behind the eye
+			push = click ? 0 : vw.steps * VW_NOTCH_M;
 		}
 		if (!vw.holds) {
 			memcpy(vw.from, at, sizeof(at));
 		}
 		for (int i = 0; i < 3; i++) {
-			by[i] = at[i] - vw.from[i];
+			by[i] = at[i] + push * d[i] - vw.from[i];
 		}
 	}
 	vw.holds = holds;
+	struct sc_pose head;
+	double neck[3];
+	memcpy(head.p, vw.fl.eye.p, sizeof(head.p));
+	memcpy(head.q, vw.fl.eye.q, sizeof(head.q));
+	sc_neck(&head, neck);
+	if (holds && press->target >= 0) { // 3.2
+		for (int i = 0; i < 3; i++) {
+			at[i] = press->point0[i] + by[i];
+			neck[i] += press->hand0[i];
+		}
+		double far = vw_far(at);
+		sc_hand_to(&sh.core, at, p);
+		if (press->is_move) {
+			vw.steps += (vw_far(at) - far) / VW_NOTCH_M; // what it could not go is forgotten (3.2), or it would leave the mouse
+			return;
+		}
+		// It begins with a small step, however fast the mouse is and however little the wheel has turned: that does not count (4.4).
+		const double way[3] = {p[0] - neck[0], p[1] - neck[1], p[2] - neck[2]};
+		double part = VW_STEP / fmax(sqrt(vw_dot(way, way)), 1e-9);
+		part = push != 0 ? part : fmin(1, part);
+		for (int i = 0; i < 3; i++) {
+			p[i] = neck[i] + part * way[i];
+		}
+		return;
+	}
 	if (holds) { // what makes the held point go so far (4.4)
-		struct sc_pose head;
-		double neck[3];
-		memcpy(head.p, vw.fl.eye.p, sizeof(head.p));
-		memcpy(head.q, vw.fl.eye.q, sizeof(head.q));
-		sc_neck(&head, neck);
 		for (int i = 0; i < 3; i++) {
 			p[i] = neck[i] + press->hand0[i] + (by[i] - neck[i] + press->neck0[i]) / press->gain;
 		}
@@ -887,6 +981,51 @@ vw_hand(const double d[3], bool wheel, double p[3])
 	}
 	for (int i = 0; i < 3; i++) {
 		p[i] = vw.fl.eye.p[i] + r[i];
+	}
+}
+
+// Where the ray of the controller goes: through what is under the mouse, d. The first bit of a movement does not count (4.4), but what
+// is moved has to be under the mouse all the same. So the ray begins with a small step, however fast the mouse is, and is ahead of it
+// by that step afterwards.
+static void
+vw_ray(const double d[3], double out[3])
+{
+	const struct sc_press *press = &sh.core.press;
+	const double *eye = vw.fl.eye.p, far = fmax(press->ray_len, 0.05);
+	memcpy(out, d, 3 * sizeof(*out));
+	if (!press->active || press->by != SC_BY_CTRL_RIGHT || press->is_drag || press->dead) {
+		return;
+	}
+	if (press->is_move) {
+		for (int i = 0; i < 3; i++) {
+			out[i] = far * d[i] + press->by0[i];
+		}
+	} else if (press->is_resize) {
+		const double x[3] = {1, 0, 0}, y[3] = {0, 1, 0}, dx = press->x1 - press->x0, dy = press->y1 - press->y0;
+		double at[3], right[3], up[3];
+		vw_meet(eye, d, &press->pose0, far, at);
+		sc_qrot(press->pose0.q, x, right);
+		sc_qrot(press->pose0.q, y, up);
+		for (int i = 0; i < 3; i++) {
+			out[i] = at[i] - eye[i] + press->mpdp0 * (dx * right[i] - dy * up[i]);
+		}
+	} else {
+		const double *p = press->point0, from[3] = {p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]}, begin = sqrt(vw_dot(from, from));
+		double across[3], ahead = vw_dot(from, d) / begin, step = 2 * asin(fmin(0.0051 * fmax(1, 1 / far), 1)); // just enough to move
+		for (int i = 0; i < 3; i++) {
+			across[i] = d[i] - ahead * from[i] / begin;
+		}
+		double aside = sqrt(vw_dot(across, across));
+		if (atan2(aside, ahead) <= step) {
+			return;
+		}
+		for (int i = 0; i < 3; i++) {
+			out[i] = cos(step) * from[i] / begin + sin(step) * across[i] / aside;
+		}
+	}
+	double length = sqrt(vw_dot(out, out));
+	for (int i = 0; i < 3; i++) {
+		out[i] /= length;
 	}
 }
 
@@ -953,9 +1092,9 @@ vw_input(void)
 		memcpy(at, d, sizeof(at));
 	}
 
-	if (vw.wheel && t - vw.wheel_t > VW_WHEEL_REST && (!vw_holding() || vw.holds)) { // and not before the hand has moved: a click
+	if (vw.wheel && t - vw.wheel_t > VW_WHEEL_REST && !vw_wheel_waits()) {
 		vw.wheel = vw.pulls = vw.turns = false;
-	} else if (vw.wheel && !vw.pulls && !vw.turns && !sh.core.press.active) {
+	} else if (vw.wheel && !vw.pulls && !vw.turns && !sh.core.press.active && (vw.wheel_x != 0 || vw.wheel_y != 0)) {
 		const struct sc *c = &sh.core;
 		int region, corner, lit = c->hover_node;
 		double x, y;
@@ -971,19 +1110,12 @@ vw_input(void)
 	if (vw.turns) {
 		vw_turn(vw.yaw + vw.wheel_x / VW_NOTCH_DP * VW_NOTCH_DEG, vw.pitch + vw.wheel_y / VW_NOTCH_DP * VW_NOTCH_DEG);
 		vw.wheel_x = vw.wheel_y = 0;
-	} else if (vw.wheel && vw.down) {
-		vw.push += vw.wheel_y / VW_NOTCH_DP * VW_NOTCH_M;
-		vw.apart += vw.wheel_y / VW_NOTCH_DP;
 	}
-	const struct sc_press *press = &sh.core.press;
-	if (!vw.down || vw.palm || !vw_holding() || !sh_is_window(press->node) || press->target >= 0 || press->corner >= 0) {
+	if (!vw.down || !vw_by_two()) {
 		vw.second = 0;
-		vw.apart = 0;
-	} else if (vw.second || (vw.wheel && vw.still && t > vw.button_t + VW_CLICK)) {
+	} else if (vw.second || (vw.steps != 0 && t > vw.button_t + VW_CLICK)) {
 		vw.second++;
-	}
-	if (vw.wheel && vw.down) {
-		vw.wheel_x = vw.wheel_y = 0;
+		vw.steps = fmin(fmax(vw.steps, -VW_ZOOMS), VW_ZOOMS);
 	}
 	bool wheel = vw.wheel && vw.pulls && !vw.down;
 	bool longer = vw.t < vw.long_until; // also in the first frame after that: the rules count what they have seen
@@ -1006,12 +1138,16 @@ vw_input(void)
 	if (vw.controller) {
 		// It is held where the eyes are, so that its ray meets what is under the mouse.
 		struct sp_effector *ef = &sp.eff[SP_CTRL_LEFT + 1];
-		double yaw = atan2(-vw.aim[0], -vw.aim[2]) * 180 / M_PI, pitch = asin(fmin(fmax(vw.aim[1], -1), 1)) * 180 / M_PI;
+		double ray[3];
+		vw_ray(vw.aim, ray);
+		double yaw = atan2(-ray[0], -ray[2]) * 180 / M_PI, pitch = asin(fmin(fmax(ray[1], -1), 1)) * 180 / M_PI;
 		ef->tracked = true;
 		memcpy(ef->pose.p, eye->p, sizeof(eye->p));
 		quat_from_yaw_pitch(yaw, pitch, ef->pose.q);
 		ef->grip = closed && !wheel ? 1 : 0;
-		sp.stick_y[1] = vw.wheel && vw.down ? (vw.wheel_up ? 1 : -1) : 0; // what the trigger holds goes away or comes near
+		if (vw.wheel && vw.down && vw.still && t > vw.button_t + VW_CLICK) { // before that it may still become a click
+			sp.stick_y[1] = vw.wheel_up ? 1 : -1; // what the trigger holds goes away or comes near
+		}
 		vw.holds = false;
 		return;
 	}
@@ -1020,7 +1156,9 @@ vw_input(void)
 	ef->grip = closed && !vw.left ? VW_CLOSED : VW_OPEN;
 	vw_hand(vw.aim, wheel, ef->pose.p);
 	if (vw.second) { // it is open when it comes, and only when it has closed the distance counts
-		double q[4], by[3], side[3] = {-VW_APART * (vw.second > 2 ? pow(VW_NOTCH_ZOOM, vw.apart) : 1), 0, 0};
+		double more = vw.steps - sh.nodes[sh.core.press.node].win.notches; // than it is larger now, and a little beyond that
+		double apart = pow(SH_NOTCH, vw.second > 2 ? vw.steps + (more > 0 ? 0.1 : more < 0 ? -0.1 : 0) : 0);
+		double q[4], by[3], side[3] = {-VW_APART * apart, 0, 0};
 		quat_from_yaw_pitch(vw.yaw, 0, q);
 		quat_rotate(q, side, by);
 		for (int i = 0; i < 3; i++) {
@@ -1062,7 +1200,6 @@ vw_paint(void)
 		if (l->next) { // the only thing that sh_layer() puts there
 			const XrCompositionLayerColorScaleBiasKHR *k = l->next;
 			q->fade = 1 - k->colorScale.a;
-			q->shade = 1 - k->colorScale.r;
 		}
 	}
 	const struct su_view around = sh_surroundings();
@@ -1247,7 +1384,7 @@ vw_where(const char *node, const char *region, double *x, double *y, double *w, 
 	int k = region ? -1 : 0;
 	for (int i = 0; region && i < 4; i++) {
 		if (!strcmp(region, corners[i])) {
-			part = (struct sc_region){.x = i & 1 ? s->w_dp - 4 : 0, .y = i & 2 ? s->h_dp - 4 : 0, .w = 4, .h = 4};
+			part = (struct sc_region){.x = i & 1 ? s->w_dp + 18 : -22, .y = i & 2 ? s->h_dp + 18 : -22, .w = 4, .h = 4};
 			k = i;
 		}
 	}
@@ -1383,7 +1520,7 @@ vw_command(const char *line, struct reply *r)
 		ok = vw.nacts + 6 <= VW_ACTS && vw_act_pinch(&x, &y);
 		dx = fmin(fmax(x + dx, 0), vw.fl.w - 1); // a mouse does not leave the picture either
 		dy = fmin(fmax(y + dy, 0), vw.fl.h - 1);
-		ok = ok && vw_act_add(0.05, false, 0, 0, -1) && vw_act_add(0.6, true, dx, dy, -1) && vw_act_add(0.1, false, 0, 0, 0);
+		ok = ok && vw_act_add(0.05, false, 0, 0, -1) && vw_act_add(0.6, true, dx, dy, -1) && vw_act_add(0.2, false, 0, 0, 0);
 	} else if (!strcmp(what, "where") && (argc == 3 || argc == 4)) {
 		if (vw_where(argv[2], argc == 4 ? argv[3] : NULL, &x, &y, &w, &h, r)) {
 			rprintf(r, "OK %.1f %.1f %.1f %.1f\n", x, y, w, h);
