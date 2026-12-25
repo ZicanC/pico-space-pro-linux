@@ -19,8 +19,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define DEFAULT_W 1280
-#define DEFAULT_H 800
+#define DEFAULT_W 1280 // of a first window (10.3)
+#define DEFAULT_H 720
 #define MIN_SIDE 64 // of a window in launcher.conf and in the settings
 #define MAX_SIDE 8192
 #define SETTLE 1.0      // s without a change before the list is read again
@@ -28,9 +28,24 @@
 #define LOOK_AGAIN 10.0 // s after that: a big package brings its icons a while after its .desktop file, or is still writing them
 #define SHOW_WAIT 15.0  // s, longer than psl-spaced waits for something to show in a new window
 #define MAX_DIRS 16
+#define SETTINGS "psl-settings"
+#define TERMINAL "psl-terminal" // our script that starts foot
 
 struct app apps[MAX_APPS];
 int napps;
+
+// What this shell knows better than the .desktop file (10.3).
+static const struct own
+{
+	const char *id;
+	int w, h; // 0: nothing special
+	bool fixed;
+	const char *exec, *script; // the command of the file, and what is run in its place, from the folder of our scripts
+} owns[] = {
+    {.id = "foot", .exec = "foot", .script = TERMINAL},
+    {.id = "netsurf", .w = 1440, .h = 896, .exec = "/usr/bin/netsurf", .script = "psl-browser"},
+    {.id = SETTINGS, .w = 900, .h = 600, .fixed = true},
+};
 
 struct entry // while the list is made
 {
@@ -249,6 +264,14 @@ fill_word(const char *word, const char *name, const char *file)
 	return g_string_free(s, FALSE);
 }
 
+// Where one of our own scripts is. False: it is not there.
+static bool
+own_script(const char *name, char *path, size_t size)
+{
+	const char *dir = getenv("PSL_DESKTOP_LIB");
+	return snprintf(path, size, "%s/%s", dir ? dir : "/usr/lib/psl-desktop", name) < (int)size && access(path, X_OK) == 0;
+}
+
 static bool
 make_command(struct entry *e, const char *exec, const char *file, const char *dir, bool terminal)
 {
@@ -263,7 +286,9 @@ make_command(struct entry *e, const char *exec, const char *file, const char *di
 		add_word(cmd, dir);
 	}
 	if (terminal) {
-		g_string_append_printf(cmd, "%sfoot --app-id %%APPID%% -T", cmd->len ? " " : "");
+		char path[256];
+		add_word(cmd, own_script(TERMINAL, path, sizeof(path)) ? path : "foot");
+		g_string_append(cmd, " --app-id %APPID% -T");
 		add_word(cmd, e->app.name);
 		add_word(cmd, "-e");
 	}
@@ -429,6 +454,29 @@ id_ok(const char *id)
 }
 
 static void
+take_own(struct entry *e)
+{
+	const struct own *o = owns, *end = owns + sizeof(owns) / sizeof(owns[0]);
+	while (o < end && strcmp(o->id, e->app.id) != 0) {
+		o++;
+	}
+	if (o == end) {
+		return;
+	}
+	e->w = o->w ? o->w : e->w;
+	e->h = o->h ? o->h : e->h;
+	e->app.fixed = o->fixed;
+	char path[256];
+	// A file of the user may say something else.
+	if (o->script && !strcmp(e->app.exec, o->exec) && own_script(o->script, path, sizeof(path))) {
+		GString *cmd = g_string_new(NULL);
+		add_word(cmd, path);
+		copy_str(e->app.exec, sizeof(e->app.exec), cmd->str);
+		g_string_free(cmd, TRUE);
+	}
+}
+
+static void
 read_desktop_file(const char *path, const char *id)
 {
 	if (g_hash_table_contains(seen, id)) {
@@ -447,8 +495,11 @@ read_desktop_file(const char *path, const char *id)
 	if (e) {
 		copy_line(e->app.name, sizeof(e->app.name), k.name[0] ? k.name : id);
 		copy_str(e->icon, sizeof(e->icon), k.icon);
-		copy_line(e->app.app_id, sizeof(e->app.app_id), k.terminal ? "" : k.wm_class[0] ? k.wm_class : id);
+		// The file of NetSurf still says what its windows were called in an older edition.
+		const char *class = !strcmp(k.wm_class, "NetSurf-bin") ? "netsurf-gtk3" : k.wm_class;
+		copy_line(e->app.app_id, sizeof(e->app.app_id), k.terminal ? "" : class[0] ? class : id);
 		usable = make_command(e, k.exec, path, k.dir, k.terminal);
+		take_own(e);
 		nlist -= !usable;
 	}
 	if (!usable) {
@@ -497,8 +548,8 @@ parse_size(const char *text, int *w, int *h)
 	if (sscanf(text, "%dx%d%n", &a, &b, &n) != 2 || text[n] || a < MIN_SIDE || a > MAX_SIDE || b < MIN_SIDE || b > MAX_SIDE) {
 		return false;
 	}
-	*w = a;
-	*h = b;
+	*w = a < MOST_W ? a : MOST_W;
+	*h = b < MOST_H ? b : MOST_H;
 	return true;
 }
 
@@ -534,6 +585,7 @@ take_launcher(char *name, const char *size, const char *cmd)
 	}
 	copy_str(e->app.exec, sizeof(e->app.exec), cmd);
 	parse_size(size, &e->w, &e->h);
+	e->app.fixed = false; // that is another program now
 }
 
 static void
@@ -756,10 +808,10 @@ entry_of(char *set, const char *id, size_t *len)
 
 // The size the user has given to a window of this application; w and h stay as they are when there is none.
 static void
-last_size(const char *id, int *w, int *h)
+last_size(const struct app *a, int *w, int *h)
 {
-	size_t len, n = strlen(id) + 1;
-	const char *entry = entry_of(settings.sizes, id, &len);
+	size_t len, n = strlen(a->id) + 1;
+	const char *entry = a->fixed ? NULL : entry_of(settings.sizes, a->id, &len);
 	char size[32];
 	if (entry && len - n < sizeof(size)) {
 		memcpy(size, entry + n, len - n);
@@ -778,8 +830,8 @@ void
 app_sized(struct app *a, int w, int h)
 {
 	int w0 = 0, h0 = 0;
-	last_size(a->id, &w0, &h0);
-	if ((w0 == w && h0 == h) || w < MIN_SIDE || h < MIN_SIDE || w > MAX_SIDE || h > MAX_SIDE) {
+	last_size(a, &w0, &h0);
+	if ((w0 == w && h0 == h) || a->fixed || w < MIN_SIDE || h < MIN_SIDE || w > MAX_SIDE || h > MAX_SIDE) {
 		return;
 	}
 	// The newest one is the last in the list; when it gets too long, the oldest ones go.
@@ -808,7 +860,7 @@ apply_settings(void)
 	for (int i = 0; i < napps; i++) {
 		struct app *a = &apps[i];
 		int w = sizes[i].w, h = sizes[i].h;
-		last_size(a->id, &w, &h);
+		last_size(a, &w, &h);
 		if (a->hidden != is_hidden(a->id)) {
 			a->hidden = !a->hidden;
 			shell_changed(CH_APPS);
@@ -990,7 +1042,7 @@ reload(void *data)
 		a->w = list[i].w;
 		a->h = list[i].h;
 		sizes[i] = (struct size){list[i].w, list[i].h};
-		last_size(a->id, &a->w, &a->h);
+		last_size(a, &a->w, &a->h);
 		changed = changed || memcmp(a, &apps[i], sizeof(*a)) != 0;
 	}
 	// Only now: apps[] was needed above.
@@ -1012,8 +1064,6 @@ reload(void *data)
 /*
  * Opening (10.3).
  */
-
-#define SETTINGS "psl-settings"
 
 static struct opening
 {

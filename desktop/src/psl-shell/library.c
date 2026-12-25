@@ -28,8 +28,9 @@
 #define PAGE_W 960.0  // from one page to the next: the neighbours are just out of the panel
 #define FADE 100.0    // icons that leave the five columns are gone after this distance
 #define TOP 176.0     // middle of the top row
-#define DOTS_Y 684.0
-#define CLOSE_Y 748.0
+#define SIDE 134.0     // from its middle to the buttons in it, or as far as the line between them needs
+#define DOTS_Y 700.0
+#define CLOSE_Y 772.0
 
 #define SLIDE 0.32     // s until a page has settled
 #define FLICK 500.0    // dp/s, turns the page also after a short way
@@ -45,6 +46,8 @@ static double from, t0; // of the movement
 static double pull_from, pull_dx, pull_t, pull_speed; // of the hand
 static bool pulled;
 static int slide_timer, dots_timer;
+static double top_side; // where the buttons of the top row have been drawn
+static bool by_itself; // it opens, or has opened, because no window was there (10.1)
 
 static void draw(struct panel *p, cairo_t *cr);
 static void click(struct panel *p, const char *region, double x, double y);
@@ -101,6 +104,59 @@ disc(cairo_t *cr, double cx, double cy, double r, uint32_t rgb, double alpha)
 	cairo_fill(cr);
 }
 
+#define SOON 0.5 // s: most windows are there before that, and then nothing says that they are still to come
+
+static struct
+{
+	char app[64], win[32];
+	double since;
+} coming[MAX_WINS]; // the applications whose windows are awaited, in all spaces
+static int ncoming;
+
+static void
+look_who_comes(void)
+{
+	int n = 0;
+	for (int i = 0; i < ncoming; i++) {
+		const char *win = app_awaits(coming[i].app);
+		if (win && !strcmp(win, coming[i].win)) {
+			coming[n++] = coming[i];
+		}
+	}
+	ncoming = n;
+	for (int i = 0; i < napps && ncoming < MAX_WINS; i++) {
+		const char *win = app_awaits(apps[i].id);
+		bool known = !win;
+		for (int k = 0; k < n && !known; k++) {
+			known = !strcmp(coming[k].app, apps[i].id);
+		}
+		if (!known) {
+			copy_str(coming[ncoming].app, sizeof(coming[0].app), apps[i].id);
+			copy_str(coming[ncoming].win, sizeof(coming[0].win), win);
+			coming[ncoming++].since = ui_now();
+		}
+	}
+}
+
+// How long it takes until its icon says that it is opening. A timer may be a little early.
+static double
+says_so_in(int i)
+{
+	double left = coming[i].since + SOON - ui_now();
+	return left > 0.02 ? left : 0;
+}
+
+static bool
+says_opening(const struct app *a)
+{
+	for (int i = 0; i < ncoming; i++) {
+		if (!strcmp(coming[i].app, a->id)) {
+			return a->starting && says_so_in(i) <= 0;
+		}
+	}
+	return a->starting && ui_offline;
+}
+
 void
 app_draw(cairo_t *cr, const struct app *a, double cx, double cy, double d, bool hot, bool down)
 {
@@ -111,7 +167,7 @@ app_draw(cairo_t *cr, const struct app *a, double cx, double cy, double d, bool 
 		cairo_translate(cr, -cx, -cy);
 	}
 	ui_app_icon(cr, a->icon, a->name, cx, cy, d);
-	if (a->starting) {
+	if (says_opening(a)) {
 		int on = (int)fmod(ui_now() / OPENING_STEP, 3);
 		double w = d * 0.62, h = d * 0.24, y = cy + d * 0.27;
 		disc(cr, cx, cy, d / 2 + 0.5, UI_PLATE, 0.5);
@@ -320,7 +376,7 @@ drag(struct panel *p, const char *region, enum ui_phase phase, double x, double 
 	if (phase == UI_BEGIN) {
 		ui_timer_stop(&slide_timer);
 		pulled = true;
-		pull_from = pos;
+		pull_from = pos + dx / PAGE_W; // after a long press the hand has come some way already (8.3)
 		pull_dx = dx;
 		pull_t = now;
 		pull_speed = 0;
@@ -381,7 +437,7 @@ draw_cell(cairo_t *cr, const struct app *a, const char *region, const struct pan
 		cairo_paint_with_alpha(cr, shine);
 		cairo_restore(cr);
 	}
-	float_text(cr, a->starting ? T("Opening…", "正在打开…") : a->name, cx, y + NAME_Y, CELL_W, name_style, shine);
+	float_text(cr, says_opening(a) ? T("Opening…", "正在打开…") : a->name, cx, y + NAME_Y, CELL_W, name_style, shine);
 	if (edit && still) {
 		draw_badge(cr, cx + 31, cy - 29, a->hidden, hot, down);
 	}
@@ -414,47 +470,39 @@ draw_page(struct panel *p, cairo_t *cr, struct app **all, int n, int which)
 	}
 }
 
-// A dark spot that gets thinner outwards: a light thing on it can be seen in front of a white wall.
-static void
-shade(cairo_t *cr, double cx, double cy, double r)
-{
-	cairo_pattern_t *p = cairo_pattern_create_radial(cx, cy, 0, cx, cy, r);
-	const double a[] = {0.62, 0.62, 0.36, 0.12, 0};
-	for (int i = 0; i < 5; i++) {
-		cairo_pattern_add_color_stop_rgba(p, i / 4.0, 0.04, 0.07, 0.07, a[i]);
-	}
-	cairo_set_source(cr, p);
-	cairo_rectangle(cr, cx - r, cy - r, 2 * r, 2 * r);
-	cairo_fill(cr);
-	cairo_pattern_destroy(p);
-}
-
 static void
 draw_dots(cairo_t *cr, int n)
 {
 	int on = (int)lround(pos);
 	for (int i = 0; i < n; i++) {
 		double x = W / 2 + (i - (n - 1) / 2.0) * 22;
-		shade(cr, x, DOTS_Y, 12);
+		ui_shade(cr, x, DOTS_Y, 12);
 		disc(cr, x, DOTS_Y, i == on ? 5 : 3.5, UI_TEXT, i == on ? 1 : 0.6);
 	}
+}
+
+static double
+side(void)
+{
+	return fmax(SIDE, ceil(status_day_width() / 2) + 8 + 24);
 }
 
 static void
 draw_top(struct panel *p, cairo_t *cr)
 {
+	double out = top_side = side();
 	if (edit) {
 		ui_text_button(p, cr, "done", T("Done", "完成"), W / 2 - 80, TOP - 28, 160, 56, UI_ON);
 		return;
 	}
-	ui_round_button(p, cr, "tasks", "windows", W / 2 - 156, TOP, 48, 56, 56, 0);
-	ui_tip(p, "tasks", T("Tasks", "任务"));
-	status_capsule(p, cr, W / 2, TOP, 240, 56);
-	ui_round_button(p, cr, "notes", "bell", W / 2 + 156, TOP, 48, 56, 56, 0);
-	ui_tip(p, "notes", T("Notifications", "通知"));
+	ui_round_button(p, cr, "tasks", "windows", W / 2 - out, TOP, 48, 56, 56, 0);
+	ui_tip(p, "tasks", T("Tasks", "任务中心"));
+	status_day(p, cr, W / 2, TOP, 2 * (out - 28)); // up to where they can be hit
+	ui_round_button(p, cr, "notes", "bell", W / 2 + out, TOP, 48, 56, 56, 0);
+	ui_tip(p, "notes", T("Notifications", "通知中心"));
 	if (notes_unread() > 0) {
-		disc(cr, W / 2 + 156 + 17, TOP - 17, 7, 0x0B1211, 0.8);
-		disc(cr, W / 2 + 156 + 17, TOP - 17, 5, UI_DANGER, 1);
+		disc(cr, W / 2 + out + 17, TOP - 17, 7, 0x0B1211, 0.8);
+		disc(cr, W / 2 + out + 17, TOP - 17, 5, UI_DANGER, 1);
 	}
 }
 
@@ -495,17 +543,16 @@ draw(struct panel *p, cairo_t *cr)
 	if (n == 0) {
 		draw_empty(p, cr);
 	}
-	if (count > 1) {
-		draw_dots(cr, count);
-		if (page > 0) {
-			ui_round_button(p, cr, "prev", "chevron-left", 84, 440, 56, 72, 96, 0);
-		}
-		if (page < count - 1) {
-			ui_round_button(p, cr, "next", "chevron-right", W - 84, 440, 56, 72, 96, 0);
-		}
+	draw_dots(cr, count);
+	if (page > 0) {
+		ui_round_button(p, cr, "prev", "chevron-left", 84, 440, 56, 72, 96, 0);
+		ui_tip(p, "prev", T("Previous page", "上一页"));
 	}
-	ui_round_button(p, cr, "close", "close", W / 2, CLOSE_Y, 48, 64, 64, 0);
-	ui_tip(p, "close", T("Close", "关闭"));
+	if (page < count - 1) {
+		ui_round_button(p, cr, "next", "chevron-right", W - 84, 440, 56, 72, 96, 0);
+		ui_tip(p, "next", T("Next page", "下一页"));
+	}
+	ui_close_button(p, cr, W / 2, CLOSE_Y, 64);
 }
 
 /*
@@ -562,23 +609,27 @@ hold(struct panel *p, const char *region, double x, double y)
 	}
 }
 
-// The three dots on icons of applications that are starting.
+// The three dots on the icons of those that are awaited, as long as there are any.
 static void
 dots(void *data)
 {
 	(void)data;
-	bool any = false;
+	double next = OPENING_STEP;
 	dots_timer = 0;
-	for (int i = 0; i < napps; i++) {
-		if (apps[i].starting) {
+	look_who_comes();
+	for (int i = 0; i < ncoming; i++) {
+		const struct app *a = app_find(coming[i].app);
+		double left = says_so_in(i);
+		if (left > 0) {
+			next = fmin(next, left);
+		} else if (a && a->starting && library.on) {
 			char region[32];
-			app_region(region, "app:", apps[i].id);
+			app_region(region, "app:", a->id);
 			panel_redraw_region(&library, region);
-			any = true;
 		}
 	}
-	if (any && library.on) {
-		dots_timer = ui_timer(OPENING_STEP, dots, NULL);
+	if (ncoming > 0) {
+		dots_timer = ui_timer(next, dots, NULL);
 	}
 }
 
@@ -596,6 +647,7 @@ shown(struct panel *p, bool on, const char *why)
 			lessons_home();
 		}
 	} else if (strcmp(why, "room") != 0) { // after a look at the room everything is as it was (8.3)
+		by_itself = false;
 		stop_moving();
 		set_edit(false);
 	}
@@ -617,8 +669,9 @@ first_look(void *data)
 		return; // when it is open again
 	}
 	decided = true;
-	if (win_count() == 0 && !app_opening(NULL) && !lessons_on()) {
+	if (win_count() == 0 && !app_opening(NULL) && !lessons_on() && !shell_busy()) {
 		panel_show(&library, NULL);
+		by_itself = true;
 	}
 }
 
@@ -628,13 +681,18 @@ changed(unsigned what)
 	if (!decided && !decide_timer && ui_connected() && shell_mode == MODE_OPEN) {
 		decide_timer = ui_timer(DECIDE, first_look, NULL); // psl-spaced sends its windows in a moment
 	}
+	if (by_itself && win_count() > 0) { // one has come up before it: that is not to be covered
+		by_itself = false;
+		panel_hide(&library);
+	}
 	if (what & CH_APPS) {
 		panel_redraw(&library);
-		if (!dots_timer) {
-			dots(NULL);
-		}
+		ui_timer_stop(&dots_timer);
+		dots(NULL);
 	}
-	if (what & CH_STATUS) {
+	if ((what & CH_STATUS) && side() != top_side) {
+		panel_redraw(&library); // the buttons beside the line give way to a longer date
+	} else if (what & CH_STATUS) {
 		panel_redraw_region(&library, "status");
 	}
 	if (what & CH_NOTES) {

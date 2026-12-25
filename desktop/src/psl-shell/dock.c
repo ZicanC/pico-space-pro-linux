@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSL-1.0
 /*
  * dock.c - the dock (05-shell.md 9.2), always there: the library, the applications the user keeps in
- * it, those that are open besides, and below them the time and the ways to tasks, control centre
- * and notifications. Its empty places move it.
+ * it, those that are open besides, below them the time and the ways to tasks, control centre and
+ * notifications, and at the bottom a round grip that moves it. The empty places of the plate do as well.
  */
 #define _GNU_SOURCE
 #include "sway.h"
@@ -11,15 +11,21 @@
 #include <stdio.h>
 #include <string.h>
 
-#define H 148.0
+#define EDGE 72.0      // the grip is within it below, nothing above: the middle of the rest is the middle of the panel
+#define H (EDGE + 148 + EDGE)
+#define PLATE_Y (EDGE + 4)
+#define PLATE_H 88.0
 #define MIN_W 420.0
 #define MAX_W 1428.0
 #define SIDE 20.0      // from the edge of the plate to the first icon
 #define CELL 76.0
 #define LINE 20.0      // the place of the line between the two groups
 #define ICON 64.0
-#define ICONS_Y 48.0   // middle of the row of icons
-#define STATUS_Y 120.0 // middle of the row below
+#define ICONS_Y (EDGE + 48)   // middle of the row of icons
+#define STATUS_Y (EDGE + 120) // middle of the row below
+#define GRIP_Y (EDGE + 193)
+#define GRIP 40.0
+#define GRIP_LARGE 48.0 // when it is looked at
 #define MAX_ITEMS 24   // more than that would be too small to point at
 
 static struct item
@@ -38,9 +44,10 @@ static char menu_app[64], menu_wins[MAX_WINS][32]; // what the open menu is abou
 
 static void draw(struct panel *p, cairo_t *cr);
 static void click(struct panel *p, const char *region, double x, double y);
-static void hold(struct panel *p, const char *region, double x, double y);
+static bool menu(struct panel *p, const char *region, double x, double y);
 
-static struct panel dock = {.id = "dock", .kind = "dock", .w = MIN_W, .h = H, .draw = draw, .click = click, .hold = hold};
+static struct panel dock = {
+    .id = "dock", .kind = "dock", .w = MIN_W, .h = H, .draw = draw, .click = click, .hold = click, .menu = menu};
 
 /*
  * What is in it.
@@ -156,11 +163,11 @@ dot(cairo_t *cr, double cx, double cy, double r, uint32_t rgb)
 static void
 draw_plate(struct panel *p, cairo_t *cr)
 {
-	ui_region(p, "plate", UI_MOVES, 0, 4, p->w, 88);
-	ui_plate(cr, 0, 4, p->w, 88, 44);
+	ui_region(p, "plate", UI_MOVES, 0, PLATE_Y, p->w, PLATE_H);
+	ui_plate(cr, 0, PLATE_Y, p->w, PLATE_H, PLATE_H / 2);
 	// The eyes pass over it all the time, so it only gets a little brighter where it can be taken hold of.
 	if (ui_hot(p, "plate") || ui_down(p, "plate")) {
-		ui_round(cr, 1, 5, p->w - 2, 86, 43);
+		ui_round(cr, 1, PLATE_Y + 1, p->w - 2, PLATE_H - 2, PLATE_H / 2 - 1);
 		ui_color(cr, 0xFFFFFF, ui_down(p, "plate") ? 0.6 : 0.35);
 		cairo_set_line_width(cr, 2);
 		cairo_stroke(cr);
@@ -172,16 +179,35 @@ draw_status(struct panel *p, cairo_t *cr)
 {
 	double x = p->w / 2 - (2 * 56 + 160 + 56) / 2 + 28; // four of them, the third is wider
 	ui_round_button(p, cr, "spaces", "spaces", x, STATUS_Y, 36, 56, 48, 0);
-	ui_tip(p, "spaces", T("Parallel spaces", "平行空间"));
+	ui_tip(p, "spaces", T("Spaces", "平行空间"));
 	ui_round_button(p, cr, "tasks", "windows", x + 56, STATUS_Y, 36, 56, 48, 0);
-	ui_tip(p, "tasks", T("Tasks", "任务"));
+	ui_tip(p, "tasks", T("Tasks", "任务中心"));
 	status_capsule(p, cr, x + 56 + 108, STATUS_Y, 160, 48);
 	x += 56 + 2 * 108;
 	ui_round_button(p, cr, "notes", "bell", x, STATUS_Y, 36, 56, 48, 0);
-	ui_tip(p, "notes", T("Notifications", "通知"));
+	ui_tip(p, "notes", T("Notifications", "通知中心"));
 	if (notes_unread() > 0) {
 		dot(cr, x + 13, STATUS_Y - 13, 6.5, UI_PLATE);
 		dot(cr, x + 13, STATUS_Y - 13, 4.5, UI_DANGER);
+	}
+}
+
+// It has no ground of its own, so it has to stand out from a bright and from a dark room.
+static void
+draw_grip(struct panel *p, cairo_t *cr)
+{
+	bool down = ui_down(p, "grip"), hot = ui_hot(p, "grip") || down;
+	double d = hot && !down ? GRIP_LARGE : GRIP, x = p->w / 2 - d / 2, y = GRIP_Y - d / 2;
+	ui_region(p, "grip", UI_MOVES, p->w / 2 - 48, GRIP_Y - 24, 96, 48);
+	ui_box(cr, x, y, d, d, d / 2, UI_TEXT, hot ? 0.5 : 0.25);
+	ui_round(cr, x + 0.5, y + 0.5, d - 1, d - 1, d / 2);
+	ui_color(cr, UI_PLATE, 0.45);
+	cairo_set_line_width(cr, 1);
+	cairo_stroke(cr);
+	ui_box(cr, p->w / 2 - 6, GRIP_Y - 6, 12, 12, 6, UI_PLATE, 0.6);
+	dot(cr, p->w / 2, GRIP_Y, 5, UI_TEXT);
+	if (hot) {
+		ui_ring(cr, x, y, d, d, d / 2);
 	}
 }
 
@@ -191,7 +217,7 @@ draw(struct panel *p, cairo_t *cr)
 	double cell, x = icon_x(0, &cell), d = cell * ICON / CELL;
 	draw_plate(p, cr);
 	ui_round_button(p, cr, "library", "grid", x, ICONS_Y, d, cell, CELL, 0);
-	ui_tip(p, "library", T("Home", "主页"));
+	ui_tip_above(p, "library", T("Home", "主页"));
 	for (int i = 0; i < nitems; i++) {
 		const struct item *it = &items[i];
 		x = icon_x(i + 1, &cell);
@@ -201,10 +227,10 @@ draw(struct panel *p, cairo_t *cr)
 		char region[32];
 		app_region(region, "app:", it->app.id);
 		ui_region(p, region, UI_BUTTON, x - cell / 2, ICONS_Y - CELL / 2, cell, CELL);
-		ui_tip(p, region, it->app.name);
+		ui_tip_above(p, region, it->app.name);
 		app_draw(cr, &it->app, x, ICONS_Y, d, ui_hot(p, region), ui_down(p, region));
 		if (it->open) {
-			dot(cr, x, 88, 2, UI_TEXT);
+			dot(cr, x, PLATE_Y + PLATE_H - 4, 2, UI_TEXT);
 		}
 		if (it->group) {
 			double out = d / 2 * M_SQRT1_2; // on the edge of the icon, at the upper right
@@ -214,6 +240,7 @@ draw(struct panel *p, cairo_t *cr)
 		}
 	}
 	draw_status(p, cr);
+	draw_grip(p, cr);
 }
 
 /*
@@ -263,20 +290,21 @@ chosen(const char *id, void *data)
 }
 
 static void
-add_line(struct menu_item *it, const char *id, const char *text, const char *icon, bool faint)
+add_line(struct menu_item *it, const char *id, const char *text, bool faint)
 {
-	*it = (struct menu_item){.icon = icon, .faint = faint};
+	*it = (struct menu_item){.faint = faint};
 	copy_str(it->id, sizeof(it->id), id);
 	copy_str(it->text, sizeof(it->text), text);
 }
 
-static void
-hold(struct panel *p, const char *region, double x, double y)
+static bool
+menu(struct panel *p, const char *region, double x, double y)
 {
+	(void)x;
+	(void)y;
 	const struct app *a = app_of_region(region, "app:");
 	if (!a) {
-		click(p, region, x, y); // a pinch that took a little longer
-		return;
+		return false;
 	}
 	struct menu_item it[MAX_WINS + 3];
 	struct win *list[MAX_WINS];
@@ -285,14 +313,13 @@ hold(struct panel *p, const char *region, double x, double y)
 		char id[16];
 		snprintf(id, sizeof(id), "win:%d", k);
 		copy_str(menu_wins[k], sizeof(menu_wins[k]), list[k]->id);
-		add_line(&it[k], id, list[k]->title[0] ? list[k]->title : a->name, "window", false);
+		add_line(&it[k], id, list[k]->title[0] ? list[k]->title : a->name, false);
 	}
 	bool pinned = app_pinned(a);
-	add_line(&it[k++], "new", T("New window", "新窗口"), "new-window", a->starting);
-	add_line(&it[k++], pinned ? "unpin" : "pin", pinned ? T("Remove from dock", "从程序坞移除") : T("Keep in dock", "保留在程序坞"),
-	         pinned ? "unpin" : "pin", false);
+	add_line(&it[k++], "new", T("New window", "新窗口"), a->starting);
+	add_line(&it[k++], pinned ? "unpin" : "pin", pinned ? T("Remove from dock", "从程序坞移除") : T("Keep in dock", "保留在程序坞"), false);
 	if (n > 0) {
-		add_line(&it[k++], "close", n > 1 ? T("Close windows", "关闭所有窗口") : T("Close", "关闭"), "close", false);
+		add_line(&it[k++], "close", n > 1 ? T("Close windows", "关闭所有窗口") : T("Close", "关闭"), false);
 	}
 	copy_str(menu_app, sizeof(menu_app), a->id);
 	int i = 0;
@@ -300,7 +327,8 @@ hold(struct panel *p, const char *region, double x, double y)
 		i++;
 	}
 	double cell; // above the middle of the icon, not where the user has looked
-	menu_open(p->id, icon_x(i + 1, &cell), 6, true, it, k, chosen, NULL);
+	menu_open(p->id, icon_x(i + 1, &cell), PLATE_Y + 2, true, it, k, chosen, NULL);
+	return true;
 }
 
 /*
@@ -361,6 +389,8 @@ shots(const char *dir)
 	ui_shot(&dock, dir, "-down", "app:files", "app:files");
 	ui_shot(&dock, dir, "-library", "library", NULL);
 	ui_shot(&dock, dir, "-plate", "plate", NULL);
+	ui_shot(&dock, dir, "-grip", "grip", NULL);
+	ui_shot(&dock, dir, "-grip-down", "grip", "grip");
 	app_find("text")->starting = true;
 	update();
 	ui_shot(&dock, dir, "-starting", "notes", NULL);

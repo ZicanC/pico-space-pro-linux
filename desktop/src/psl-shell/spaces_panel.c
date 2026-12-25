@@ -112,7 +112,7 @@ drag(struct panel *p, const char *region, enum ui_phase phase, double x, double 
 		ui_timer_stop(&slide_timer);
 		pulled = true;
 		asking = 0;
-		pull_from = pos;
+		pull_from = pos + dx / PLATE_W; // after a long press the hand has come some way already (8.3)
 		pull_dx = dx;
 		pull_t = now;
 		pull_speed = 0;
@@ -346,8 +346,7 @@ draw(struct panel *p, cairo_t *cr)
 		ui_round_button(p, cr, "next", "chevron-right", right, cy, 56, 64, 96, page < last_page() ? 0 : UI_FAINT);
 		ui_tip(p, "next", T("Next page", "下一页"));
 	}
-	ui_round_button(p, cr, "close", "close", PANEL_W / 2, PANEL_H - 32, 48, 64, 56, 0);
-	ui_tip(p, "close", T("Close", "关闭"));
+	ui_close_button(p, cr, PANEL_W / 2, PANEL_H - 32, 56);
 }
 
 /*
@@ -376,9 +375,9 @@ chosen(const char *id, void *data)
 }
 
 static void
-menu(const struct space *s)
+open_menu(const struct space *s)
 {
-	struct menu_item items[2] = {{.id = "rename", .icon = "rename"}, {.id = "delete", .icon = "trash", .red = true}};
+	struct menu_item items[2] = {{.id = "rename"}, {.id = "delete", .red = true}};
 	copy_str(items[0].text, sizeof(items[0].text), T("Rename", "改名"));
 	copy_str(items[1].text, sizeof(items[1].text), T("Delete", "删除"));
 	double x = COL_X + (s - spaces) % COLS * STEP_X + CAP_W / 2;
@@ -406,22 +405,25 @@ click(struct panel *p, const char *region, double x, double y)
 		panel_hide(p);
 		space_go(s->id);
 	} else if (s && !strncmp(region, "more:", 5)) {
-		menu(s);
+		open_menu(s);
 	} else if (s && s->id == asking) {
 		asking = 0;
 		region[0] == 'd' ? space_delete(s) : panel_redraw(p);
 	}
 }
 
-static void
-hold(struct panel *p, const char *region, double x, double y)
+static bool
+menu(struct panel *p, const char *region, double x, double y)
 {
+	(void)p;
+	(void)x;
+	(void)y;
 	const struct space *s = strncmp(region, "space:", 6) ? NULL : space_find(atoi(region + 6));
-	if (s && !moving()) {
-		menu(s);
-	} else {
-		click(p, region, x, y);
+	if (!s || moving()) {
+		return false;
 	}
+	open_menu(s);
+	return true;
 }
 
 static void
@@ -459,8 +461,8 @@ shown(struct panel *p, bool on, const char *why)
 	}
 }
 
-static struct panel panel = {.id = "spaces", .kind = "spaces", .w = PANEL_W, .h = PANEL_H, .draw = draw, .click = click, .hold = hold,
-                             .drag = drag, .shown = shown};
+static struct panel panel = {.id = "spaces", .kind = "spaces", .w = PANEL_W, .h = PANEL_H, .draw = draw, .click = click, .hold = click,
+                             .menu = menu, .drag = drag, .shown = shown};
 
 /*
  * The part.

@@ -13,16 +13,18 @@
 
 #define PANEL_W 560.0
 #define PANEL_H 733.0
-#define PLATE_X 56.0
-#define PLATE_W 448.0
+#define PLATE_X 44.0
+#define PLATE_W 472.0
 #define PAD 12.0
 #define HEAD_H 72.0
-#define CARD_W 208.0
+#define CARD_W 220.0
 #define CARD_H 72.0
 #define CLOSE_W 48.0
+#define TEXT_X 74.0      // on a card
+#define TEXT_W 100.0     // the name ends before the cross begins, whether that is there or not
 #define GAP 8.0
 #define ROWS 6           // that are seen at once
-#define FOOT_H 136.0     // from the plate to the lower edge of the close button
+#define FOOT_H 152.0     // from the plate to the lower edge of the close button
 #define EMPTY_H 120.0    // where the cards would be, when there are none
 
 static struct panel tasks;
@@ -109,23 +111,6 @@ win_of(const char *region, const char *what)
 	return NULL;
 }
 
-static void
-draw_card_text(cairo_t *cr, const struct win *w, double x, double cy, double width)
-{
-	const char *name = win_name(w), *sub = w->min ? T("Minimised", "已最小化") : w->title;
-	struct ui_text st = {.size = 15, .weight = 600}, small = {.size = 12, .weight = 400, .rgb = UI_TEXT2};
-	name = name[0] ? name : T("Window", "窗口");
-	bool two = sub[0] && strcmp(sub, name) != 0 && (w->min || ui_text_width(name, st) <= width);
-	if (!two) {
-		st.lines = 2;
-		ui_text_mid(cr, name, x, cy, width, st);
-		return;
-	}
-	double h1 = ui_text_height(name, width, st), h2 = ui_text_height(sub, width, small);
-	ui_text(cr, name, x, cy - (h1 + h2) / 2, width, st);
-	ui_text(cr, sub, x, cy + (h1 - h2) / 2, width, small);
-}
-
 // What of a card is in view gets a region when it is large enough for one.
 static void
 card_region(struct panel *p, const char *name, double x, double y, double w, double view_y, double view_h)
@@ -139,14 +124,15 @@ card_region(struct panel *p, const char *name, double x, double y, double w, dou
 static void
 draw_card(struct panel *p, cairo_t *cr, const struct win *w, double x, double y, double view_y, double view_h)
 {
-	char open[32], shut[32], tip[64];
+	char open[32], shut[32];
+	const char *name = win_name(w);
+	name = name[0] ? name : T("Window", "窗口");
 	region_of(open, "win", w);
 	region_of(shut, "close", w);
-	double main_w = CARD_W - CLOSE_W, cy = y + CARD_H / 2, cx = x + CARD_W - CLOSE_W / 2 - 2;
+	double main_w = CARD_W - CLOSE_W, cy = y + CARD_H / 2, cx = x + CARD_W - CLOSE_W / 2;
 	card_region(p, open, x, y, main_w, view_y, view_h);
 	card_region(p, shut, x + main_w, y, CLOSE_W, view_y, view_h);
-	copy_str(tip, sizeof(tip), w->title[0] ? w->title : win_name(w));
-	ui_tip(p, open, tip);
+	ui_tip(p, open, w->title[0] ? w->title : name);
 	ui_tip(p, shut, T("Close", "关闭"));
 
 	// The look reaches over the whole card (see hover()), a pinch only over the region itself.
@@ -154,15 +140,15 @@ draw_card(struct panel *p, cairo_t *cr, const struct win *w, double x, double y,
 	const struct app *a = app_find(w->app);
 	ui_box(cr, x, y, CARD_W, CARD_H, 24, hot ? UI_TILE_HOT : UI_TILE, 1);
 	ui_app_icon(cr, a ? a->icon : "", win_name(w), x + 8 + 28, cy, ui_down(p, open) ? 50 : 56);
-	draw_card_text(cr, w, x + 74, cy, main_w - 74 - 2);
+	ui_text_mid(cr, name, x + TEXT_X, cy, TEXT_W, (struct ui_text){.size = 16, .weight = 600, .lines = 2});
 	if (hot) {
 		ui_ring(cr, x, y, CARD_W, CARD_H, 24);
 	}
-	if (shut_hot) {
+	if (shut_hot) { // it is not in the way of who only looks for a window
 		double d = ui_down(p, shut) ? 34 : 36;
 		ui_box(cr, cx - d / 2, cy - d / 2, d, d, d / 2, UI_DANGER, 1);
+		ui_icon(cr, "close", cx, cy, 20, UI_TEXT, 1);
 	}
-	ui_icon(cr, "close", cx, cy, 20, shut_hot ? UI_TEXT : UI_TEXT2, 1);
 }
 
 static void
@@ -180,11 +166,10 @@ draw(struct panel *p, cairo_t *cr)
 	double all = cards_height(n), view = list_height(n), plate_h = plate_height(n), y = top + HEAD_H, foot = top + plate_h;
 	ui_region(p, "plate", UI_AREA, PLATE_X, top, PLATE_W, plate_h);
 	ui_plate(cr, PLATE_X, top, PLATE_W, plate_h, 32);
-	ui_text_mid(cr, T("Tasks", "任务"), PLATE_X + 24, top + HEAD_H / 2, 200, (struct ui_text){.size = 26, .weight = 700});
+	ui_text_mid(cr, T("Tasks", "任务中心"), PLATE_X + 24, top + HEAD_H / 2, 300, (struct ui_text){.size = 28, .weight = 700});
 	if (n) {
-		const char *text = T("Close all", "全部关闭");
-		double bw = ceil(ui_text_width(text, (struct ui_text){.size = 16, .weight = 600})) + 36;
-		ui_text_button(p, cr, "close_all", text, PLATE_X + PLATE_W - PAD - bw, top + (HEAD_H - 48) / 2, bw, 48, 0);
+		ui_round_button(p, cr, "close_all", "close-all", PANEL_W / 2 + 184, top + HEAD_H / 2, 48, 56, 56, 0);
+		ui_tip(p, "close_all", T("Close all", "全部关闭"));
 	} else {
 		ui_text_mid(cr, T("No open windows", "没有打开的窗口"), PLATE_X + PAD, y + view / 2 - 8, PLATE_W - 2 * PAD,
 		            (struct ui_text){.size = 16, .weight = 500, .rgb = UI_TEXT2, .align = UI_CENTER});
@@ -203,10 +188,8 @@ draw(struct panel *p, cairo_t *cr)
 		}
 	}
 	cairo_restore(cr);
-	ui_round_button(p, cr, "home", "home", PANEL_W / 2, foot + 44, 48, 64, 56, 0);
-	ui_tip(p, "home", T("Home", "主页"));
-	ui_round_button(p, cr, "close", "close", PANEL_W / 2, foot + 108, 48, 64, 56, 0);
-	ui_tip(p, "close", T("Close", "关闭"));
+	ui_home_button(p, cr, PANEL_W / 2, foot + 44);
+	ui_close_button(p, cr, PANEL_W / 2, foot + 124, 56);
 }
 
 /*

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: BSL-1.0
 /*
- * bars.c - the bar under every window: close, the pill by which the window is moved and which has
- * its menu, minimise (05-shell.md 3.2, 3.6 and 9.6). psl-spaced puts a bar below its window and hides
- * it together with it. Of windows that stand together (3.13) it shows one bar, that of the main one:
- * this has the icons of all of them, and what is done with it is done with all of them.
+ * bars.c - the bar under every window: its icon, by which the window is moved and which has its menu,
+ * and close and minimise beside it (05-shell.md 3.2, 3.6 and 9.6). psl-spaced puts a bar below its
+ * window and hides it together with it. Of windows that stand together (3.13) it shows one bar, that
+ * of the main one: this has the icons of all of them, and what is done with it is done with all of
+ * them.
  *
- * The bars are in view all the time, so they are small and quiet until they are looked at. They
- * have no ground: every part has to stand out from a bright and from a dark room by itself.
+ * The bars are in view all the time, so there is only the icon until somebody looks there. They have
+ * no ground: every part has to stand out from a bright and from a dark room by itself.
  */
 #define _GNU_SOURCE
 #include "shell.h"
@@ -20,15 +21,19 @@
 
 #define BAR_W 300.0
 #define BAR_H 104.0
-#define MID 52.0 // height of the middle of the pill and of the dots
-#define PILL_W 60.0
-#define PILL_H 40.0
-#define ICON 36.0
-#define NEXT 24.0 // from one icon to the next one, which lies on it
-#define EDGE 2.0  // what is seen of the pill between the two
+#define MID 52.0  // height of the middle of all that is drawn
+#define ICON 40.0
+#define NEXT 28.0 // from one icon to the next one, which lies on it
+#define DISC 28.0
+#define DISC_LARGE 40.0 // the one that is looked at
+#define DISC_A 0.5      // opacity of the others
+#define MENU_Y 107.0    // upper edge of the menu below the bar
+#define MENU_ABOVE_Y 24.0
 
-#define GROW_S 0.12 // how long a part takes to its other size
-#define STEP_S 0.03
+#define SEEN_S 0.13 // how long the discs take to come
+#define GONE_S 0.05 // and to go
+#define GROW_S 0.16 // how long a part takes to its other size
+#define STEP_S 0.02
 
 enum
 {
@@ -44,13 +49,12 @@ static const struct
 } parts[PARTS] = {[MOVE] = {"move", UI_MOVES}, [CLOSE] = {"close", UI_BUTTON}, [MIN] = {"min", UI_BUTTON}};
 static int marked = PARTS; // the part the lessons speak of (6.10), PARTS: none
 
-// How large a part is: 0 quiet, 1 looked at.
-#define PRESSED 0.4
-struct growth
+struct change // of something that is drawn, from 0 to 1 or back
 {
-	double from, to, since;
+	double from, to, since, takes;
 	double drawn; // what the picture shows
 };
+#define PRESSED 0.4 // of the size of what is looked at
 
 struct look // what a bar shows
 {
@@ -59,7 +63,6 @@ struct look // what a bar shows
 	{
 		char icon[256], name[96];
 	} of[GROUP];
-	char tip[64];
 	bool locked;
 	bool joins; // let go now, and this window and another one stand together
 	bool held;  // and this is the one in the hand
@@ -71,7 +74,8 @@ struct bar
 	char id[32];  // of the panel
 	char win[32]; // of the window
 	struct look look;
-	struct growth growth[PARTS];
+	struct change size[PARTS]; // 0 quiet, 1 looked at
+	struct change seen[PARTS]; // 0 not there, 1 there
 	int timer;
 };
 static struct bar *bars[MAX_WINS];
@@ -79,20 +83,20 @@ static char join_held[32], join_with[32]; // the windows that can be joined by l
 
 struct place
 {
-	double x, w;  // of the region; it is 56 high
-	double cx;    // middle of what is drawn
-	double reach; // it draws no further than this to the left and right
+	double x, y, w, h; // of the region
+	double cx;         // middle of what is drawn
+	double reach;      // it draws no further than this to the left and right
 };
 
-// The table of 9.6: every icon more makes the pill wider, and the dots give way.
+// The table of 9.6: the more icons there are the more room they take, and the discs give way.
 static struct place
 place(const struct bar *b, int part)
 {
 	double more = (b->look.n - 1) * NEXT / 2; // on each side
 	switch (part) {
-	case CLOSE: return (struct place){0, 102 - more, 86 - more, 24};
-	case MIN: return (struct place){198 + more, 102 - more, 214 + more, 24};
-	default: return (struct place){102 - more, 96 + 2 * more, BAR_W / 2, 45 + 1.1 * more};
+	case CLOSE: return (struct place){0, 24, 102 - more, 56, 90 - more, DISC_LARGE / 2};
+	case MIN: return (struct place){198 + more, 24, 102 - more, 56, 210 + more, DISC_LARGE / 2};
+	default: return (struct place){102 - more, 0, 96 + 2 * more, BAR_H, BAR_W / 2, 30 + 1.1 * more};
 	}
 }
 
@@ -101,89 +105,84 @@ place(const struct bar *b, int part)
  */
 
 static double
-grown(const struct growth *g, double now)
+changed_to(const struct change *c, double now)
 {
-	double left = fmin(fmax(1 - (now - g->since) / GROW_S, 0), 1);
-	return g->to + (g->from - g->to) * left * left * left;
+	double left = c->takes > 0 ? fmin(fmax(1 - (now - c->since) / c->takes, 0), 1) : 0;
+	return c->to + (c->from - c->to) * left * left * left;
 }
 
 static void
-grow(struct growth *g, double to)
+change(struct change *c, double to, double takes)
 {
-	if (to != g->to) {
+	if (to != c->to) {
 		double now = ui_now();
-		g->from = grown(g, now);
-		g->to = to;
-		// The first step is taken at once: what is looked at must answer without a delay.
-		g->since = ui_offline ? 0 : now - STEP_S;
+		c->from = changed_to(c, now);
+		c->to = to;
+		c->takes = ui_offline || !settings.motion ? 0 : takes;
+		c->since = now - STEP_S; // the first step is taken at once: what is looked at must answer without a delay
 	}
 }
 
 static void
-draw_dot(struct bar *b, cairo_t *cr, int part, const char *icon)
+draw_disc(struct bar *b, cairo_t *cr, int part, const char *icon, uint32_t rgb)
 {
-	const char *region = parts[part].region;
-	double cx = place(b, part).cx, g = b->growth[part].drawn;
-	double d = 28 + 12 * g, x = cx - d / 2, y = MID - d / 2, alpha = fmin(g / PRESSED, 1);
-	ui_box(cr, x, y, d, d, d / 2, UI_PLATE, UI_DISC_A);
-	ui_box(cr, x, y, d, d, d / 2, UI_TILE_HOT, alpha);
-	ui_round(cr, x + 0.75, y + 0.75, d - 1.5, d - 1.5, d / 2);
-	ui_color(cr, 0xFFFFFF, 0.4 * (1 - alpha));
-	cairo_set_line_width(cr, 1.5);
-	cairo_stroke(cr);
-	if (g > 0) {
-		ui_icon(cr, icon, cx, MID, d / 2, UI_TEXT, alpha);
+	double seen = b->seen[part].drawn, size = b->size[part].drawn, white = fmin(size / PRESSED, 1);
+	double d = DISC + (DISC_LARGE - DISC) * size, cx = place(b, part).cx, x = cx - d / 2, y = MID - d / 2;
+	if (seen <= 0) {
+		return;
 	}
-	if (ui_hot(&b->p, region) || ui_down(&b->p, region) || marked == part) {
+	ui_box(cr, x, y, d, d, d / 2, UI_TEXT, seen * (DISC_A + (1 - DISC_A) * white));
+	ui_round(cr, x + 0.5, y + 0.5, d - 1, d - 1, d / 2);
+	ui_color(cr, UI_PLATE, 0.3 * seen);
+	cairo_set_line_width(cr, 1);
+	cairo_stroke(cr);
+	ui_icon(cr, icon, cx, MID, d / 2, rgb, seen);
+	if (ui_hot(&b->p, parts[part].region) || (marked == part && b->p.hot[0])) {
 		ui_ring(cr, x, y, d, d, d / 2);
 	}
 }
 
-// Side by side, each on the one before.
+// Light inside and dark outside: whatever is behind it, one of them can be seen.
 static void
-draw_icons(const struct look *l, cairo_t *cr)
+draw_edge(cairo_t *cr, double cx, double w)
 {
-	for (int i = 0; i < l->n; i++) {
-		double x = (i - (l->n - 1) / 2.0) * NEXT;
-		cairo_save(cr);
-		if (i + 1 < l->n) { // all of it but where the next one lies
-			cairo_rectangle(cr, x - ICON / 2, -ICON / 2, ICON, ICON);
-			cairo_new_sub_path(cr);
-			cairo_arc(cr, x + NEXT, 0, ICON / 2 + EDGE, 0, 2 * M_PI);
-			cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
-			cairo_clip(cr);
-		}
-		ui_app_icon(cr, l->of[i].icon, l->of[i].name, x, 0, ICON);
-		cairo_restore(cr);
-	}
+	ui_round(cr, cx - w / 2 - 0.5, -ICON / 2 - 0.5, w + 1, ICON + 1, ICON / 2 + 0.5);
+	ui_color(cr, UI_PLATE, 0.45);
+	cairo_set_line_width(cr, 1);
+	cairo_stroke(cr);
+	ui_round(cr, cx - w / 2 + 0.75, -ICON / 2 + 0.75, w - 1.5, ICON - 1.5, ICON / 2 - 0.75);
+	ui_color(cr, 0xFFFFFF, 0.8);
+	cairo_set_line_width(cr, 1.5);
+	cairo_stroke(cr);
 }
 
 static void
-draw_pill(struct bar *b, cairo_t *cr)
+draw_icons(struct bar *b, cairo_t *cr)
 {
 	const struct look *l = &b->look;
-	double w = PILL_W + (l->n - 1) * NEXT, x = -w / 2, y = -PILL_H / 2, scale = 1 + 0.1 * b->growth[MOVE].drawn;
-	bool hot = ui_hot(&b->p, "move") || ui_down(&b->p, "move");
+	double w = ICON + (l->n - 1) * NEXT, scale = 1 + 0.1 * b->size[MOVE].drawn;
+	// The disc that the lessons speak of is not there yet: whoever looks at the icon will see it.
+	bool mark = marked == MOVE || (marked != PARTS && !b->p.hot[0]);
 	cairo_save(cr);
 	cairo_translate(cr, place(b, MOVE).cx, MID);
 	cairo_scale(cr, scale, scale);
-	ui_box(cr, x, y, w, PILL_H, PILL_H / 2, hot ? UI_TILE_HOT : UI_PLATE, UI_PLATE_A);
-	ui_round(cr, x + 0.5, y + 0.5, w - 1, PILL_H - 1, PILL_H / 2);
-	ui_color(cr, 0xFFFFFF, 0.25);
-	cairo_set_line_width(cr, 1);
-	cairo_stroke(cr);
-	if (hot || l->joins || marked == MOVE) { // a little outside, so that it leaves room for the icon
-		ui_ring(cr, x - 2.5, y - 2.5, w + 5, PILL_H + 5, PILL_H / 2 + 2.5);
-	}
 	if (l->held) {
-		ui_icon(cr, "group", 0, 0, 26, UI_TEXT, 1);
-	} else {
-		draw_icons(l, cr);
+		ui_box(cr, -w / 2, -ICON / 2, w, ICON, ICON / 2, UI_PLATE, UI_PLATE_A);
+		draw_edge(cr, 0, w);
+		ui_icon(cr, "group", 0, 0, 24, UI_TEXT, 1);
+	}
+	for (int i = 0; !l->held && i < l->n; i++) { // each on the one before
+		double cx = (i - (l->n - 1) / 2.0) * NEXT;
+		ui_app_icon(cr, l->of[i].icon, l->of[i].name, cx, 0, ICON);
+		draw_edge(cr, cx, ICON);
+	}
+	if (ui_hot(&b->p, "move") || l->joins || mark) { // a little outside, so that it leaves room for the icon
+		ui_ring(cr, -w / 2 - 3, -ICON / 2 - 3, w + 6, ICON + 6, ICON / 2 + 3);
 	}
 	if (l->locked) {
-		ui_box(cr, 16, 4, 24, 24, 12, UI_PLATE, 1);
-		ui_box(cr, 18, 6, 20, 20, 10, UI_ACCENT, 1);
-		ui_icon(cr, "lock", 28, 16, 14, UI_TEXT, 1);
+		ui_box(cr, w / 2 - 15, 5, 20, 20, 10, UI_PLATE, 1);
+		ui_box(cr, w / 2 - 13.5, 6.5, 17, 17, 8.5, UI_ACCENT, 1);
+		ui_icon(cr, "lock", w / 2 - 5, 15, 12, UI_TEXT, 1);
 	}
 	cairo_restore(cr);
 }
@@ -193,11 +192,7 @@ step(void *data)
 {
 	struct bar *b = data;
 	b->timer = 0;
-	for (int i = 0; i < PARTS; i++) {
-		if (b->growth[i].drawn != b->growth[i].to) {
-			panel_redraw_region(&b->p, parts[i].region);
-		}
-	}
+	panel_redraw(&b->p);
 }
 
 static void
@@ -205,29 +200,39 @@ draw(struct panel *p, cairo_t *cr)
 {
 	struct bar *b = p->data;
 	double x0, y0, x1, y1, now = ui_now();
-	bool moving = false;
+	bool looked = p->hot[0], moving = false; // nothing is, while the window is moved or gets another size (4.3)
 	cairo_clip_extents(cr, &x0, &y0, &x1, &y1);
+	ui_region(p, "bar", UI_AREA, 0, 0, BAR_W, BAR_H);
 	for (int i = 0; i < PARTS; i++) {
 		const char *region = parts[i].region;
 		struct place at = place(b, i);
-		struct growth *g = &b->growth[i];
-		ui_region(p, region, parts[i].kind, at.x, 24, at.w, 56);
-		grow(g, ui_down(p, region) ? PRESSED : ui_hot(p, region));
+		struct change *size = &b->size[i], *seen = &b->seen[i];
+		ui_region(p, region, parts[i].kind, at.x, at.y, at.w, at.h);
+		change(size, !ui_hot(p, region) ? 0 : ui_down(p, region) ? PRESSED : 1, GROW_S);
+		change(seen, i == MOVE || looked, looked ? SEEN_S : GONE_S);
 		// A part that is not drawn as a whole now keeps the size it has in the picture, or it would get a seam.
 		if (x0 <= at.cx - at.reach && x1 >= at.cx + at.reach) {
-			g->drawn = grown(g, now);
+			size->drawn = changed_to(size, now);
+			seen->drawn = changed_to(seen, now);
 		}
-		moving = moving || g->drawn != g->to;
+		if (seen->drawn <= 0 && seen->to <= 0) { // nobody sees how it gets small again
+			*size = (struct change){0};
+		}
+		moving = moving || size->drawn != size->to || seen->drawn != seen->to;
 	}
-	ui_tip(p, "move", b->look.tip);
-	ui_tip(p, "close", b->look.n > 1 ? T("Close all", "全部关闭") : T("Close", "关闭"));
-	ui_tip(p, "min", T("Minimise", "最小化"));
-	draw_dot(b, cr, CLOSE, "close");
-	draw_dot(b, cr, MIN, "minus");
-	draw_pill(b, cr);
+	draw_disc(b, cr, CLOSE, "close", UI_DANGER);
+	draw_disc(b, cr, MIN, "minus", UI_PLATE);
+	draw_icons(b, cr);
 	if (moving && !b->timer) {
 		b->timer = ui_timer(STEP_S, step, b);
 	}
+}
+
+// The discs come and go with a look at any part of the bar, not only at the one that is drawn anew by itself.
+static void
+hover(struct panel *p)
+{
+	panel_redraw(p);
 }
 
 /*
@@ -239,9 +244,9 @@ draw(struct panel *p, cairo_t *cr)
 static char menu_win[32], menu_bar[32]; // the window whose menu was opened, and its bar
 
 static struct menu_item
-item(const char *id, const char *icon, const char *text)
+item(const char *id, const char *text)
 {
-	struct menu_item it = {.icon = icon};
+	struct menu_item it = {0};
 	copy_str(it.id, sizeof(it.id), id);
 	copy_str(it.text, sizeof(it.text), text);
 	return it;
@@ -253,14 +258,14 @@ static void
 open_menu(const struct menu_item *it, int n, void (*chosen)(const char *id, void *data))
 {
 	bool above = keyboard_on();
-	menu_open(menu_bar, BAR_W / 2, above ? 24 : 80, above, it, n, chosen, NULL);
+	menu_open(menu_bar, BAR_W / 2, above ? MENU_ABOVE_Y : MENU_Y, above, it, n, chosen, NULL);
 }
 
-// With the bar the window gets the focus, and its text field may call the keyboard when the menu is there already.
+// The keyboard may be called when the menu is there already, with Super + K for instance.
 void
 bars_keyboard(void)
 {
-	menu_move(menu_bar, BAR_W / 2, 24, true);
+	menu_move(menu_bar, BAR_W / 2, MENU_ABOVE_Y, true);
 }
 
 // Whether w can be added to the other one, or to its group (3.13).
@@ -309,8 +314,7 @@ ask_join(const struct win *with)
 	struct menu_item it[MAX_JOIN];
 	int n = to_join(with, list);
 	for (int i = 0; i < n; i++) {
-		it[i] = item(list[i]->id, "window", list[i]->title[0] ? list[i]->title : win_name(list[i]));
-		it[i].app = app_find(list[i]->app);
+		it[i] = item(list[i]->id, list[i]->title[0] ? list[i]->title : win_name(list[i]));
 	}
 	open_menu(it, n, on_join);
 }
@@ -338,22 +342,10 @@ ask_space(const struct win *w)
 		if (spaces[i].id != w->space) {
 			char id[16];
 			snprintf(id, sizeof(id), "%d", spaces[i].id);
-			it[n++] = item(id, "spaces", space_name(&spaces[i]));
+			it[n++] = item(id, space_name(&spaces[i]));
 		}
 	}
 	open_menu(it, n, on_space);
-}
-
-// The one of these that the focus view is about (3.9), or NULL.
-static struct win *
-only_one(struct win *const group[], int n)
-{
-	for (int i = 0; i < n; i++) {
-		if (group[i]->only) {
-			return group[i];
-		}
-	}
-	return NULL;
 }
 
 static void
@@ -365,13 +357,12 @@ on_chosen(const char *id, void *data)
 		return;
 	}
 	int n = win_group(w, group);
-	struct win *only = only_one(group, n);
 	if (!strcmp(id, "keyboard")) {
 		keyboard_toggle();
 	} else if (!strcmp(id, "lock")) {
 		win_lock(w, !w->locked);
 	} else if (!strcmp(id, "only")) {
-		win_only(only ? only : w, !only);
+		win_only(w);
 	} else if (!strcmp(id, "join")) {
 		ask_join(w);
 	} else if (!strcmp(id, "stack") || !strcmp(id, "row")) {
@@ -394,26 +385,25 @@ ask(const struct win *w)
 	int n = win_group(w, group), k = 0;
 	bool keys = keyboard_on();
 	struct menu_item it[10];
-	it[k++] = item("keyboard", keys ? "keyboard-hide" : "keyboard", keys ? T("Hide keyboard", "收起键盘") : T("Keyboard", "键盘"));
+	it[k++] = item("keyboard", keys ? T("Hide keyboard", "收起键盘") : T("Keyboard", "键盘"));
 	if (n == 1) {
-		it[k++] = item("lock", w->locked ? "unlock" : "lock", w->locked ? T("Unlock", "取消固定") : T("Lock in place", "固定位置"));
+		it[k++] = item("lock", w->locked ? T("Unlock", "取消固定") : T("Lock in place", "固定位置"));
 	}
-	it[k++] = item("only", "focus", only_one(group, n) ? T("Leave focus view", "退出专注")
-	                                : n > 1            ? T("Focus on this group", "专注于这一组")
-	                                                   : T("Focus on this window", "专注于这个窗口"));
+	it[k++] = item("only", win_only_one(w) ? T("Leave focus view", "退出专注")
+	                       : n > 1         ? T("Focus on this group", "专注于这一组")
+	                                       : T("Focus on this window", "专注于这个窗口"));
 	if (to_join(w, others) > 0) {
-		it[k++] = item("join", "group", T("Group with another window", "组合窗口"));
+		it[k++] = item("join", T("Group with another window", "组合窗口"));
 	}
 	if (n > 1) {
-		it[k++] = w->stacked ? item("row", "row", T("Side by side", "左右排列"))
-		                     : item("stack", "stack", T("One above the other", "上下排列"));
-		it[k++] = item("split", "ungroup", T("Ungroup", "取消组合"));
+		it[k++] = w->stacked ? item("row", T("Side by side", "左右排列")) : item("stack", T("One above the other", "上下排列"));
+		it[k++] = item("split", T("Ungroup", "取消组合"));
 	}
 	if (nspaces > 1) {
-		it[k++] = item("space", "spaces", T("Move to another space", "移到别的空间"));
+		it[k++] = item("space", T("Move to another space", "移到别的空间"));
 	}
-	it[k++] = item("close", "close", T("Close", "关闭"));
-	it[k++] = item("min", "minus", T("Minimise", "最小化"));
+	it[k++] = item("close", T("Close", "关闭"));
+	it[k++] = item("min", T("Minimise", "最小化"));
 	open_menu(it, k, on_chosen);
 }
 
@@ -469,26 +459,12 @@ make(int k, const char *win)
 		snprintf(b->id, sizeof(b->id), "bar:%.24s~%02u", win, (unsigned)k % 100);
 	}
 	copy_str(b->win, sizeof(b->win), win);
-	b->p = (struct panel){.id = b->id, .kind = "bar", .w = BAR_W, .h = BAR_H, .draw = draw, .click = click, .hold = click, .data = b};
+	b->seen[MOVE].to = b->seen[MOVE].drawn = 1; // the icon is always there
+	b->p = (struct panel){.id = b->id, .kind = "bar", .w = BAR_W, .h = BAR_H, .draw = draw, .click = click, .hold = click,
+	                      .hover = hover, .data = b};
 	panel_add(&b->p);
 	panel_attach(&b->p, win, 0, 0, false, 0);
 	return b;
-}
-
-// The title of a window; the names of those that stand together.
-static void
-name_it(char tip[64], struct win *const group[], int n)
-{
-	char text[GROUP * 130];
-	int len = snprintf(text, sizeof(text), "%s", n == 1 && group[0]->title[0] ? group[0]->title : win_name(group[0]));
-	for (int i = 1; i < n; i++) {
-		len += snprintf(text + len, sizeof(text) - (size_t)len, "%s%s", T(", ", "、"), win_name(group[i]));
-	}
-	copy_str(tip, 64, text);
-	if (strcmp(tip, text) != 0) {
-		copy_str(tip, 64 - strlen("…"), text);
-		strcat(tip, "…");
-	}
 }
 
 static void
@@ -504,7 +480,6 @@ update(struct bar *b, struct win *w)
 		copy_str(now.of[i].icon, sizeof(now.of[i].icon), a ? a->icon : "");
 		copy_str(now.of[i].name, sizeof(now.of[i].name), win_name(group[i]));
 	}
-	name_it(now.tip, group, now.n);
 	now.locked = w->locked;
 	now.held = !strcmp(w->id, join_held);
 	now.joins = now.held || !strcmp(w->id, join_with);
@@ -587,8 +562,10 @@ shots(const char *dir)
 	changed(CH_WINS);
 	struct panel *p = &bars[0]->p, *locked = &bars[1]->p;
 	ui_shot(p, dir, "", NULL, NULL);
+	ui_shot(p, dir, "-looked-at", "bar", NULL);
 	ui_shot(p, dir, "-move", "move", NULL);
 	ui_shot(p, dir, "-move-down", "move", "move");
+	ui_shot(p, dir, "-moved", NULL, "move");
 	ui_shot(p, dir, "-close", "close", NULL);
 	ui_shot(p, dir, "-close-down", "close", "close");
 	ui_shot(p, dir, "-min", "min", NULL);
@@ -600,13 +577,14 @@ shots(const char *dir)
 	ui_shot(p, dir, "-mark-move", NULL, NULL);
 	bars_mark("close");
 	ui_shot(p, dir, "-mark-close", NULL, NULL);
+	ui_shot(p, dir, "-mark-close-move", "move", NULL);
 	bars_mark(NULL);
 
 	// The browser is held where it can be joined with the terminal.
 	copy_str(join_held, sizeof(join_held), wins[0].id);
 	copy_str(join_with, sizeof(join_with), wins[1].id);
 	changed(CH_WINS);
-	ui_shot(p, dir, "-join-held", "move", "move");
+	ui_shot(p, dir, "-join-held", NULL, "move");
 	ui_shot(&bars[1]->p, dir, "-join", NULL, NULL);
 	join_held[0] = 0;
 	changed(CH_WINS);
@@ -628,6 +606,7 @@ shots(const char *dir)
 	sample_group(GROUP);
 	changed(CH_WINS);
 	ui_shot(p, dir, "-three", NULL, NULL);
+	ui_shot(p, dir, "-three-looked-at", "bar", NULL);
 	ui_shot(p, dir, "-three-move-down", "move", "move");
 	ui_shot(p, dir, "-three-min", "min", NULL);
 	wins[0].stacked = true;
