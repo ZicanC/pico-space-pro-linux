@@ -246,8 +246,8 @@ on_wifi(void)
 	if (status.has_wifi) {
 		status_set_wifi(!status.wifi_on);
 	} else {
-		toast(status.has_network ? T("Connected by cable, there is no Wi-Fi device", "已用网线连接，没有 Wi-Fi 设备")
-		                         : T("There is no Wi-Fi device", "没有 Wi-Fi 设备"));
+		toast(status.has_network ? T("Connected by cable, there is no Wi-Fi device", "已用网线连接，没有 WLAN 设备")
+		                         : T("There is no Wi-Fi device", "没有 WLAN 设备"));
 	}
 }
 
@@ -407,7 +407,7 @@ click(struct panel *p, const char *region, double x, double y)
 }
 
 /*
- * Two of the buttons have a menu.
+ * Two of the buttons have a menu. It opens while they are still held.
  */
 
 static struct menu_item
@@ -435,9 +435,11 @@ on_scenery(const char *id, void *data)
 	settings_environment(id);
 }
 
-static void
-hold(struct panel *p, const char *region, double x, double y)
+static bool
+menu(struct panel *p, const char *region, double x, double y)
 {
+	(void)x;
+	(void)y;
 	struct menu_item it[9];
 	int n = 0, now = env_find(settings.environment);
 	if (!strcmp(region, "screenshot")) {
@@ -453,8 +455,9 @@ hold(struct panel *p, const char *region, double x, double y)
 		it[n++] = choice("none", T("Off", "关"), now < 0);
 		menu_open(p->id, tile_x[0] + TILE_W / 2, row_y[2] + ROW_H + 4, false, it, n, on_scenery, NULL);
 	} else {
-		click(p, region, x, y); // a pinch that took a little longer
+		return false;
 	}
+	return true;
 }
 
 static void
@@ -521,7 +524,7 @@ draw_head(struct panel *p, cairo_t *cr)
 		ui_text_mid(cr, text, x, HEAD_Y + 13, w, small);
 	}
 	ui_round_button(p, cr, "notes", "bell", head_x[0], HEAD_Y, 48, ROUND_HIT, ROW_H, 0);
-	ui_tip(p, "notes", T("Notifications", "通知"));
+	ui_tip(p, "notes", T("Notifications", "通知中心"));
 	draw_unread(cr, head_x[0] + 16, HEAD_Y - 16);
 	ui_round_button(p, cr, "settings", "settings", head_x[1], HEAD_Y, 48, ROUND_HIT, ROW_H, 0);
 	ui_tip(p, "settings", T("Settings", "设置"));
@@ -531,10 +534,10 @@ draw_head(struct panel *p, cairo_t *cr)
 
 static void
 draw_tile(struct panel *p, cairo_t *cr, int column, int row, const char *region, const char *icon, const char *title, const char *sub,
-          unsigned flags, const char *tip)
+          unsigned flags)
 {
 	ui_pill(p, cr, region, icon, title, sub, tile_x[column], row_y[row], TILE_W, ROW_H, flags);
-	ui_tip(p, region, tip);
+	ui_tip(p, region, title); // it may be cut
 }
 
 static void
@@ -548,7 +551,7 @@ static void
 draw_wifi(struct panel *p, cairo_t *cr)
 {
 	static const char *const bars[] = {"wifi", "wifi-1", "wifi-2", "wifi-3"};
-	const char *icon = "wifi-off", *title = "Wi-Fi", *state;
+	const char *icon = "wifi-off", *title = T("Wi-Fi", "WLAN"), *state;
 	unsigned flags = 0;
 	if (!status.has_wifi && status.has_network) {
 		icon = "network";
@@ -567,10 +570,7 @@ draw_wifi(struct panel *p, cairo_t *cr)
 		                             : T("No internet", "不能上网");
 		flags = UI_ON;
 	}
-	char tip[64], whole[160];
-	snprintf(whole, sizeof(whole), "%s%s%s", title, T(": ", "："), state);
-	copy_str(tip, sizeof(tip), whole);
-	draw_tile(p, cr, 0, 0, "wifi", icon, title, state, flags, tip);
+	draw_tile(p, cr, 0, 0, "wifi", icon, title, state, flags);
 }
 
 static void
@@ -578,9 +578,8 @@ draw_screenshot(struct panel *p, cairo_t *cr)
 {
 	const struct win *w = win_focused();
 	bool view = !strcmp(settings.picture, "view");
-	draw_tile(p, cr, 1, 1, "screenshot", "camera", T("Snapshot", "截图"),
-	          view ? T("Whole view", "整个视野") : w ? win_name(w) : T("No window", "没有窗口"), view || w ? 0 : UI_FAINT,
-	          T("Save a picture, hold to choose", "存一张图片，按住可以选"));
+	draw_tile(p, cr, 1, 1, "screenshot", "camera", T("Snapshot", "截屏"),
+	          view ? T("Whole view", "整个视野") : w ? win_name(w) : T("No window", "没有窗口"), view || w ? 0 : UI_FAINT);
 }
 
 static void
@@ -590,21 +589,20 @@ draw_environment(struct panel *p, cairo_t *cr)
 	const char *name = now < 0 ? T("Off", "关") : status_scenery(T(env_info(now)->en, env_info(now)->zh));
 	bool missing = status_no_scenery() != NULL;
 	draw_tile(p, cr, 0, 2, "environment", "landscape", T("Scenery", "环境"), missing ? T("Unavailable", "不可用") : name,
-	          missing ? UI_FAINT : now < 0 ? 0 : UI_ON, T("Scenery, hold to choose", "环境，按住可以选"));
+	          missing ? UI_FAINT : now < 0 ? 0 : UI_ON);
 }
 
 // 3.12, 6.9, 6.10
 static void
 draw_last_row(struct panel *p, cairo_t *cr)
 {
-	draw_tile(p, cr, 0, 3, "spaces", "spaces", T("Spaces", "平行空间"), space_name(space_here()), 0, T("Parallel spaces", "平行空间"));
-	draw_tile(p, cr, 1, 3, "lock", "lock", T("Lock", "锁定"), lock_has_pin() ? NULL : T("No PIN", "没有密码"), 0,
-	          lock_has_pin() ? T("Lock now", "现在锁定") : T("Set a PIN first", "先设一个密码"));
+	draw_tile(p, cr, 0, 3, "spaces", "spaces", T("Spaces", "平行空间"), space_name(space_here()), 0);
+	draw_tile(p, cr, 1, 3, "lock", "lock", T("Lock", "锁定"), lock_has_pin() ? NULL : T("No PIN", "没有密码"), 0);
 	ui_pill(p, cr, "eyes", "eye", T("Calibrate eyes", "校准眼睛"), setup_eyes_there() ? NULL : T("Unavailable", "不可用"), SLIDER_X, row_y[3],
 	        SLIDER_W, ROW_H, setup_eyes_there() ? 0 : UI_FAINT);
-	ui_tip(p, "eyes", T("Calibrate the eyes", "校准眼睛"));
+	ui_tip(p, "eyes", T("Calibrate eyes", "校准眼睛"));
 	ui_pill(p, cr, "lessons", "lessons", T("Lessons", "教程"), NULL, round_x[0] - ROUND / 2, row_y[3], round_x[1] - round_x[0] + ROUND, ROW_H, 0);
-	ui_tip(p, "lessons", T("Learn how things are done", "学一学怎么用"));
+	ui_tip(p, "lessons", T("Lessons", "教程"));
 }
 
 static void
@@ -617,10 +615,8 @@ draw_slider(struct panel *p, cairo_t *cr, const struct slider *s, const char *ic
 static void
 draw_cycle(struct panel *p, cairo_t *cr, const struct cycle *c)
 {
-	char tip[64];
 	int at = cycle_at(c);
-	snprintf(tip, sizeof(tip), T("%s: %s", "%s：%s"), T(c->en, c->zh), T(c->values[at].en, c->values[at].zh));
-	draw_round(p, cr, c->side, c->row, c->region, c->values[at].icon, 0, tip);
+	draw_round(p, cr, c->side, c->row, c->region, c->values[at].icon, 0, T(c->en, c->zh));
 	// Which of the values it is; where there are two the icon says it.
 	for (int i = 0; c->n > 2 && i < c->n; i++) {
 		cairo_arc(cr, round_x[c->side] + (i - (c->n - 1) / 2.0) * 8, row_y[c->row] + ROW_H / 2 + 19.5, i == at ? 2.4 : 1.8, 0, 2 * M_PI);
@@ -638,27 +634,22 @@ draw(struct panel *p, cairo_t *cr)
 	ui_plate(cr, PLATE_X, 0, PANEL_W - 2 * PLATE_X, PLATE_H, 32);
 	draw_head(p, cr);
 	draw_wifi(p, cr);
-	draw_tile(p, cr, 1, 0, "recenter", "recenter", T("Recenter", "窗口归位"), NULL, 0,
-	          T("Put the windows in front of you", "把窗口放回面前"));
-	draw_slider(p, cr, &sliders[0], status.has_volume ? speaker : "volume-off", T("Volume", "音量"));
-	draw_round(p, cr, 0, 0, "room", "room", room ? UI_ON : 0, T("See the room, the crown comes back", "看房间，按旋钮回来"));
-	draw_round(p, cr, 1, 0, "dnd", "moon", settings.dnd ? UI_ON : 0,
-	           settings.dnd ? T("Do not disturb: on", "免打扰：开") : T("Do not disturb: off", "免打扰：关"));
-	draw_tile(p, cr, 0, 1, "bluetooth", "bluetooth", T("Bluetooth", "蓝牙"), T("Unavailable", "不可用"), UI_FAINT,
-	          T("Bluetooth", "蓝牙"));
+	draw_tile(p, cr, 1, 0, "recenter", "recenter", T("Recenter", "窗口归位"), NULL, 0);
+	draw_slider(p, cr, &sliders[0], status.has_volume ? speaker : "volume-off", T("Volume", "声音"));
+	draw_round(p, cr, 0, 0, "room", "room", room ? UI_ON : 0, T("See the room", "看房间"));
+	draw_round(p, cr, 1, 0, "dnd", "moon", settings.dnd ? UI_ON : 0, T("Do not disturb", "勿扰模式"));
+	draw_tile(p, cr, 0, 1, "bluetooth", "bluetooth", T("Bluetooth", "蓝牙"), T("Unavailable", "不可用"), UI_FAINT);
 	draw_screenshot(p, cr);
 	draw_slider(p, cr, &sliders[1], "sun", T("Brightness", "亮度"));
 	draw_environment(p, cr);
-	draw_tile(p, cr, 1, 2, "keyboard", "keyboard", T("Keyboard", "键盘"), NULL, keyboard_on() ? UI_ON : 0, T("Keyboard", "键盘"));
+	draw_tile(p, cr, 1, 2, "keyboard", "keyboard", T("Keyboard", "键盘"), NULL, keyboard_on() ? UI_ON : 0);
 	draw_slider(p, cr, &sliders[2], "immersion", T("Immersion", "沉浸度"));
 	for (size_t i = 0; i < NCYCLES; i++) {
 		draw_cycle(p, cr, &cycles[i]);
 	}
 	draw_last_row(p, cr);
-	ui_round_button(p, cr, "home", "home", PANEL_W / 2, 484, 48, 64, 56, 0);
-	ui_tip(p, "home", T("Home", "主页"));
-	ui_round_button(p, cr, "close", "close", PANEL_W / 2, 548, 48, 64, 56, 0);
-	ui_tip(p, "close", T("Close", "关闭"));
+	ui_home_button(p, cr, PANEL_W / 2, 484);
+	ui_close_button(p, cr, PANEL_W / 2, 564, 56);
 }
 
 static void
@@ -680,8 +671,8 @@ shown(struct panel *p, bool on, const char *why)
  * The part.
  */
 
-static struct panel control = {.id = "control", .kind = "control", .w = PANEL_W, .h = PANEL_H, .draw = draw, .click = click, .hold = hold,
-                               .drag = drag, .shown = shown};
+static struct panel control = {.id = "control", .kind = "control", .w = PANEL_W, .h = PANEL_H, .draw = draw, .click = click, .hold = click,
+                               .menu = menu, .drag = drag, .shown = shown};
 
 static void
 start(void)
@@ -755,9 +746,9 @@ shots(const char *dir)
 	status.preparing = true;
 	ui_shot(&control, dir, "-preparing", NULL, NULL);
 	status.preparing = false;
-	hold(&control, "environment", 0, 0);
+	menu(&control, "environment", 0, 0);
 	ui_shot(panel_find("menu"), dir, "-scenery", NULL, NULL);
-	hold(&control, "screenshot", 0, 0);
+	menu(&control, "screenshot", 0, 0);
 	ui_shot(panel_find("menu"), dir, "-picture", "item:0", NULL);
 	menu_close();
 

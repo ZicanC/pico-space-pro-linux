@@ -68,11 +68,15 @@ static int nnotes;
 static struct panel panel, popup;
 static uint32_t popup_id; // what pops up, or 0
 static int expire_timer;
+static bool asking; // the button that clears the panel waits for the second click
 
 static void bus_say_closed(uint32_t id, enum closed why);
 static void bus_say_action(uint32_t id, const char *key);
 static void place(bool anew);
-static void note_above(void);
+static double card_room(struct note *n);
+static bool card_above(struct note *n);
+static bool list_further(void);
+static void list_moves(double by);
 static void popup_begin(uint32_t id);
 static void popup_end(void);
 
@@ -94,6 +98,11 @@ note_find(uint32_t id)
 static void
 list_changed(void)
 {
+	bool any = false;
+	for (int i = 0; i < nnotes; i++) {
+		any = any || !notes[i].transient;
+	}
+	asking = asking && any; // those that were there may all have been taken back by their programs
 	place(false);
 	panel_redraw(&panel);
 	shell_changed(CH_NOTES);
@@ -102,6 +111,9 @@ list_changed(void)
 static void
 note_remove(struct note *n)
 {
+	if (card_above(n)) {
+		list_moves(-card_room(n));
+	}
 	if (n->picture) {
 		cairo_surface_destroy(n->picture);
 	}
@@ -135,9 +147,14 @@ expire(void *data)
 			continue; // a popup that is being looked at can stay longer; this is called again when it ends
 		}
 		if (n->expires <= now) {
+			bool above = card_above(n);
+			double room = card_room(n);
 			n->expires = n->height = 0;
 			n->nactions = 0;
 			n->opens = false;
+			if (above) {
+				list_moves(card_room(n) - room);
+			}
 			bus_say_closed(n->id, EXPIRED);
 			any = true;
 		} else if (!next || n->expires < next) {
@@ -158,6 +175,7 @@ note_put(struct note *n, uint32_t replaces)
 {
 	static uint32_t last;
 	struct note *old = note_find(replaces);
+	bool further = list_further(); // at the top of the list the new one is to be seen
 	if (old) {
 		note_remove(old);
 	}
@@ -170,7 +188,9 @@ note_put(struct note *n, uint32_t replaces)
 	}
 	memmove(&notes[1], &notes[0], (size_t)nnotes++ * sizeof(notes[0]));
 	notes[0] = *n;
-	note_above();
+	if (further) {
+		list_moves(card_room(&notes[0]));
+	}
 	list_changed();
 	expire(NULL);
 	return notes[0].id;
@@ -538,47 +558,56 @@ static struct panel popup = {.id = "popup", .kind = "popup", .w = POPUP_W, .h = 
  * The panel: layout.
  */
 
-#define PANEL_W 400.0
+#define PANEL_W 424.0
 #define PANEL_H 784.0
 #define HEAD_H 72.0
-#define FOOT_H 136.0 // from the plate to the lower edge of the close button
+#define FOOT_H 152.0 // from the plate to the lower edge of the close button
 #define PAD 12.0
-#define GAP 8.0
+#define GAP 5.0 // between two cards
 #define VIEW_MAX (PANEL_H - HEAD_H - PAD - FOOT_H)
 #define EMPTY_H 140.0 // where the cards would be, when there are none
 #define CARD_W (PANEL_W - 2 * PAD)
+#define CARD_H 80.0 // the least, without the buttons
+#define CARD_PAD 14.0 // above and below the text of a higher one
 #define TEXT_X (PAD + 64)
 #define TEXT_W (PANEL_W - PAD - 14 - TEXT_X)
 #define SIDE 48.0 // of the picture on a card
 #define BUTTON_H 48.0
+#define BUTTON_GAP 8.0
 
 static double top;             // of the plate
 static double scroll, scroll0; // what is out of view above the list; the same when the drag began
 static double speed;           // of the content after it has been let go, dp/s
 static double moved_at, moved_dy; // the last movement of the hand
 static int glide_timer;
-static bool asking; // the clear button waits for the second click
-static int ask_timer;
 
-// Draws a text, or without cr only says how high it is.
-static double
-put(cairo_t *cr, const char *text, double x, double y, double w, struct ui_text st)
-{
-	return cr ? ui_text(cr, text, x, y, w, st) : ui_text_height(text, w, st);
-}
-
+// How long ago it has come in, with a dot before it. The spaces on both sides of the dot make it a narrow one (draw.c), so
+// that it stands in the middle between the title and the time in both languages.
 static void
 when_text(const struct note *n, char *out, size_t size)
 {
 	static const char *const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-	struct tm t;
+	struct tm day = status.now, t;
+	time_t now = ui_offline ? mktime(&day) : time(NULL);
+	long ago = (long)difftime(now, n->when);
+	localtime_r(&now, &day);
 	localtime_r(&n->when, &t);
-	if (t.tm_year == status.now.tm_year && t.tm_mon == status.now.tm_mon && t.tm_mday == status.now.tm_mday) {
-		snprintf(out, size, "%02d:%02d", t.tm_hour, t.tm_min);
+	day.tm_mday--; // the day before. Not 24 hours before: some days are longer or shorter
+	day.tm_hour = 12;
+	day.tm_isdst = -1;
+	mktime(&day);
+	if (ago < 60) {
+		copy_str(out, size, T(" · now", " · 现在"));
+	} else if (ago < 3600) {
+		snprintf(out, size, T(" · %ld min ago", " · %ld 分钟前"), ago / 60);
+	} else if (ago < 24 * 3600) {
+		snprintf(out, size, T(" · %ld h ago", " · %ld 小时前"), ago / 3600);
+	} else if (t.tm_year == day.tm_year && t.tm_yday == day.tm_yday) {
+		copy_str(out, size, T(" · yesterday", " · 昨天"));
 	} else if (ui_chinese()) {
-		snprintf(out, size, "%d月%d日", t.tm_mon + 1, t.tm_mday);
+		snprintf(out, size, " · %d月%d日", t.tm_mon + 1, t.tm_mday);
 	} else {
-		snprintf(out, size, "%d %s", t.tm_mday, months[t.tm_mon % 12]);
+		snprintf(out, size, " · %d %s", t.tm_mday, months[t.tm_mon % 12]);
 	}
 }
 
@@ -586,38 +615,51 @@ when_text(const struct note *n, char *out, size_t size)
 static double
 card_text(cairo_t *cr, const struct note *n, double y0, bool down)
 {
-	struct ui_text app = {.size = 12, .weight = 500, .rgb = UI_TEXT2};
-	struct ui_text time = {.size = 12, .weight = 400, .rgb = UI_TEXT2, .align = UI_RIGHT};
-	struct ui_text title = {.size = 15, .weight = 600, .lines = 2}, body = {.size = 14, .weight = 400, .rgb = UI_TEXT2, .lines = 3};
+	const char *title = n->title[0] ? n->title : app_name(n);
+	struct ui_text big = {.size = 16, .weight = 700}, small = {.size = 12, .weight = 400, .rgb = UI_TEXT2};
+	struct ui_text body = {.size = 14, .weight = 400, .rgb = UI_TEXT2, .lines = 3};
 	bool aside = picture_aside(n);
-	double y = y0 + 12, w = TEXT_W - (aside ? SIDE + 10 : 0);
+	double w = TEXT_W - (aside ? SIDE + 10 : 0);
+	double title_h = ui_text_height(title, w, big), body_h = n->body[0] ? 3 + ui_text_height(n->body, w, body) : 0;
+	double h = ceil(fmax(title_h + body_h + 2 * CARD_PAD, CARD_H)), y = y0 + (h - title_h - body_h) / 2;
+	if (!cr) {
+		return h;
+	}
+	draw_icon(cr, n, PAD + 12 + 20, y0 + CARD_H / 2, down ? 36 : 40);
+	if (aside) {
+		draw_picture(cr, n->picture, TEXT_X + TEXT_W - SIDE, y0 + (CARD_H - SIDE) / 2, SIDE, 10);
+	}
 	char when[32];
 	when_text(n, when, sizeof(when));
-	if (cr) {
-		draw_icon(cr, n, PAD + 12 + 20, y0 + 12 + 20, down ? 36 : 40);
-		ui_text(cr, when, TEXT_X + TEXT_W - 80, y, 80, time);
+	double when_w = ceil(ui_text_width(when, small)) + 1; // it is seen in any case, a long title is cut
+	double title_w = ui_text_width(title, big), room = w - when_w;
+	ui_text(cr, title, TEXT_X, y, fmin(ceil(title_w) + 1, room), big);
+	ui_text_mid(cr, when, TEXT_X + fmin(title_w, room), y + title_h / 2 + 1, when_w, small);
+	if (n->body[0]) {
+		ui_text(cr, n->body, TEXT_X, y + title_h + 3, w, body);
 	}
-	y += put(cr, app_name(n), TEXT_X, y, TEXT_W - 84, app) + 2;
-	double y1 = y + SIDE + 2; // below the picture
-	if (cr && aside) {
-		draw_picture(cr, n->picture, TEXT_X + TEXT_W - SIDE, y + 2, SIDE, 10);
-	}
-	y += n->title[0] ? put(cr, n->title, TEXT_X, y, w, title) : 0;
-	y += n->body[0] ? put(cr, n->body, TEXT_X, y + 4, w, body) + 4 : 0;
-	return ceil(fmax(fmax(y, aside ? y1 : 0), y0 + 52) + 12 - y0);
+	return h;
 }
 
-// So many buttons of a card stand side by side.
+static double
+button_width(int in_row)
+{
+	return (CARD_W - 24 - (in_row - 1) * BUTTON_GAP) / in_row;
+}
+
+// So many buttons of a card stand side by side: fewer when what is written on one of them needs more room.
 static int
 buttons_in_row(const struct note *n)
 {
-	double room = (CARD_W - 24 - 2 * GAP) / 3 - 24;
+	double most = 0;
 	for (int i = 0; i < n->nactions; i++) {
-		if (ui_text_width(n->actions[i].text, (struct ui_text){.size = 16, .weight = 600}) > room) {
-			return 2;
-		}
+		most = fmax(most, ui_text_width(n->actions[i].text, (struct ui_text){.size = 16, .weight = 600}) + 24);
 	}
-	return n->nactions == 3 ? 3 : 2;
+	int in_row = n->nactions == 3 ? 3 : 2;
+	while (in_row > 1 && most > button_width(in_row)) {
+		in_row--;
+	}
+	return in_row;
 }
 
 static double
@@ -625,9 +667,16 @@ card_height(struct note *n)
 {
 	if (!n->height) {
 		int in_row = buttons_in_row(n), rows = (n->nactions + in_row - 1) / in_row;
-		n->height = card_text(NULL, n, 0, false) + rows * (BUTTON_H + GAP) + (rows ? 4 : 0);
+		n->height = card_text(NULL, n, 0, false) + rows * (BUTTON_H + BUTTON_GAP) + (rows ? 4 : 0);
 	}
 	return n->height;
+}
+
+// What it takes up in the list.
+static double
+card_room(struct note *n)
+{
+	return n->transient ? 0 : card_height(n) + GAP;
 }
 
 static double
@@ -635,7 +684,7 @@ cards_height(void)
 {
 	double h = 0;
 	for (int i = 0; i < nnotes; i++) {
-		h += notes[i].transient ? 0 : card_height(&notes[i]) + GAP;
+		h += card_room(&notes[i]);
 	}
 	return h > 0 ? h - GAP : EMPTY_H;
 }
@@ -650,13 +699,30 @@ place(bool anew)
 	scroll = fmin(fmax(scroll, 0), all - view);
 }
 
-// A card has come in above the others: what is being read further down stays where it is.
-static void
-note_above(void)
+// Whether it begins above what is in view.
+static bool
+card_above(struct note *n)
 {
-	if (panel.on && scroll > 0 && !notes[0].transient) {
-		scroll += card_height(&notes[0]) + GAP;
+	double y = 0;
+	for (struct note *a = notes; a < n; a++) {
+		y += card_room(a);
 	}
+	return y < scroll;
+}
+
+// Whether the user has gone down in it.
+static bool
+list_further(void)
+{
+	return scroll > 0;
+}
+
+// Something changes above what is in view: what is being read stays where it is, also while a hand pulls the list.
+static void
+list_moves(double by)
+{
+	scroll += by;
+	scroll0 += by;
 }
 
 /*
@@ -667,13 +733,14 @@ static void
 draw_buttons(struct panel *p, cairo_t *cr, const struct note *n, double y, double view_y, double view_h)
 {
 	int in_row = buttons_in_row(n);
-	double w = (CARD_W - 24 - (in_row - 1) * GAP) / in_row;
+	double w = button_width(in_row);
 	for (int i = 0; i < n->nactions; i++) {
 		char region[32];
-		double by = y + (i / in_row) * (BUTTON_H + GAP), bx = PAD + 12 + (i % in_row) * (w + GAP);
+		double by = y + (i / in_row) * (BUTTON_H + BUTTON_GAP), bx = PAD + 12 + (i % in_row) * (w + BUTTON_GAP);
 		snprintf(region, sizeof(region), "act:%u:%d", n->id, i);
-		if (by >= view_y && by + BUTTON_H <= view_y + view_h) {
-			ui_text_button(p, cr, region, n->actions[i].text, bx, by, w, BUTTON_H, 0);
+		if (by + BUTTON_H > view_y && by < view_y + view_h) {
+			bool whole = by >= view_y && by + BUTTON_H <= view_y + view_h; // else less than 48 dp is in view, see draw_card()
+			ui_text_button(p, cr, whole ? region : NULL, n->actions[i].text, bx, by, w, BUTTON_H, 0);
 		}
 	}
 }
@@ -685,13 +752,13 @@ draw_card(struct panel *p, cairo_t *cr, struct note *n, double y, double view_y,
 	double h = card_height(n), text_h = card_text(NULL, n, 0, false);
 	double y0 = fmax(y, view_y), y1 = fmin(y + text_h, view_y + view_h);
 	snprintf(region, sizeof(region), "note:%u", n->id);
-	if (y1 - y0 >= 48) {
+	if (y1 - y0 >= 48) { // of less it is not clear any more what a click means
 		ui_region(p, region, UI_BUTTON, PAD, y0, CARD_W, y1 - y0);
 	}
 	bool hot = ui_hot(p, region); // it reaches over the whole card, see panel_hover()
 	ui_box(cr, PAD, y, CARD_W, h, 24, hot ? UI_TILE_HOT : UI_TILE, hot ? 1 : 0.6);
-	if (n->critical || n->fresh) { // where the eye goes first
-		cairo_arc(cr, PAD + 12 + 36, y + 12 + 5, 5, 0, 2 * M_PI);
+	if (n->critical || n->fresh || n->unread) { // where the eye goes first. Unread: it is drawn before it opens
+		cairo_arc(cr, PAD + 12 + 36, y + CARD_H / 2 - 15, 5, 0, 2 * M_PI);
 		ui_color(cr, n->critical ? UI_DANGER : UI_RING, 1);
 		cairo_fill(cr);
 	}
@@ -705,22 +772,22 @@ draw_card(struct panel *p, cairo_t *cr, struct note *n, double y, double view_y,
 static void
 draw_head(struct panel *p, cairo_t *cr, bool empty)
 {
-	struct ui_text st = {.size = 26, .weight = 700}, button = {.size = 16, .weight = 600};
-	const char *title = T("Notifications", "通知"), *ask = T("Clear all?", "全部清除？");
-	double w = ui_text_width(title, st), cy = top + HEAD_H / 2;
+	struct ui_text st = {.size = 28, .weight = 700}, button = {.size = 16, .weight = 600};
+	const char *title = T("Notifications", "通知中心"), *ask = T("Clear all?", "确认清空");
+	double w = ui_text_width(title, st), cy = top + HEAD_H / 2, bin_x = PANEL_W - PAD - 28;
 	ui_text_mid(cr, title, 24, cy, w + 2, st);
 	if (settings.dnd) {
 		ui_icon(cr, "moon", 24 + w + 18, cy, 20, UI_TEXT2, 1);
 	}
-	if (empty) {
-		return;
-	}
-	if (asking) {
+	if (empty) { // nothing to click: no region
+		ui_box(cr, bin_x - 24, cy - 24, 48, 48, 24, UI_TILE, 0.6);
+		ui_icon(cr, "trash", bin_x, cy, 24, UI_TEXT, 0.45);
+	} else if (asking) {
 		double bw = ceil(ui_text_width(ask, button)) + 36;
-		ui_text_button(p, cr, "clear", ask, PANEL_W - PAD - bw, cy - 24, bw, 48, UI_RED);
+		ui_text_button(p, cr, "clear", ask, bin_x + 24 - bw, cy - 24, bw, 48, 0);
 	} else {
-		ui_round_button(p, cr, "clear", "trash", PANEL_W - PAD - 28, cy, 48, 56, 56, 0);
-		ui_tip(p, "clear", T("Clear all", "全部清除"));
+		ui_round_button(p, cr, "clear", "trash", bin_x, cy, 48, 56, 56, 0);
+		ui_tip(p, "clear", T("Clear all", "清空"));
 	}
 }
 
@@ -752,27 +819,26 @@ panel_draw(struct panel *p, cairo_t *cr)
 	}
 	cairo_restore(cr);
 	if (empty) {
-		ui_text_mid(cr, T("No notifications", "没有通知"), PAD, y0 + view / 2 - 8, CARD_W,
+		ui_text_mid(cr, T("No notifications", "暂无任何通知"), PAD, y0 + view / 2 - 8, CARD_W,
 		            (struct ui_text){.size = 16, .weight = 500, .rgb = UI_TEXT2, .align = UI_CENTER});
 	}
 	draw_head(p, cr, empty);
-	ui_round_button(p, cr, "home", "home", PANEL_W / 2, foot + 44, 48, 64, 56, 0);
-	ui_tip(p, "home", T("Home", "主页"));
-	ui_round_button(p, cr, "close", "close", PANEL_W / 2, foot + 108, 48, 64, 56, 0);
-	ui_tip(p, "close", T("Close", "关闭"));
+	ui_home_button(p, cr, PANEL_W / 2, foot + 44);
+	ui_close_button(p, cr, PANEL_W / 2, foot + 124, 56);
 }
 
 /*
  * The panel: what the user does.
  */
 
+// The user does something else than to click the button a second time.
 static void
-ask_over(void *data)
+ask_over(void)
 {
-	(void)data;
-	ui_timer_stop(&ask_timer);
-	asking = false;
-	panel_redraw(&panel);
+	if (asking) {
+		asking = false;
+		panel_redraw(&panel);
+	}
 }
 
 static void
@@ -780,16 +846,16 @@ clear(void)
 {
 	if (!asking) {
 		asking = true;
-		ask_timer = ui_timer(4, ask_over, NULL);
 		panel_redraw(&panel);
 		return;
 	}
-	ask_over(NULL);
+	ask_over();
 	for (int i = nnotes - 1; i >= 0; i--) {
 		if (i < nnotes && !notes[i].transient) {
 			note_close(&notes[i], DISMISSED);
 		}
 	}
+	panel_hide(&panel);
 }
 
 static void
@@ -799,13 +865,16 @@ panel_click(struct panel *p, const char *region, double x, double y)
 	(void)y;
 	unsigned id;
 	int k;
+	if (!strcmp(region, "clear")) {
+		clear();
+		return;
+	}
+	ask_over();
 	struct note *n = sscanf(region, "note:%u", &id) == 1 ? note_find(id) : NULL;
 	if (n) {
 		note_opened(n, p->id);
 	} else if (sscanf(region, "act:%u:%d", &id, &k) == 2 && (n = note_find(id))) {
 		note_action(n, k);
-	} else if (!strcmp(region, "clear")) {
-		clear();
 	} else if (!strcmp(region, "home")) {
 		shell_open("library", p->id); // the action "home" would only close this panel (05-shell.md 6.1)
 	} else if (!strcmp(region, "close")) {
@@ -816,24 +885,27 @@ panel_click(struct panel *p, const char *region, double x, double y)
 static void
 on_menu(const char *item, void *data)
 {
-	(void)item; // there is only one
+	(void)item; // there is only one that can be chosen
 	struct note *n = note_find((uint32_t)(uintptr_t)data);
 	if (n) {
 		note_close(n, DISMISSED);
 	}
 }
 
-static void
-panel_hold(struct panel *p, const char *region, double x, double y)
+static bool
+panel_menu(struct panel *p, const char *region, double x, double y)
 {
 	unsigned id;
-	if (sscanf(region, "note:%u", &id) != 1 || !note_find(id)) {
-		panel_click(p, region, x, y);
-		return;
+	const struct note *n = sscanf(region, "note:%u", &id) == 1 ? note_find(id) : NULL;
+	if (!n) {
+		return false;
 	}
-	struct menu_item item = {.id = "delete", .icon = "trash", .red = true};
-	copy_str(item.text, sizeof(item.text), T("Delete", "删除"));
-	menu_open(p->id, x, y, false, &item, 1, on_menu, (void *)(uintptr_t)id);
+	struct menu_item it[] = {{.head = true}, {.id = "delete", .icon = "trash"}};
+	copy_str(it[0].text, sizeof(it[0].text), app_name(n));
+	copy_str(it[1].text, sizeof(it[1].text), T("Delete notification", "删除此条通知"));
+	ask_over();
+	menu_open(p->id, x, y, false, it, 2, on_menu, (void *)(uintptr_t)id);
+	return true;
 }
 
 #define FRAME (1.0 / 60) // seconds
@@ -863,6 +935,7 @@ panel_drag(struct panel *p, const char *region, enum ui_phase phase, double x, d
 	(void)dx;
 	double now = ui_now(), dt = now - moved_at;
 	if (phase == UI_BEGIN) {
+		ask_over();
 		ui_timer_stop(&glide_timer);
 		scroll0 = scroll + dy;
 		speed = 0;
@@ -909,7 +982,6 @@ panel_shown(struct panel *p, bool on, const char *why)
 		popup_end();
 	} else if (!on) {
 		ui_timer_stop(&glide_timer);
-		ui_timer_stop(&ask_timer);
 		asking = false;
 		scroll = 0;
 		place(true);
@@ -919,7 +991,7 @@ panel_shown(struct panel *p, bool on, const char *why)
 }
 
 static struct panel panel = {.id = "notes", .kind = "notes", .w = PANEL_W, .h = PANEL_H, .draw = panel_draw, .click = panel_click,
-                             .hold = panel_hold, .drag = panel_drag, .hover = panel_hover, .shown = panel_shown};
+                             .hold = panel_click, .menu = panel_menu, .drag = panel_drag, .hover = panel_hover, .shown = panel_shown};
 
 void
 notes_open(const char *from)
@@ -1504,13 +1576,15 @@ start(void)
 static void
 changed(unsigned what)
 {
-	static int day;
-	bool all = what & (CH_APPS | CH_SETTINGS);
-	if (what & CH_STATUS && status.now.tm_mday != day) {
-		day = status.now.tm_mday;
-		all = true;
+	static int minute; // of the year: the headset may have slept for some hours to the very minute
+	const int now = (status.now.tm_yday * 24 + status.now.tm_hour) * 60 + status.now.tm_min;
+	if ((what & CH_STATUS) && now != minute) {
+		minute = now;
+		if (nnotes) { // how long ago everything was; also while it is closed, it comes up as it was drawn last
+			panel_redraw(&panel);
+		}
 	}
-	if (all) {
+	if (what & (CH_APPS | CH_SETTINGS)) {
 		for (int i = 0; i < nnotes; i++) {
 			notes[i].height = 0; // the language may have changed
 		}
@@ -1552,11 +1626,12 @@ command(int argc, char **argv)
 static struct note *
 sample(const char *app, const char *title, const char *body, bool unread, const char *act1, const char *act2, const char *act3)
 {
+	static const long ago[] = {4 * 24 * 60, 25 * 60, 3 * 60, 4, 23 * 60, 59, 0}; // minutes, of the oldest one first
 	struct note n = {.unread = unread, .fresh = unread};
 	struct tm now = status.now;
 	const char *const texts[] = {act1, act2, act3};
 	const struct app *a = app_by(app, app);
-	n.when = mktime(&now) - 420 * (9 - nnotes);
+	n.when = mktime(&now) - 60 * ago[nnotes];
 	copy_str(n.app, sizeof(n.app), app);
 	copy_str(n.entry, sizeof(n.entry), a ? a->id : "");
 	clean(n.title, sizeof(n.title), title, false);
@@ -1619,6 +1694,9 @@ shots(const char *dir)
 	char region[32];
 	snprintf(region, sizeof(region), "note:%u", notes[1].id);
 	ui_shot(&panel, dir, "-hot", region, NULL);
+	panel_menu(&panel, region, 0, 0);
+	ui_shot(panel_find("menu"), dir, "-notes", "item:1", NULL);
+	menu_close();
 	snprintf(region, sizeof(region), "act:%u:1", notes[0].id);
 	asking = true;
 	ui_shot(&panel, dir, "-asking", region, NULL);
