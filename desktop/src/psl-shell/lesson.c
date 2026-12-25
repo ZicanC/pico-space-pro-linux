@@ -5,7 +5,9 @@
 #define _GNU_SOURCE
 #include "../shell-proto/shell_proto.h"
 #include "shell.h"
+#include "typing.h"
 
+#include <glib.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -15,8 +17,9 @@ enum step
 	S_HOME,
 	S_OPEN,
 	S_MOVE, // from here to S_CLOSE there has to be a window
-	S_SIZE,
+	S_SIZE, // and here one that can have another size (3.3)
 	S_CLOSE,
+	S_TYPE,
 	S_BACK,
 };
 #define STEPS S_BACK
@@ -33,10 +36,14 @@ static const struct
                 "把圆点对准一个图标，捏一下"},
     [S_MOVE] = {"Move a window", "移动窗口", "Hold the icon below a window with a pinch, and move your hand.",
                 "捏住窗口下面的图标，移动窗口", NULL, NULL},
-    [S_SIZE] = {"Change its size", "拉大拉小", "Hold a corner of the window with a pinch, and pull.", "捏住窗口的一个角，拉大拉小", NULL, NULL},
-    [S_CLOSE] = {"Close it", "关掉窗口", "Look at the small circle left of the icon and pinch. The window closes.",
-                 "看着图标左边的圆点，捏一下，窗口就关了", "Put the dot on the small circle left of the icon and pinch. The window closes.",
-                 "把圆点对准图标左边的小圆，捏一下，窗口就关了"},
+    [S_SIZE] = {"Change its size", "拉大拉小", "Look just outside a corner of the window, pinch the drop and pull.",
+                "看着窗口一个角的外面，出来一个水滴。\n捏住它，拉大拉小", "Put the dot just outside a corner of the window, pinch the drop and pull.",
+                "把圆点对准窗口一个角的外面，\n出来一个水滴。捏住它，拉大拉小"},
+    [S_CLOSE] = {"Close it", "关掉窗口", "Look at the icon, then at the red cross that comes up on its left, and pinch.",
+                 "看着窗口下面的图标，左边出来一个红叉。看着红叉，捏一下", "Put the dot on the icon, then on the red cross that comes up on its left. Pinch.",
+                 "把圆点对准窗口下面的图标，左边出来一个红叉。对准红叉，捏一下"},
+    [S_TYPE] = {"Type", "打字", "Look at a key and pinch, or press it with a finger.", "看着一个键捏一下，或者直接用手指按",
+                "Put the dot on a key and pinch, or press it with a finger.", "把圆点对准一个键捏一下，\n或者直接用手指按"},
     [S_BACK] = {"Back in front of you", "回到面前", "Hold the crown on the right of the headset: the windows come back.",
                 "按住头显右边的旋钮，窗口回到面前", NULL, NULL},
 };
@@ -52,14 +59,93 @@ static int timer;
 static bool by_palm;    // the last home action came from the button at the hand
 static char opened[64]; // the application whose icon has been clicked in this step, or ""
 
+// Whether there is a window for this step, also one that is out of sight while the room is looked at.
 static bool
-window_there(void)
+window_for(enum step which)
 {
 	bool any = false;
 	for (int i = 0; i < MAX_WINS; i++) {
-		any = any || (wins[i].used && !wins[i].min && win_here(&wins[i])); // also while the room is looked at
+		const struct win *w = &wins[i];
+		const struct app *a = app_find(w->app);
+		any = any || (w->used && !w->min && win_here(w) && !(which == S_SIZE && a && a->fixed));
 	}
 	return any;
+}
+
+// This step, or the next one that can be done.
+static enum step
+possible(enum step which)
+{
+	if (which == S_SIZE && !window_for(S_SIZE)) {
+		which = S_CLOSE;
+	}
+	return which >= S_MOVE && which <= S_CLOSE && !window_for(which) ? S_TYPE : which;
+}
+
+static void
+close_panels(void)
+{
+	static const char *const others[] = {"library", "control", "tasks", "notes", "spaces"};
+	for (size_t i = 0; i < sizeof(others) / sizeof(others[0]); i++) {
+		shell_close(others[i]);
+	}
+}
+
+/*
+ * What is typed in the lesson about it goes to no application. It stands in the lowest strip of the keyboard (9.8).
+ */
+
+#define KEYS 2 // so many keys, then it is done
+static char written[128];
+static int nkeys;
+
+static void
+write_key(xkb_keysym_t sym, bool shift, bool ctrl)
+{
+	(void)shift;
+	size_t len = strlen(written);
+	char letter[8] = "";
+	if (sym == XKB_KEY_BackSpace && len) {
+		*g_utf8_prev_char(written + len) = 0;
+	} else if (typing_is_char(sym) && !ctrl) {
+		xkb_keysym_to_utf8(sym, letter, sizeof(letter));
+		len = len + sizeof(letter) > sizeof(written) ? 0 : len;
+		copy_str(written + len, sizeof(written) - len, letter);
+	}
+	keyboard_field_changed(false);
+}
+
+static void
+write_composing(void)
+{
+	// the keyboard shows it
+}
+
+static const char *
+write_before(void)
+{
+	return written;
+}
+
+static const struct own writing = {.key = write_key, .composing = write_composing, .before = write_before};
+
+static void
+set_writing(bool on)
+{
+	static bool is_on;
+	if (is_on == on) {
+		return;
+	}
+	is_on = on;
+	written[0] = 0;
+	nkeys = 0;
+	typing_own(HOLD_LESSON, on ? &writing : NULL);
+	if (on) {
+		close_panels(); // it would stand in front of them
+		keyboard_call(); // also when there is a real one
+	} else {
+		keyboard_dismiss();
+	}
 }
 
 void
@@ -71,6 +157,7 @@ lessons_end(void)
 	step = S_NONE;
 	done = false;
 	ui_timer_stop(&timer);
+	set_writing(false);
 	bars_mark(NULL);
 	panel_hide(&panel);
 	notes_quiet(QUIET_LESSONS, false);
@@ -85,8 +172,9 @@ go(enum step to)
 	}
 	done = by_palm = false;
 	opened[0] = 0;
-	step = to >= S_MOVE && to <= S_CLOSE && !window_there() ? S_BACK : to;
+	step = possible(to);
 	bars_mark(step == S_MOVE ? "move" : step == S_CLOSE ? "close" : NULL);
+	set_writing(step == S_TYPE);
 	panel_redraw(&panel);
 }
 
@@ -175,13 +263,10 @@ static struct panel panel = {.id = "lesson", .kind = "lesson", .w = W, .h = H, .
 void
 lessons_begin(void)
 {
-	static const char *const others[] = {"library", "control", "tasks", "notes", "spaces"};
 	if (shell_mode != MODE_OPEN) {
 		return;
 	}
-	for (size_t i = 0; i < sizeof(others) / sizeof(others[0]); i++) {
-		shell_close(others[i]);
-	}
+	close_panels();
 	setup_card_end(); // it is in the same place
 	notes_quiet(QUIET_LESSONS, true);
 	go(S_HOME);
@@ -212,6 +297,22 @@ lessons_opens(const struct app *a)
 	}
 }
 
+void
+lessons_key(void)
+{
+	if (step == S_TYPE && ++nkeys >= KEYS) {
+		did(S_TYPE);
+	}
+}
+
+void
+lessons_keyboard_gone(void)
+{
+	if (step == S_TYPE && !done) {
+		next(NULL); // the user has put it away, or has opened a panel
+	}
+}
+
 /*
  * The part.
  */
@@ -219,12 +320,12 @@ lessons_opens(const struct app *a)
 static void
 message(const struct sm_msg *m)
 {
-	const char *v = m->verb, *name = sm_get_or(m, "name", ""), *by = sm_get_or(m, "by", "");
+	const char *v = m->verb, *name = sm_get_or(m, "name", ""), *by = sm_get_or(m, "by", ""), *id = sm_get_or(m, "id", "");
 	if (!strcmp(v, "action") && !strcmp(name, "home")) {
 		by_palm = !strcmp(by, "palm"); // comes before "shown" of the library
 	} else if (!strcmp(v, "action") && !strcmp(name, "recenter") && !strcmp(by, "key")) {
 		did(S_BACK);
-	} else if (!strcmp(v, "moved")) {
+	} else if (!strcmp(v, "moved") && win_find(id)) { // the dock and the keyboard can be moved, too
 		did(S_MOVE);
 	} else if (!strcmp(v, "resize") && !strcmp(sm_get_or(m, "phase", ""), "end")) {
 		did(S_SIZE);
@@ -249,8 +350,8 @@ changed(unsigned what)
 			did(S_OPEN);
 		}
 	}
-	if (!done && step >= S_MOVE && step <= S_CLOSE && !window_there()) {
-		go(S_BACK);
+	if (!done && possible(step) != step) {
+		go(step);
 	}
 	if (what & CH_SETTINGS) {
 		panel_redraw(&panel);
@@ -270,16 +371,17 @@ command(int argc, char **argv)
 static void
 shots(const char *dir)
 {
-	static const char *const names[] = {[S_HOME] = "-1", [S_OPEN] = "-2",  [S_MOVE] = "-3",
-	                                    [S_SIZE] = "-4", [S_CLOSE] = "-5", [S_BACK] = "-6"};
-	static const char *const head_names[] = {[S_HOME] = "-1-head", [S_OPEN] = "-2-head", [S_CLOSE] = "-5-head"};
+	static const char *const names[] = {[S_HOME] = "-1",  [S_OPEN] = "-2", [S_MOVE] = "-3", [S_SIZE] = "-4",
+	                                    [S_CLOSE] = "-5", [S_TYPE] = "-6", [S_BACK] = "-7"};
+	static const char *const head_names[] = {[S_HOME] = "-1-head", [S_OPEN] = "-2-head", [S_SIZE] = "-4-head",
+	                                         [S_CLOSE] = "-5-head", [S_TYPE] = "-6-head"};
 	for (step = S_HOME; step <= STEPS; step++) {
 		ui_shot(&panel, dir, names[step], NULL, NULL);
 	}
 	char pointing[sizeof(settings.pointing)];
 	copy_str(pointing, sizeof(pointing), settings.pointing);
 	copy_str(settings.pointing, sizeof(settings.pointing), "head");
-	for (step = S_HOME; step <= S_CLOSE; step++) {
+	for (step = S_HOME; step <= S_TYPE; step++) {
 		if (steps[step].head_en) {
 			ui_shot(&panel, dir, head_names[step], NULL, NULL);
 		}

@@ -26,8 +26,8 @@
 #define DIALOG_W 480.0
 #define PAD 32.0
 #define INNER (DIALOG_W - 2 * PAD)
-#define BUTTON_H 56.0
-#define GAP 12.0
+#define BUTTON_H 48.0
+#define GAP 8.0
 #define FIELD_H 56.0
 #define FIELD_PAD 20.0
 #define FIELD_GROUND 0x0B1312 // darker than the plate: something goes in there
@@ -533,7 +533,7 @@ power_draw(struct panel *p, cairo_t *cr)
 	if (looked_at) {
 		ui_ring(cr, 0, 0, POWER_W, GROOVE_H, GROOVE_H / 2);
 	}
-	ui_round_button(p, cr, "close", "close", POWER_W / 2, POWER_H - 28, 48, 64, 56, 0);
+	ui_close_button(p, cr, POWER_W / 2, POWER_H - 28, 56);
 }
 
 static const char *const verbs[] = {"reboot", "poweroff"}; // of systemctl
@@ -587,14 +587,18 @@ power_drag(struct panel *p, const char *region, enum ui_phase phase, double x, d
 	(void)x;
 	(void)y;
 	(void)dy;
+	static double from; // after a long press the hand has come some way already (8.3)
 	if (!p->on) {
 		return; // it was taken away from between the fingers: whatever comes now is not meant any more
+	}
+	if (phase == UI_BEGIN) {
+		from = dx;
 	}
 	ui_timer_stop(&idle_timer);
 	ui_timer_stop(&back_timer);
 	held = phase == UI_BEGIN || phase == UI_MOVE;
 	if (phase != UI_CANCEL) {
-		knob = fmin(fmax(dx, -TRAVEL), TRAVEL);
+		knob = fmin(fmax(dx - from, -TRAVEL), TRAVEL);
 	}
 	panel_redraw(p);
 	if (held) {

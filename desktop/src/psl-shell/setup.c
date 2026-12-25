@@ -163,12 +163,12 @@ words(void)
 	case P_NETWORK:
 		return (struct words){T("No network yet", "还没有连上网络"),
 		                      T("Wi-Fi cannot be chosen in here yet.\nSet it up from a computer, over the cable.\nThat can wait.",
-		                        "现在还不能在这里选 Wi-Fi。\n用数据线接上电脑，从电脑上设置，改天再弄也行。"),
+		                        "现在还不能在这里选 WLAN。\n用数据线接上电脑，从电脑上设置，改天再弄也行。"),
 		                      T("Later", "以后再说"), NULL};
 	case P_END:
 		return (struct words){T("That is all", "好了"),
-		                      T("Learn a few moves? It takes a minute or two.\nYou can do it later from the control centre.",
-		                        "要不要学几个动作？一两分钟就够。\n以后在控制中心里也能学。"),
+		                      T("Learn a few moves? It takes two or three minutes.\nYou can do it later from the control centre.",
+		                        "要不要学几个动作？两三分钟就够。\n以后在控制中心里也能学。"),
 		                      T("To the desktop", "进入桌面"), T("Show me", "学几个动作")};
 	default:
 		return (struct words){.title = "", .text = ""};
@@ -521,7 +521,7 @@ practice(void)
 	         "捏住以后，手往哪里动，东西就往哪里动。像现在这样，手往上，字也往上。\n\n"
 	         "头显右边有一个旋钮。按一下，主页出来，再按一下就收起。按住一会儿，窗口都回到面前。转一转，四周会慢慢暗下来，"
 	         "或者变成你选的风景。\n\n"
-	         "功能键按一下，控制中心出来，音量、截图、键盘都在那里。按四下，在用眼睛指和用头指之间换。\n\n"
+	         "功能键按一下，控制中心出来，声音、截屏、键盘都在那里。按四下，在用眼睛指和用头指之间换。\n\n"
 	         "看到这里，滚动就学会了。");
 }
 

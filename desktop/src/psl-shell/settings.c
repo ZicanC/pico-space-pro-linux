@@ -42,6 +42,7 @@ enum key_kind
 	K_CHOICE, // one of the words in choices
 	K_TEXT,
 	K_NUMBER, // 0 ... 1
+	K_METRES, // 0.30 ... 1.0; what is nearer or farther counts as that (3.8)
 	K_BOOL,
 	K_SECONDS, // 0 ... 3600
 	K_EYES,    // the result of a calibration (4.6), or nothing
@@ -66,6 +67,7 @@ static const struct key
     {"language", K_CHOICE, F(language), "auto,zh,en", true},
     {"keyboard", K_CHOICE, F(keyboard), "auto,asked", true},
     {"typing", K_CHOICE, F(typing), "auto,zh,en", true},
+    {"keyboard_distance", K_METRES, F(keyboard_distance), NULL, true},
     {"dock", K_TEXT, F(dock), NULL, true},
     {"hidden", K_TEXT, F(hidden), NULL, true},
     {"sizes", K_TEXT, F(sizes), NULL, true},
@@ -110,9 +112,13 @@ key_set(struct settings *s, const struct key *k, const char *value)
 	case K_TEXT:
 		copy_str(at, k->size, value);
 		return true;
-	case K_NUMBER: {
+	case K_NUMBER:
+	case K_METRES: {
 		char *end;
 		double v = strtod(value, &end);
+		if (k->kind == K_METRES && isfinite(v)) {
+			v = fmin(fmax(v, 0.3), 1);
+		}
 		if (end == value || *end || !isfinite(v) || v < 0 || v > 1) {
 			return false;
 		}
@@ -153,7 +159,8 @@ key_get(const struct settings *s, const struct key *k, char *out, size_t size)
 	case K_EYES:
 	case K_TEXT: copy_str(out, size, at); break;
 	case K_SECONDS: snprintf(out, size, "%d", *(const int *)(const void *)at); break;
-	case K_NUMBER: snprintf(out, size, "%.4g", *(const double *)(const void *)at); break;
+	case K_NUMBER:
+	case K_METRES: snprintf(out, size, "%.4g", *(const double *)(const void *)at); break;
 	case K_BOOL: snprintf(out, size, "%d", *(const bool *)at); break;
 	}
 }
@@ -197,7 +204,6 @@ save(void *data)
 {
 	(void)data;
 	save_timer = 0;
-	dirty = false;
 	static char text[8192], value[2048], old[2048];
 	size_t n = (size_t)snprintf(text, sizeof(text), "# psl-shell: what differs from /etc/psl/desktop/shell.conf\n");
 	for (size_t i = 0; i < NKEYS; i++) {
@@ -210,7 +216,8 @@ save(void *data)
 			n += (size_t)snprintf(text + n, sizeof(text) - n, "%s=%s\n", keys[i].name, value);
 		}
 	}
-	if (user_file[0] && !write_file(user_file, text)) {
+	dirty = user_file[0] && !write_file(user_file, text);
+	if (dirty) { // tried again with the next change, or at the end
 		perror("psl-shell: the settings cannot be written");
 	}
 }
@@ -261,6 +268,7 @@ settings_send(void)
 	sm_int(m, "physical_keyboard", status.has_keyboard);
 	sm_str(m, "eyes", settings.eyes);
 	sm_int(m, "lock_after", lock_has_pin() ? settings.lock_after : -1);
+	sm_num(m, "keyboard_distance", settings.keyboard_distance);
 	ui_send(m);
 	m = ui_msg("immersion");
 	sm_num(m, "value", settings.immersion);
@@ -475,7 +483,8 @@ static void
 start(void)
 {
 	base = (struct settings){.pointing = "eyes", .pinch = "standard", .window_size = "large", .motion = true, .environment = "none",
-	                         .picture = "window", .language = "auto", .keyboard = "auto", .typing = "auto", .lock_after = 5};
+	                         .picture = "window", .language = "auto", .keyboard = "auto", .typing = "auto",
+	                         .keyboard_distance = 0.45, .lock_after = 5};
 	const char *etc = getenv("PSL_SHELL_CONF");
 	load(&base, etc && etc[0] ? etc : "/etc/psl/desktop/shell.conf", false);
 	settings = base;
