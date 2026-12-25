@@ -45,6 +45,8 @@ shell_changed(unsigned what)
 	pending |= what;
 }
 
+static bool exclusive_coming(void);
+
 static void
 before_draw(void)
 {
@@ -58,13 +60,77 @@ before_draw(void)
 			}
 		}
 	}
+	if (running == parts) {
+		hold_escape(ui_connected() && shell_front() != NULL, ui_connected() && exclusive_coming());
+	}
 }
 
+// Only one of these is there at a time (3.4).
+static const char *const exclusive[] = {"library", "control", "tasks", "notes", "spaces"};
+#define NEXCLUSIVE (sizeof(exclusive) / sizeof(exclusive[0]))
+
+// Only these are opened by a command (8.5). The others belong to something that goes on, and would do nothing without it.
+static bool
+always_there(const char *panel)
+{
+	for (size_t i = 0; i < NEXCLUSIVE; i++) {
+		if (!strcmp(panel, exclusive[i])) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool
+wanted(const char *panel)
+{
+	const struct panel *p = panel_find(panel);
+	return p && panel_wanted(p);
+}
+
+// Something modal is there (3.7): what is behind it, also the button that closes a panel, cannot be reached.
+static bool
+asking(void)
+{
+	return wanted("dialog") || wanted("power") || wanted("pin");
+}
+
+static bool
+exclusive_wanted(void)
+{
+	for (size_t i = 0; i < NEXCLUSIVE; i++) {
+		if (wanted(exclusive[i])) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool
+exclusive_coming(void)
+{
+	for (size_t i = 0; i < NEXCLUSIVE; i++) {
+		const struct panel *p = panel_find(exclusive[i]);
+		if (p && panel_coming(p)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool
+shell_busy(void)
+{
+	return exclusive_wanted() || asking();
+}
+
+// For what the user asks for. Not behind a question, that has to be answered first. psl-spaced puts away the two others that
+// are modal.
 void
 shell_open(const char *panel, const char *from)
 {
 	struct panel *p = panel_find(panel);
-	if (p) {
+	if (p && !(always_there(panel) && wanted("dialog"))) {
 		panel_show(p, from);
 	}
 }
@@ -73,7 +139,9 @@ void
 shell_close(const char *panel)
 {
 	struct panel *p = panel_find(panel);
-	if (p) {
+	if (p && !strcmp(panel, "keyboard") && keyboard_on()) {
+		keyboard_toggle(); // as its button does: the pinyin goes too, and it does not come back by itself (9.8)
+	} else if (p) {
 		panel_hide(p);
 	}
 }
@@ -82,10 +150,10 @@ void
 shell_toggle(const char *panel, const char *from)
 {
 	struct panel *p = panel_find(panel);
-	if (p && p->on) {
+	if (p && p->on && !asking()) {
 		panel_hide(p);
-	} else if (p) {
-		panel_show(p, from);
+	} else {
+		shell_open(panel, from); // also when it is open behind something modal: what is wanted is to see it
 	}
 }
 
@@ -100,17 +168,16 @@ on_action(const struct sm_msg *m)
 	}
 }
 
-// Only these are opened by a command (8.5). The others belong to something that goes on, and would do nothing without it.
-static bool
-always_there(const char *panel)
+struct panel *
+shell_front(void)
 {
-	static const char *const all[] = {"library", "control", "tasks", "notes", "spaces"};
-	for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++) {
-		if (!strcmp(panel, all[i])) {
-			return true;
+	for (size_t i = 0; i < NEXCLUSIVE; i++) {
+		struct panel *p = panel_find(exclusive[i]);
+		if (p && p->on) {
+			return p;
 		}
 	}
-	return false;
+	return NULL;
 }
 
 // Into the log go the words, but no digits: somebody may have tried to say a PIN (6.9).
@@ -150,6 +217,14 @@ on_command(const struct sm_msg *m)
 		shell_close(argv[1]);
 	} else if (argc == 2 && !strcmp(argv[0], "toggle") && always_there(argv[1])) {
 		shell_toggle(argv[1], NULL);
+	} else if (argc == 1 && !strcmp(argv[0], "close-panel")) {
+		if (shell_front() && !asking()) {
+			panel_hide(shell_front());
+		}
+	} else if (argc == 1 && !strcmp(argv[0], "dock")) {
+		struct sm_out *o = ui_msg("do");
+		sm_str(o, "name", "dock"); // it comes in front of the user, as if it were new (3.5)
+		ui_send(o);
 	} else {
 		for (int i = 0; argc && i < NPARTS; i++) {
 			if (parts[i]->command && parts[i]->command(argc, argv)) {

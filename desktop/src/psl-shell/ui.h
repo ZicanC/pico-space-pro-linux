@@ -105,6 +105,9 @@ struct panel
 	// all of these may be NULL. x, y are dp in the panel. from here p may be dropped only with panel_drop_later()
 	void (*click)(struct panel *p, const char *region, double x, double y);
 	void (*hold)(struct panel *p, const char *region, double x, double y); // held still, then opened
+	// Held still, and the hand is still closed: opens the menu of this region, and the press does nothing more (4.4).
+	// false: it has none, and hold() comes when the hand opens
+	bool (*menu)(struct panel *p, const char *region, double x, double y);
 	void (*drag)(struct panel *p, const char *region, enum ui_phase phase, double x, double y, double dx, double dy);
 	void (*hover)(struct panel *p); // p->hot has changed
 	void (*shown)(struct panel *p, bool on, const char *why); // it became visible or not; why: sc_reason_name()
@@ -126,10 +129,14 @@ void panel_redraw(struct panel *p);
 void panel_redraw_region(struct panel *p, const char *region); // only this region and what is within 8 dp of it
 void panel_show(struct panel *p, const char *from); // from: id of the panel or window the user acted on, or NULL
 void panel_hide(struct panel *p);
+void panel_hide_now(struct panel *p); // without fading out (3.11)
 bool panel_wanted(const struct panel *p); // shown by panel_show() or by psl-spaced, and not hidden since
+bool panel_coming(const struct panel *p); // it is wanted, and nobody has seen it yet
 void panels_call_off(void); // 3.12: the user goes to another space. An exclusive panel that waits for its picture does not come up there
 void panel_attach(struct panel *p, const char *parent, double x, double y, bool above, double lift); // 3.6
 void panel_press_over(struct panel *p); // something else is there now: what is pressed at this moment is not for that (4.4)
+// The region of this panel that the user acts on at this moment, while its click(), hold() or menu() runs. NULL: none
+const char *panel_acted_on(const char *id);
 struct panel *panel_find(const char *id);
 
 /*
@@ -139,8 +146,10 @@ struct panel *panel_find(const char *id);
 // Declares a region. Only while the draw function of p runs.
 void ui_region(struct panel *p, const char *name, enum ui_kind kind, double x, double y, double w, double h);
 void ui_regions_clear(struct panel *p); // it is drawn once more from the beginning
-// The name of a button, shown after it has been looked at for half a second. After ui_region() of this region.
+// The name of a button, shown after it has been looked at for half a second, below it or above it (9.7). Only the name: how
+// things stand is for the button itself to say. After ui_region() of this region.
 void ui_tip(struct panel *p, const char *region, const char *text);
+void ui_tip_above(struct panel *p, const char *region, const char *text);
 bool ui_hot(const struct panel *p, const char *region);
 bool ui_down(const struct panel *p, const char *region);
 
@@ -149,6 +158,8 @@ void ui_round(cairo_t *cr, double x, double y, double w, double h, double r); //
 void ui_box(cairo_t *cr, double x, double y, double w, double h, double r, uint32_t rgb, double alpha); // filled
 void ui_ring(cairo_t *cr, double x, double y, double w, double h, double r); // the blue ring, inside the rectangle
 void ui_plate(cairo_t *cr, double x, double y, double w, double h, double r); // ground of a panel with a thin light edge
+// A dark spot that gets thinner outwards: a light thing on it can be seen in front of a white wall.
+void ui_shade(cairo_t *cr, double cx, double cy, double r);
 
 enum ui_align
 {
@@ -190,9 +201,14 @@ enum
 // A round button of diameter d in the middle of a hit area of hw x hh.
 void ui_round_button(struct panel *p, cairo_t *cr, const char *region, const char *icon, double cx, double cy, double d,
                      double hw, double hh, unsigned flags);
+// The buttons below a panel, "home" and "close", where no plate is behind them (9.3): a sign that gets its ground when it is
+// looked at, and a pale disc with a dark cross. Everybody knows what they do, so they have no names. The one to close is hh high.
+void ui_home_button(struct panel *p, cairo_t *cr, double cx, double cy);
+void ui_close_button(struct panel *p, cairo_t *cr, double cx, double cy, double hh);
 // A pill with an icon and one or two lines of text (sub may be NULL).
 void ui_pill(struct panel *p, cairo_t *cr, const char *region, const char *icon, const char *title, const char *sub,
              double x, double y, double w, double h, unsigned flags);
+// A pill with a text in its middle. region NULL: it can be seen, but not clicked.
 void ui_text_button(struct panel *p, cairo_t *cr, const char *region, const char *text, double x, double y, double w,
                     double h, unsigned flags);
 // A slider, value 0 ... 1. ui_slider_at() says which value a point x of it stands for.

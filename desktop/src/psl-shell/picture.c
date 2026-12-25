@@ -17,7 +17,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define FADED 0.42    // seconds: a panel is gone so long after "shown on=0", which comes when it begins to fade (3.11)
+#define FADED 1.0     // seconds after "shown on=0", which comes when the panel begins to fade: it is gone, and the windows are as always (3.11)
 #define PATIENCE 20.0 // psl-spaced draws the whole view with the CPU, and that of an emulator is slow
 #define LAST 3.0      // seconds: when psl-shell ends, a picture that is being saved still gets so long
 
@@ -239,7 +239,7 @@ picture_take(const char *what, struct panel *in_the_way)
 		return;
 	}
 	if (!view && !w) {
-		toast_icon("camera", T("There is no window to take a picture of", "没有可以截图的窗口"));
+		toast_icon("camera", T("There is no window to take a picture of", "没有可以截屏的窗口"));
 		return;
 	}
 	job.busy = true;
@@ -319,4 +319,14 @@ command(int argc, char **argv)
 	return true;
 }
 
-const struct part part_picture = {.name = "picture", .start = start, .action = action, .command = command, .message = message};
+// It has been locked, or the first use has begun, before the turn of the picture had come: now there would only be the pad on it.
+static void
+changed(unsigned what)
+{
+	if ((what & CH_MODE) && shell_mode != MODE_OPEN && job.timer && !job.asked) {
+		ui_timer_stop(&job.timer);
+		job.busy = false;
+	}
+}
+
+const struct part part_picture = {.name = "picture", .start = start, .action = action, .command = command, .changed = changed, .message = message};

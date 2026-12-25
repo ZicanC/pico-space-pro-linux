@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSL-1.0
 /*
  * feedback.c - what shows up for a moment: a message, the volume, the immersion (05-shell.md 3.7 and
- * 9.7); and the two dots that psl-spaced places: at the corner of a window that is looked at (3.3),
- * and where a controller or the head points (4.1).
+ * 9.7); and what psl-spaced places: a drop at the corner of a window that is looked at (3.3), and a dot
+ * where a controller or the head points (4.1).
  */
 #define _GNU_SOURCE
 #include "shell.h"
@@ -72,6 +72,7 @@ moment_shown(struct panel *p, bool on, const char *why)
 #define ICON_GAP 12.0
 
 static char toast_text[200], toast_picture[32];
+static uint32_t toast_rgb; // of the picture
 
 static struct ui_text
 toast_style(int lines)
@@ -85,7 +86,7 @@ toast_draw(struct panel *p, cairo_t *cr)
 	double x = PAD;
 	ui_plate(cr, 0, 0, p->w, p->h, 24);
 	if (toast_picture[0]) {
-		ui_icon(cr, toast_picture, x + ICON / 2, p->h / 2, ICON, UI_TEXT, 1);
+		ui_icon(cr, toast_picture, x + ICON / 2, p->h / 2, ICON, toast_rgb, 1);
 		x += ICON + ICON_GAP;
 	}
 	ui_text_mid(cr, toast_text, x, p->h / 2, p->w - PAD - x, toast_style(2));
@@ -97,13 +98,14 @@ static struct moment message = {
 void (*toast_instead)(const char *text);
 
 static void
-toast_show(const char *icon, const char *text, bool always)
+toast_show(const char *icon, uint32_t rgb, const char *text, bool always)
 {
 	if (message.p.always != always) {
 		panel_drop(&message.p); // what stands there now is not to be seen in the place of the other, not even for a moment
 		message.p.always = always;
 	}
 	copy_str(toast_picture, sizeof(toast_picture), icon ? icon : "");
+	toast_rgb = rgb;
 	copy_str(toast_text, sizeof(toast_text), text);
 	for (char *c = toast_text; *c; c++) {
 		*c = (unsigned char)*c < 0x20 ? ' ' : *c;
@@ -124,19 +126,25 @@ toast_show(const char *icon, const char *text, bool always)
 }
 
 void
-toast_icon(const char *icon, const char *text)
+toast_sign(const char *icon, uint32_t rgb, const char *text)
 {
 	if (toast_instead) {
 		toast_instead(text);
 	} else if (shell_mode != MODE_SHUT) { // it may be the name of a file
-		toast_show(icon, text, false);
+		toast_show(icon, rgb, text, false);
 	}
+}
+
+void
+toast_icon(const char *icon, const char *text)
+{
+	toast_sign(icon, UI_TEXT, text);
 }
 
 void
 toast_always(const char *icon, const char *text)
 {
-	toast_show(icon, text, true);
+	toast_show(icon, UI_TEXT, text, true);
 }
 
 void
@@ -188,13 +196,21 @@ volume_click(struct panel *p, const char *region, double x, double y)
 	moment_wait(p->data);
 }
 
+// Like the slider in the control centre: the value follows the hand from where it is.
 static void
 volume_drag(struct panel *p, const char *region, enum ui_phase phase, double x, double y, double dx, double dy)
 {
-	(void)phase;
-	(void)dx;
+	(void)region;
+	(void)x;
+	(void)y;
 	(void)dy;
-	volume_click(p, region, x, y);
+	static double from;
+	const double range = VOLUME_W - VOLUME_H; // of the knob
+	if (phase == UI_BEGIN) {
+		from = status.volume - dx / range;
+	}
+	status_set_volume(from + dx / range);
+	moment_wait(p->data);
 }
 
 static struct moment volume = {.p = {.id = "volume",
@@ -279,39 +295,51 @@ feedback_immersion(double value)
 }
 
 /*
- * The dots. psl-spaced decides when they are visible.
+ * The drop and the dot. psl-spaced decides when they are visible.
  */
 
-// Whatever is behind it, one of the three stands out: dark outline, light edge, coloured middle.
-static void
-dot(cairo_t *cr, double c, double d, double edge, uint32_t rgb)
-{
-	const struct
-	{
-		double d, alpha;
-		uint32_t rgb;
-	} discs[] = {{d, UI_DISC_A, UI_PLATE}, {d - 2, 1, UI_TEXT}, {d - 2 - 2 * edge, 1, rgb}};
-	for (int i = 0; i < 3; i++) {
-		ui_box(cr, c - discs[i].d / 2, c - discs[i].d / 2, discs[i].d, discs[i].d, discs[i].d / 2, discs[i].rgb, discs[i].alpha);
-	}
-}
-
+// It is drawn for the lower right corner: the tip points at it, up to the left. psl-spaced turns it for the other three, so
+// nothing in it may have a direction of its own, as a shadow would. The dark edge is for what is white behind it.
 static void
 corner_draw(struct panel *p, cairo_t *cr)
 {
+	const double tip = 4, mid = 20, r = 12;
+	const double to_tip = 1.25 * M_PI, side = acos(r / hypot(mid - tip, mid - tip)); // where the straight sides meet the round end
 	ui_region(p, "dot", UI_AREA, 0, 0, p->w, p->h); // so that psl-spaced can say that it is held
 	bool down = p->down[0];
-	dot(cr, 16, down ? 20 : 24, down ? 5 : 3, UI_RING);
+	cairo_push_group(cr);
+	cairo_translate(cr, mid, mid);
+	cairo_scale(cr, down ? 1 / 1.1 : 1, down ? 1 / 1.1 : 1);
+	cairo_new_path(cr);
+	cairo_move_to(cr, tip - mid, tip - mid);
+	cairo_arc(cr, 0, 0, r, to_tip + side, to_tip - side + 2 * M_PI);
+	cairo_close_path(cr);
+	cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+	cairo_set_line_width(cr, 2.5); // half of it is outside
+	ui_color(cr, UI_PLATE, 0.55);
+	cairo_stroke_preserve(cr);
+	ui_color(cr, UI_TEXT, 1);
+	cairo_fill(cr);
+	cairo_pop_group_to_source(cr);
+	cairo_paint_with_alpha(cr, down ? 0.6 : 1);
 }
 
+// Whatever is behind it, one of the three stands out: dark outline, light edge, dark middle.
 static void
 cursor_draw(struct panel *p, cairo_t *cr)
 {
 	(void)p;
-	dot(cr, 8, 16, 2.5, UI_PLATE);
+	const struct
+	{
+		double d, alpha;
+		uint32_t rgb;
+	} discs[] = {{16, UI_DISC_A, UI_PLATE}, {14, 1, UI_TEXT}, {9, 1, UI_PLATE}};
+	for (int i = 0; i < 3; i++) {
+		ui_box(cr, 8 - discs[i].d / 2, 8 - discs[i].d / 2, discs[i].d, discs[i].d, discs[i].d / 2, discs[i].rgb, discs[i].alpha);
+	}
 }
 
-static struct panel corner = {.id = "corner", .kind = "corner", .w = 32, .h = 32, .draw = corner_draw};
+static struct panel corner = {.id = "corner", .kind = "corner", .w = 40, .h = 40, .draw = corner_draw};
 static struct panel cursor = {.id = "cursor", .kind = "cursor", .w = 16, .h = 16, .draw = cursor_draw};
 
 static void

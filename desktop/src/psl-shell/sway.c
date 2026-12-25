@@ -247,6 +247,8 @@ list_of(json_object *o, const char *key, json_object **list)
 	return json_object_object_get_ex(o, key, list) && json_object_is_type(*list, json_type_array) ? json_object_array_length(*list) : 0;
 }
 
+static long origin[2]; // the corner of everything: from there sway counts where the pointer is put
+
 static void
 fill_con(struct sway_con *c, json_object *o)
 {
@@ -254,13 +256,23 @@ fill_con(struct sway_con *c, json_object *o)
 	if (json_object_object_get_ex(o, "rect", &rect)) {
 		c->w = (double)number_of(rect, "width");
 		c->h = (double)number_of(rect, "height");
+		c->at[0] = (double)(number_of(rect, "x") - origin[0]);
+		c->at[1] = (double)(number_of(rect, "y") - origin[1]);
 	}
+	if (json_object_object_get_ex(o, "geometry", &rect)) {
+		c->own[0] = (double)number_of(rect, "width");
+		c->own[1] = (double)number_of(rect, "height");
+	}
+	c->full = number_of(o, "fullscreen_mode") != 0;
 	const char *app_id = text_of(o, "app_id");
 	if (!app_id[0] && json_object_object_get_ex(o, "window_properties", &x11)) {
 		app_id = text_of(x11, "class");
 	}
 	copy_line(c->app_id, sizeof(c->app_id), app_id);
 	copy_line(c->title, sizeof(c->title), text_of(o, "name"));
+	if (!c->title[strspn(c->title, " ")]) {
+		c->title[0] = 0; // nothing in it that could be read
+	}
 }
 
 // The child with this number.
@@ -297,8 +309,7 @@ last_focus(json_object *o)
 	return id;
 }
 
-static bool shared;    // the screen that is being read has more than one workspace
-static long origin[2]; // the corner of everything: from there sway counts where the pointer is put
+static bool shared; // the screen that is being read has more than one workspace
 
 static void
 corner_of(json_object *o, long corner[2])
@@ -307,6 +318,16 @@ corner_of(json_object *o, long corner[2])
 	if (json_object_object_get_ex(o, "rect", &rect)) {
 		corner[0] = number_of(rect, "x") - origin[0];
 		corner[1] = number_of(rect, "y") - origin[1];
+	}
+}
+
+static void
+size_of(json_object *o, long size[2])
+{
+	json_object *rect;
+	if (json_object_object_get_ex(o, "rect", &rect)) {
+		size[0] = number_of(rect, "width");
+		size[1] = number_of(rect, "height");
 	}
 }
 
@@ -338,6 +359,7 @@ walk(json_object *o, struct sway_desk *desk, bool floating, int depth)
 			*desk = (struct sway_desk){.focus = last_focus(o), .lost = shared};
 			copy_str(desk->id, sizeof(desk->id), name + 5);
 			corner_of(o, desk->corner);
+			size_of(o, desk->size);
 		}
 	} else if (number_of(o, "pid") > 0) {
 		if (desk) {
@@ -403,14 +425,17 @@ on_window(json_object *o)
 {
 	const char *change = text_of(o, "change");
 	json_object *c;
-	struct sway_con *con = json_object_object_get_ex(o, "container", &c) ? sway_con_find(number_of(c, "id")) : NULL;
+	long id = json_object_object_get_ex(o, "container", &c) ? number_of(c, "id") : 0;
+	struct sway_con *con = sway_con_find(id);
 	if (!strcmp(change, "title") && con) {
 		fill_con(con, c);
 		title_timer = title_timer ? title_timer : ui_timer(TITLE_STEP, titles, NULL);
-	} else if (!strcmp(change, "focus") && con) {
-		struct sway_desk *d = sway_desk_find(con->desk);
+	} else if (!strcmp(change, "focus") && id) {
+		// From a window to its dialog or back. A dialog that is only just coming up is in no list yet.
+		struct sway_desk *d = sway_desk_find(con ? con->desk : sway_focus);
 		if (d) {
-			d->focus = con->id; // from a window to its dialog or back
+			d->focus = id;
+			typing_changed(0);
 		}
 	} else if (!strcmp(change, "new") || !strcmp(change, "close") || !strcmp(change, "move") || !strcmp(change, "floating") ||
 	           !strcmp(change, "fullscreen_mode")) {
@@ -428,10 +453,12 @@ on_workspace(json_object *o)
 		copy_str(sway_focus, sizeof(sway_focus), strncmp(name, "desk-", 5) ? "" : name + 5);
 		tree_old = tree_asked; // the one that is on its way may be from before
 		hold_focus();
+		floats_focus();
 		return;
 	}
 	if (!strcmp(change, "reload")) {
 		hold_again();
+		floats_again(false);
 	}
 	sway_refresh();
 }
@@ -449,9 +476,10 @@ on_result(json_object *o)
 	size_t n = json_object_is_type(o, json_type_array) ? json_object_array_length(o) : 0;
 	for (size_t i = 0; i < n; i++) {
 		json_object *r = json_object_array_get_idx(o, i);
-		// "No matching node.": the window is gone in the meantime.
-		if (!true_of(r, "success") && strcmp(text_of(r, "error"), "No matching node.") != 0) {
-			fprintf(stderr, "psl-shell: sway: %s\n", text_of(r, "error"));
+		const char *error = text_of(r, "error");
+		// The first: the window is gone in the meantime. The other one: Esc was not bound (hold.c).
+		if (!true_of(r, "success") && strcmp(error, "No matching node.") != 0 && strncmp(error, "Could not find binding", 22) != 0) {
+			fprintf(stderr, "psl-shell: sway: %s\n", error);
 		}
 	}
 }
@@ -470,6 +498,7 @@ on_ipc(uint32_t type, const char *text, size_t len)
 		ok = on_tree(o);
 	} else if (type == IPC_SUBSCRIBE) {
 		hold_again();
+		floats_again(true);
 		ask(&asks, IPC_BINDING_STATE, "");
 		sway_refresh(); // from now on every change is told: nothing is missed in between
 	} else if (type == IPC_BINDING_STATE && o) {
@@ -532,6 +561,14 @@ on_link(int fd, short revents, void *data)
 	}
 	memmove(l->in, l->in + at, l->nin - at);
 	l->nin -= at;
+}
+
+void
+sway_hear(void)
+{
+	if (events.fd >= 0) {
+		on_link(events.fd, POLLIN, &events);
+	}
 }
 
 static bool

@@ -70,6 +70,20 @@ ui_plate(cairo_t *cr, double x, double y, double w, double h, double r)
 	cairo_stroke(cr);
 }
 
+void
+ui_shade(cairo_t *cr, double cx, double cy, double r)
+{
+	cairo_pattern_t *p = cairo_pattern_create_radial(cx, cy, 0, cx, cy, r);
+	const double a[] = {0.62, 0.62, 0.36, 0.12, 0};
+	for (int i = 0; i < 5; i++) {
+		cairo_pattern_add_color_stop_rgba(p, i / 4.0, 0.04, 0.07, 0.07, a[i]);
+	}
+	cairo_set_source(cr, p);
+	cairo_rectangle(cr, cx - r, cy - r, 2 * r, 2 * r);
+	cairo_fill(cr);
+	cairo_pattern_destroy(p);
+}
+
 /*
  * Text.
  */
@@ -538,6 +552,37 @@ ui_round_button(struct panel *p, cairo_t *cr, const char *region, const char *ic
 	cairo_restore(cr);
 }
 
+#define BELOW_D 48.0 // of the buttons below a panel
+#define BELOW_W 64.0 // of their regions
+
+void
+ui_home_button(struct panel *p, cairo_t *cr, double cx, double cy)
+{
+	if (!ui_hot(p, "home") && !ui_down(p, "home")) {
+		ui_shade(cr, cx, cy, 28);
+	}
+	ui_round_button(p, cr, "home", "home", cx, cy, BELOW_D, BELOW_W, 56, UI_FLAT);
+}
+
+void
+ui_close_button(struct panel *p, cairo_t *cr, double cx, double cy, double hh)
+{
+	const double d = BELOW_D, x = cx - d / 2, y = cy - d / 2;
+	ui_region(p, "close", UI_BUTTON, cx - BELOW_W / 2, cy - hh / 2, BELOW_W, hh);
+	struct look l = look(p, "close", 0);
+	begin_scaled(cr, cx, cy, l.scale);
+	ui_box(cr, x, y, d, d, d / 2, UI_TEXT, l.ring ? 0.95 : 0.6);
+	ui_round(cr, x + 0.5, y + 0.5, d - 1, d - 1, d / 2);
+	ui_color(cr, UI_PLATE, 0.3);
+	cairo_set_line_width(cr, 1);
+	cairo_stroke(cr);
+	ui_icon(cr, "close", cx, cy, d / 2, UI_PLATE, 1);
+	if (l.ring) {
+		ui_ring(cr, x, y, d, d, d / 2);
+	}
+	cairo_restore(cr);
+}
+
 void
 ui_pill(struct panel *p, cairo_t *cr, const char *region, const char *icon, const char *title, const char *sub, double x,
         double y, double w, double h, unsigned flags)
@@ -572,8 +617,10 @@ void
 ui_text_button(struct panel *p, cairo_t *cr, const char *region, const char *text, double x, double y, double w, double h,
                unsigned flags)
 {
-	ui_region(p, region, UI_BUTTON, x, y, w, h);
-	struct look l = look(p, region, flags);
+	if (region) {
+		ui_region(p, region, UI_BUTTON, x, y, w, h);
+	}
+	struct look l = look(p, region ? region : "", flags);
 	double r = fmin(h / 2, 28);
 	begin_scaled(cr, x + w / 2, y + h / 2, l.scale);
 	ui_box(cr, x, y, w, h, r, l.ground, l.ground_alpha);

@@ -511,7 +511,8 @@ ui_run(void)
 		if (got < 0) {
 			continue; // a signal: nothing has been filled in
 		}
-		run_timers();
+		// What has come is read first. Many a timer is about something that has not come in time, and after the shell has been busy
+		// for a while it may be there.
 		for (int i = 0; i < n && !quitting; i++) {
 			if (!pfd[i].revents) {
 				continue;
@@ -523,6 +524,9 @@ ui_run(void)
 					break;
 				}
 			}
+		}
+		if (!quitting) {
+			run_timers();
 		}
 	}
 	return quit_code;

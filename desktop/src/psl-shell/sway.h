@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSL-1.0
-// sway - what apps.c, wins.c, sway.c, library.c and dock.c tell each other. What the other parts need is in shell.h.
+// sway - what apps.c, wins.c, floats.c, sway.c, library.c and dock.c tell each other. What the other parts need is in shell.h.
 #ifndef PSL_SHELL_SWAY_H
 #define PSL_SHELL_SWAY_H
 
@@ -17,7 +17,10 @@ struct sway_con // a window of an application
 	long id; // sway's number for it, for [con_id=...]
 	pid_t pid;
 	bool dialog;   // floating: it belongs to another window, or has a fixed size
+	bool full;     // it fills the screen
 	double w, h;   // in pixels
+	double at[2];  // its corner, among all the displays
+	double own[2]; // the size its program has asked for when it came up
 	char desk[32]; // the window id, when it is in a workspace desk-<window id>, otherwise ""
 	char app_id[64];
 	char title[128];
@@ -30,6 +33,7 @@ struct sway_desk // a workspace desk-<id>
 	long focus; // the one that had the keyboard last, 0: none
 	bool lost;  // its display is gone: sway has put it on a screen that has a workspace of its own
 	long corner[2]; // of its display, among all the displays
+	long size[2];   // of its display
 };
 extern struct sway_con sway_cons[MAX_CONS];
 extern int sway_ncons;
@@ -42,6 +46,7 @@ extern char sway_mode[32];  // the binding mode, "": not known
 
 bool sway_on(void); // there is a connection and the lists are filled
 void sway_refresh(void); // has the lists made anew: wins_tree() follows
+void sway_hear(void);    // what it has told until now: for typing.c, which hears on its own connection what follows from it
 bool sway_has_output(const char *name);
 struct sway_desk *sway_desk_find(const char *id); // or NULL
 struct sway_con *sway_con_find(long id);           // or NULL
@@ -50,6 +55,9 @@ bool sway_not_alone(void); // beside the window with the keyboard there is anoth
 /*
  * wins.c
  */
+
+#define MOST_W 2700 // the largest window (3.3)
+#define MOST_H 1800
 
 void wins_tree(void);   // for sway.c: the lists are new
 void wins_titles(void); // for sway.c: titles have changed
@@ -60,6 +68,15 @@ void wins_forget_id(const char *id); // it has come to nothing
 bool win_there(const struct win *w);  // there is something of the application in it, or there will be in a moment
 void wins_rest(void);  // for hold.c: no window has the keyboard, at once
 void wins_wake(void);  // the one gets it again that has the focus at psl-spaced
+
+/*
+ * floats.c: the dialogs of the applications
+ */
+
+void floats_tree(void);  // for wins.c: the lists are new, and every dialog is known to be where it belongs
+void floats_focus(void); // for sway.c: sway_focus may have changed
+void floats_again(bool other); // for sway.c: sway has forgotten what it was told, other: it is another one
+void floats_wish(const struct sway_con *c, double size[2]); // how big its program wants this dialog to be
 
 /*
  * hold.c, for sway.c
@@ -84,7 +101,7 @@ void copy_line(char *dst, size_t size, const char *src); // text from outside: v
  * library.c, for the dock as well
  */
 
-// The icon of an application: with a ring while it is pointed at, dimmed with three dots while it is starting.
+// The icon of an application: with a ring while it is pointed at, dimmed with three dots when it takes long to start.
 void app_draw(cairo_t *cr, const struct app *a, double cx, double cy, double d, bool hot, bool down);
 #define OPENING_STEP 0.5 // s, the dots change
 // A button for an application: its region is prefix and id. A long id is cut, but two never get the same name.

@@ -25,6 +25,7 @@ struct app
 	char icon[256];  // a PNG or SVG file, or ""
 	char app_id[64]; // the app_id its windows are expected to report, or ""
 	int w, h;        // size of its next window
+	bool fixed;      // that nobody can change (3.3)
 	bool hidden;     // taken off the library by the user, or listed in hide=
 	bool starting;   // opened, its window has not come up yet
 };
@@ -56,6 +57,7 @@ struct win
 	char title[128];
 	double w, h;     // dp
 	bool visible, min, locked, only, focus;
+	bool in_field;   // its application had the cursor in a text field when it lost the focus
 	int space;       // number of the space it belongs to (3.12), 0: psl-spaced has not been told any
 	char host[32];   // the main window of its group (3.13), also in that window itself; "": it is alone
 	int seat;        // in the group: -1 left or above, 0 the main window, 1 right or below
@@ -74,7 +76,8 @@ const char *win_name(const struct win *w); // name of the application, or the ti
 void win_raise(struct win *w, const char *from);
 void win_minimise(struct win *w);
 void win_lock(struct win *w, bool on);
-void win_only(struct win *w, bool on);
+struct win *win_only_one(const struct win *w); // the one of its group that the focus view (3.9) is about, or NULL
+void win_only(struct win *w);                  // the focus view begins, or ends when it is about one of its group
 void win_close(struct win *w); // asks the application; after 5 s asks the user whether to end it
 void wins_close(struct win *const list[], int n); // several at once: three or more only after a question
 void win_to_space(struct win *w, int space); // with those it is together with
@@ -120,9 +123,12 @@ void status_surroundings(const char *can, bool preparing); // psl-spaced has sai
 const char *status_no_scenery(void);                       // why nothing would be seen of a scenery, or NULL
 const char *status_scenery(const char *name);              // what is written below the one that is chosen
 
-// The line with time, battery and wifi in the middle of the library and of the dock: draws it centred at cx, cy and
-// declares it as region "status" with a hit area of hw x hh.
+// The line with time, battery and wifi on the dock: draws it centred at cx, cy and declares it as region "status" with a hit
+// area of hw x hh.
 void status_capsule(struct panel *p, cairo_t *cr, double cx, double cy, double hw, double hh);
+// The same on the library, with the date before the time: 44 high and status_day_width() wide, its hit area is hw x 56.
+void status_day(struct panel *p, cairo_t *cr, double cx, double cy, double hw);
+double status_day_width(void);
 
 /*
  * Settings (settings.c, 05-shell.md 7).
@@ -141,6 +147,7 @@ struct settings
 	char language[8];     // "auto", "zh", "en"
 	char keyboard[8];     // "auto": comes up in a text field when there is no real one; "asked": only when it is called
 	char typing[8];       // letters are pinyin: "zh"; or not: "en"; "auto": when the shell speaks Chinese (9.8)
+	double keyboard_distance; // m from the head when it comes up the next time (3.8). The user has moved it there
 	char dock[1024];      // applications in the dock, separated by commas
 	char hidden[1024];    // applications taken off the library
 	char first[1024];     // applications that come first on the library (only from /etc)
@@ -187,7 +194,7 @@ struct part // leave out what is not needed
 	void (*changed)(unsigned what);  // CH_ bits
 	bool (*action)(const char *name, const char *by); // 05-shell.md 8.3 "action"; true: done, do not ask the others
 	bool (*command)(int argc, char **argv);           // the words of "cmd"; true: it was for this part
-	// "hello", "safety", "picture", "gone", "moved", "resize", "join", "action", "eyes", "worn": all parts get them
+	// "hello", "mode", "safety", "surroundings", "picture", "gone", "moved", "resize", "join", "action", "tap", "eyes", "worn": all get them
 	void (*message)(const struct sm_msg *m);
 	void (*shots)(const char *dir);  // offline: pictures of its panels with made-up data
 };
@@ -230,10 +237,13 @@ enum hold
 	HOLD_MODE,  // it is locked, or it is the first use: mode.c
 	HOLD_PAD,   // a PIN is typed: typing_own() (typing.h) says it
 	HOLD_FIELD, // a text is typed into a dialog, the same. The shortcuts go on working
+	HOLD_LESSON, // the lesson about typing, as in a dialog
 	HOLDS,
 };
 void hold_keys(enum hold who, bool on);
 bool keys_held(void); // by one of them
+// For main.c, whenever something may have changed. panel: one that Esc closes can be seen (10.4); next: one has been asked for
+void hold_escape(bool panel, bool next);
 bool keys_held_by(enum hold who);
 
 /*
@@ -302,6 +312,8 @@ bool lessons_on(void);
 void lessons_end(void);                  // for mode.c, too: they are about the desktop
 void lessons_home(void);                 // for library.c: the home action has made it come up
 void lessons_opens(const struct app *a); // for library.c and dock.c: the icon of this application has been clicked
+void lessons_key(void);                  // for keyboard.c: one of its keys has been pressed
+void lessons_keyboard_gone(void);        // for keyboard.c
 
 /*
  * Small pictures of the sceneries (views.c).
@@ -321,21 +333,25 @@ bool view_draw(cairo_t *cr, int scenery, double x, double y, double w, double h,
 void shell_open(const char *panel, const char *from);
 void shell_close(const char *panel);
 void shell_toggle(const char *panel, const char *from);
+struct panel *shell_front(void); // the one of them that can be seen, or NULL: there is only one at a time (3.4)
+bool shell_busy(void);           // one of them is there or comes, or something modal (3.7): nothing opens by itself now
 
 struct menu_item
 {
 	char id[32];
 	char text[96];
-	const char *icon; // or NULL
+	const char *icon; // in front of the text, or NULL: a tick at the present one of a list (9.7), the bin of a notification (9.5)
+	bool head;        // the first line only: small and grey, what the menu is about. It cannot be chosen
 	bool faint;       // not available
 	bool red;
-	const struct app *app; // its icon instead, or NULL
 };
 // Opens a menu at a point (dp) of a panel. One menu at a time. chosen gets the id of the item; the menu is closed then.
 void menu_open(const char *parent, double x, double y, bool above, const struct menu_item *items, int n,
                void (*chosen)(const char *id, void *data), void *data);
 void menu_move(const char *parent, double x, double y, bool above); // to another point, when it is the menu of this panel
 void menu_close(void);
+// Whether the pinch that begins at this region has just closed the menu that this region had opened. That is all it does (3.6)
+bool menu_left_by(const char *panel, const char *region);
 
 // Asks a question. answer gets the number of the button (0: the first), or -1 when the question went away. One
 // question at a time; others wait.
@@ -352,6 +368,7 @@ bool power_crown(const char *action); // while it is locked and during the first
 
 void toast(const char *text);              // a line for 3 s; replaces the one before. Not while it is locked
 void toast_icon(const char *icon, const char *text);
+void toast_sign(const char *icon, uint32_t rgb, const char *text); // the icon has this colour
 void toast_always(const char *icon, const char *text); // also while it is locked: what is not about anything in there
 extern void (*toast_instead)(const char *text); // somebody else shows them, or NULL
 void feedback_volume(void);                // shows the volume for 3 s, or says that there is none
@@ -363,6 +380,7 @@ void bars_keyboard(void); // the keyboard comes: the menu of a bar gives way to 
 
 bool keyboard_on(void);
 void keyboard_toggle(void);
+void keyboard_behind_panel(void);  // an exclusive panel has come up
 
 int notes_unread(void);
 void notes_open(const char *from); // the panel, everything counts as read then

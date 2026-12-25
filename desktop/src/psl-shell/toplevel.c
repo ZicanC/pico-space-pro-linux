@@ -31,7 +31,7 @@
 #define BUFFERS 3
 #define MOVED 12.0  // so far (dp) a press may wander and is still a click, as in the contents of a window (4.4)
 #define LONG 0.5    // held for so long it is no click any more
-#define WHEEL 3.0   // sway-shell.conf makes scrolling three times slower because toolkits make it faster: so do we
+#define WHEEL 3.0   // dp for one unit of scrolling. psl-spaced sends 0.33 for each dp, so the page stays under the hand (4.5)
 
 struct buffer
 {

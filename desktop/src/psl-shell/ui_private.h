@@ -16,6 +16,7 @@ struct region
 	enum ui_kind kind;
 	double x, y, w, h;
 	char tip[MAX_TIP];
+	bool tip_above;
 };
 
 struct panel_priv
@@ -38,14 +39,17 @@ struct panel_priv
 	int serial;      // of the last commit
 	bool drawn;      // there has been a commit since it was announced
 	bool wanted, show_pending;
+	unsigned since;    // which of all the panels was asked for before which
 	bool shown_before; // it was wanted already when that was asked for, and psl-spaced knows it
 	bool hide_sent;    // and no show since
+	bool away;         // out of sight for a while, it comes back by itself
 	char from[32];
 	bool attached;
 	char parent[32];
 	double ax, ay, lift;
 	bool above;
-	bool spent; // the press that goes on does nothing any more
+	bool spent;  // the press that goes on does nothing any more
+	bool closed; // it has closed the menu that was opened there: it clicks nothing, but it can still pull a list
 
 	bool dropping;
 	void (*then)(struct panel *p);

@@ -35,6 +35,7 @@
 
 #define PATH_LEN 640
 #define BATTERY_LOW 15 // percent; drawn red from here on
+#define UI_DANGER_TEXT 0xFF8A7E // UI_DANGER is too dark for letters and signs on the grounds of the panels
 
 struct status status;
 static char root[256];
@@ -272,7 +273,7 @@ status_set_wifi(bool on)
 		close(fd);
 	}
 	if (!ok) {
-		toast(T("This system does not let you switch Wi-Fi here", "系统不允许在这里开关 Wi-Fi"));
+		toast(T("This system does not let you switch Wi-Fi here", "系统不允许在这里开关 WLAN"));
 		return;
 	}
 	status.wifi_on = on;
@@ -616,15 +617,67 @@ action(const char *name, const char *by)
 }
 
 /*
- * The line on the library and on the dock. Its drawing is made for a pill 36 high and grows with the hit area.
+ * A battery that gets low (9.7). It is said when it falls to one of these, or is not charged any more and is there already.
+ */
+
+#define SAY_AGAIN 600.0 // s: the same is not said twice within this time
+
+static const struct
+{
+	int percent;
+	uint32_t rgb; // of the sign
+} lows[] = {{0, 0}, {20, UI_WARN}, {10, UI_DANGER_TEXT}};
+#define LOWS (int)(sizeof(lows) / sizeof(lows[0]))
+
+static void
+say_low(void)
+{
+	static int before = -1; // which of them it was at the last look, -1: nobody has looked yet
+	static int due;         // which is still to be said, 0: none
+	static double said[LOWS];
+	int level = status.has_battery ? 0 : -1;
+	for (int i = 1; i < LOWS && status.has_battery && !status.charging; i++) {
+		level = status.battery <= lows[i].percent ? i : level;
+	}
+	if (before >= 0 && level > before) {
+		due = level;
+	}
+	before = level;
+	due = due > level ? level : due;
+	if (due <= 0 || shell_mode == MODE_SHUT || !mode_worn()) {
+		return; // nothing to say, or nobody would see it: later
+	}
+	if (!said[due] || ui_now() - said[due] >= SAY_AGAIN) {
+		char text[96];
+		snprintf(text, sizeof(text), T("%d%% of the battery is left, charge it soon", "电量还有 %d%%，该充电了"), status.battery);
+		toast_sign("battery-low", lows[due].rgb, text);
+		said[due] = ui_now();
+	}
+	due = 0;
+}
+
+static void
+changed(unsigned what)
+{
+	if ((what & (CH_STATUS | CH_MODE)) && !toast_instead) { // the settings application leaves it to the shell
+		say_low();
+	}
+}
+
+/*
+ * The line on the library and on the dock. Its drawing is made for a pill 36 high and grows with the hit area. That on the
+ * library has the date as well: it is 44 high and as wide as it has to be, with smaller words and signs in it.
  */
 
 #define PILL_H 36.0
 #define PILL_PAD 14.0
 #define PILL_GAP 9.0
+#define DAY_H 44.0
+#define DAY_PAD 18.0
+#define DAY_IN (13.0 / 15) // so large is everything in it, against the dock: the words are 13 like the names below the icons
 #define CELL_W 25.0 // the battery without its tip
+#define CELL_GAP 7.0 // from there to the number
 #define WIFI_W 18.0
-#define UI_DANGER_TEXT 0xFF8A7E // UI_DANGER is too dark for letters on a button
 
 static void
 draw_battery(cairo_t *cr, double x, double cy, bool low, uint32_t ground)
@@ -658,42 +711,98 @@ wifi_icon(void)
 	return status.wifi_on ? bars[status.wifi_bars & 3] : "wifi-off";
 }
 
-void
-status_capsule(struct panel *p, cairo_t *cr, double cx, double cy, double hw, double hh)
+struct words // what the line says
+{
+	char clock[80], charge[16]; // the date is before the clock
+	struct ui_text big, small;
+	double clock_w, charge_w;
+	double w; // of everything together, without the edges, in the size it has on the dock
+	bool low;
+};
+
+static struct words
+words(bool day)
+{
+	static const char *const days[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+	static const char *const days_zh[] = {"日", "一", "二", "三", "四", "五", "六"};
+	static const char *const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+	const struct tm *t = &status.now;
+	struct words s = {.low = status.battery <= BATTERY_LOW && !status.charging, .big = {.size = 15, .weight = 600}};
+	char date[48] = "";
+	if (day && ui_chinese()) {
+		snprintf(date, sizeof(date), "%d月%d日 周%s  ", t->tm_mon + 1, t->tm_mday, days_zh[t->tm_wday % 7]);
+	} else if (day) {
+		snprintf(date, sizeof(date), "%s, %d %s  ", days[t->tm_wday % 7], t->tm_mday, months[t->tm_mon % 12]);
+	}
+	snprintf(s.clock, sizeof(s.clock), "%s%02d:%02d", date, t->tm_hour, t->tm_min);
+	snprintf(s.charge, sizeof(s.charge), "%d", status.battery);
+	s.small = (struct ui_text){.size = day ? 15 : 14, .weight = 600, .rgb = s.low ? UI_DANGER_TEXT : UI_TEXT};
+	s.clock_w = ui_text_width(s.clock, s.big);
+	s.charge_w = ui_text_width(s.charge, s.small);
+	s.w = s.clock_w + (status.has_battery ? PILL_GAP + CELL_W + CELL_GAP + s.charge_w : 0) + (status.has_wifi ? PILL_GAP + WIFI_W : 0);
+	return s;
+}
+
+// w x h is the pill before it is scaled.
+static void
+draw_words(struct panel *p, cairo_t *cr, const struct words *s, double cx, double cy, double w, double h, double scale, bool day)
+{
+	bool hot = ui_hot(p, "status") || ui_down(p, "status");
+	uint32_t ground = hot ? UI_TILE_HOT : UI_TILE;
+	scale *= ui_down(p, "status") ? 0.95 : 1;
+	cairo_save(cr);
+	cairo_translate(cr, cx, cy);
+	cairo_scale(cr, scale, scale);
+	ui_box(cr, -w / 2, -h / 2, w, h, h / 2, ground, 1);
+	if (hot) {
+		ui_ring(cr, -w / 2, -h / 2, w, h, h / 2);
+	}
+	if (day) {
+		cairo_scale(cr, DAY_IN, DAY_IN);
+	}
+	double x = -s->w / 2;
+	ui_text_mid(cr, s->clock, x, 0, s->clock_w + 2, s->big);
+	x += s->clock_w + PILL_GAP;
+	double wifi = x + (day || !status.has_battery ? 0 : CELL_W + CELL_GAP + s->charge_w + PILL_GAP); // behind the battery on the dock
+	if (status.has_wifi) {
+		ui_icon(cr, wifi_icon(), wifi + WIFI_W / 2, 0, WIFI_W, UI_TEXT, status.wifi_bars ? 1 : 0.5);
+		x += day ? WIFI_W + PILL_GAP : 0;
+	}
+	if (status.has_battery) {
+		draw_battery(cr, x, 0, s->low, ground);
+		ui_text_mid(cr, s->charge, x + CELL_W + CELL_GAP, 0, s->charge_w + 2, s->small);
+	}
+	cairo_restore(cr);
+}
+
+static void
+declare(struct panel *p, double cx, double cy, double hw, double hh)
 {
 	ui_region(p, "status", UI_BUTTON, cx - hw / 2, cy - hh / 2, hw, hh);
 	ui_tip(p, "status", T("Control centre", "控制中心"));
-	bool hot = ui_hot(p, "status") || ui_down(p, "status"), low = status.battery <= BATTERY_LOW && !status.charging;
-	uint32_t ground = hot ? UI_TILE_HOT : UI_TILE;
-	char clock[16], charge[16];
-	snprintf(clock, sizeof(clock), "%02d:%02d", status.now.tm_hour, status.now.tm_min);
-	snprintf(charge, sizeof(charge), "%d", status.battery);
-	struct ui_text big = {.size = 15, .weight = 600}, small = {.size = 14, .weight = 600, .rgb = low ? UI_DANGER_TEXT : UI_TEXT};
-	double tw = ui_text_width(clock, big), nw = ui_text_width(charge, small);
-	double w = 2 * PILL_PAD + tw;
-	w += status.has_battery ? PILL_GAP + CELL_W + 7 + nw : 0;
-	w += status.has_wifi ? PILL_GAP + WIFI_W : 0;
+}
 
-	cairo_save(cr);
-	double s = fmin((hh - 12) / PILL_H, hw / w) * (ui_down(p, "status") ? 0.95 : 1);
-	cairo_translate(cr, cx, cy);
-	cairo_scale(cr, s, s);
-	ui_box(cr, -w / 2, -PILL_H / 2, w, PILL_H, PILL_H / 2, ground, 1);
-	double x = -w / 2 + PILL_PAD;
-	ui_text_mid(cr, clock, x, 0, tw + 2, big);
-	x += tw + PILL_GAP;
-	if (status.has_battery) {
-		draw_battery(cr, x, 0, low, ground);
-		ui_text_mid(cr, charge, x + CELL_W + 7, 0, nw + 2, small);
-		x += CELL_W + 7 + nw + PILL_GAP;
-	}
-	if (status.has_wifi) {
-		ui_icon(cr, wifi_icon(), x + WIFI_W / 2, 0, WIFI_W, UI_TEXT, status.wifi_bars ? 1 : 0.5);
-	}
-	if (hot) {
-		ui_ring(cr, -w / 2, -PILL_H / 2, w, PILL_H, PILL_H / 2);
-	}
-	cairo_restore(cr);
+void
+status_capsule(struct panel *p, cairo_t *cr, double cx, double cy, double hw, double hh)
+{
+	struct words s = words(false);
+	double w = s.w + 2 * PILL_PAD;
+	declare(p, cx, cy, hw, hh);
+	draw_words(p, cr, &s, cx, cy, w, PILL_H, fmin((hh - 12) / PILL_H, hw / w), false);
+}
+
+double
+status_day_width(void)
+{
+	return ceil(words(true).w * DAY_IN) + 2 * DAY_PAD;
+}
+
+void
+status_day(struct panel *p, cairo_t *cr, double cx, double cy, double hw)
+{
+	struct words s = words(true);
+	declare(p, cx, cy, hw, DAY_H + 12);
+	draw_words(p, cr, &s, cx, cy, status_day_width(), DAY_H, 1, true);
 }
 
 /*
@@ -707,11 +816,25 @@ shot_draw(struct panel *p, cairo_t *cr)
 }
 
 static void
+shot_draw_day(struct panel *p, cairo_t *cr)
+{
+	status_day(p, cr, p->w / 2, p->h / 2, p->w);
+}
+
+static void
+shot_low(const char *dir, const char *suffix, int battery)
+{
+	status.battery = battery;
+	say_low();
+	ui_shot(panel_find("toast"), dir, suffix, NULL, NULL);
+}
+
+static void
 shots(const char *dir)
 {
 	struct status before = status;
 	struct panel dock = {.id = "status-dock", .kind = "dock", .w = 160, .h = 48, .draw = shot_draw};
-	struct panel library = {.id = "status-library", .kind = "library", .w = 240, .h = 56, .draw = shot_draw};
+	struct panel library = {.id = "status-library", .kind = "library", .w = 360, .h = 56, .draw = shot_draw_day};
 	for (struct panel *p = &dock; p; p = p == &dock ? &library : NULL) {
 		ui_shot(p, dir, "", NULL, NULL);
 		ui_shot(p, dir, "-hot", "status", NULL);
@@ -727,6 +850,11 @@ shots(const char *dir)
 		ui_shot(p, dir, "-bare", NULL, NULL);
 		status = before;
 	}
+	say_low(); // the first look
+	shot_low(dir, "-battery", 20);
+	shot_low(dir, "-battery-red", 10);
+	status = before;
 }
 
-const struct part part_status = {.name = "status", .start = start, .action = action, .message = message, .shots = shots};
+const struct part part_status = {
+    .name = "status", .start = start, .changed = changed, .action = action, .message = message, .shots = shots};

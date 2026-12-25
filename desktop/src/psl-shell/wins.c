@@ -45,6 +45,11 @@ static struct more // about wins[], at the same place
 	int close_timer; // set: the application has been asked to close it
 	long newest;     // sway's number for the last window that had come until then
 	long dialogs;    // its number for the last dialog in there, 1: there has been none, 0: nobody has looked yet
+	long seen;       // the window of the application whose process has been looked at ...
+	const char *law; // ... and how that scrolls (4.5)
+	const char *law_told; // what psl-spaced has heard of it since the last hello, NULL: nothing
+	bool fixed_told;      // the same for the size that nobody can change
+	char dialog_told[48]; // where a dialog is in it, as psl-spaced has heard it together with the law
 } more[MAX_WINS];
 static unsigned long uses;
 static char focus_at[32]; // the window sway was told to give the keyboard to
@@ -194,7 +199,7 @@ static bool job_busy(const char *win);
 // The names of the panels (9): psl-spaced has one set of names for windows and panels, and some panels are only there while
 // they are needed.
 static const char panel_ids[] = "library,dock,control,tasks,notes,popup,menu,dialog,power,toast,volume,immersion,"
-                                "corner,cursor,palm,keyboard,tip,spaces,pin,setup,eyes,lesson";
+                                "corner,cursor,palm,keyboard,keyboard-call,tip,spaces,pin,setup,eyes,lesson";
 
 void
 wins_new_id(const char *app, char out[32])
@@ -352,9 +357,11 @@ bool
 win_there(const struct win *w)
 {
 	const struct more *m = &more[w - wins];
+	const struct sway_desk *d = sway_desk_find(w->id);
 	// A window without a workspace desk-* is somebody else's, unless its output has gone: nothing is known about it here.
-	bool other = !sway_desk_find(w->id) && (!w->output[0] || sway_has_output(w->output));
-	return m->con || !sway_on() || other || ui_now() - m->up_at < START_TIME;
+	bool other = !d && (!w->output[0] || sway_has_output(w->output));
+	// Just after this program has started, sway may have told of the window while update() has not looked at that yet.
+	return m->con || (d && d->cons) || !sway_on() || other || ui_now() - m->up_at < START_TIME;
 }
 
 const char *
@@ -418,10 +425,24 @@ win_lock(struct win *w, bool on)
 	send_win(w, on ? "lock" : "unlock", NULL);
 }
 
-void
-win_only(struct win *w, bool on)
+struct win *
+win_only_one(const struct win *w)
 {
-	send_win(w, on ? "only" : "unonly", NULL);
+	struct win *group[GROUP];
+	int n = win_group(w, group);
+	for (int i = 0; i < n; i++) {
+		if (group[i]->only) {
+			return group[i];
+		}
+	}
+	return NULL;
+}
+
+void
+win_only(struct win *w)
+{
+	const struct win *one = win_only_one(w);
+	send_win(one ? one : w, one ? "unonly" : "only", NULL);
 }
 
 static void
@@ -702,6 +723,12 @@ win_close(struct win *w)
 	m->newest = 0;
 	real_left(); // before the window goes (candidates.c)
 	typing_flush();
+	// While one of its menus is open, GTK does not listen. sway closes that when the keyboard goes elsewhere, be it for a moment.
+	const struct sway_desk *d = strcmp(focus_at, w->id) ? NULL : sway_desk_find(w->id);
+	if (d && d->focus && sway_rest[0]) {
+		sway_command("workspace \"%s\"; [con_id=%ld] focus", sway_rest, d->focus);
+		keyboard_window_closes(w->id);
+	}
 	for (int i = 0; i < sway_ncons; i++) {
 		const struct sway_con *c = &sway_cons[i];
 		if (c->id == m->con || (!c->dialog && !strcmp(c->desk, w->id))) {
@@ -824,6 +851,82 @@ bring_back(int i)
 	}
 }
 
+// How a program scrolls (4.5): by what is loaded into it.
+static const char *
+law_of(pid_t pid)
+{
+	const char *law = "none";
+	char path[64], *line = NULL;
+	size_t room = 0;
+	snprintf(path, sizeof(path), "/proc/%ld/maps", (long)pid);
+	FILE *f = fopen(path, "re");
+	while (f && getline(&line, &room, f) > 0) {
+		const char *file = strrchr(line, '/');
+		if (file && !strncmp(file, "/netsurf-gtk3", 13)) {
+			law = "netsurf"; // it has GTK as well, but scrolls by itself
+			break;
+		}
+		law = file && !strncmp(file, "/libgtk-3.so", 12) ? "gtk3" : law;
+	}
+	free(line);
+	if (f) {
+		fclose(f);
+	}
+	return law;
+}
+
+// Where the dialog is that wins[i] has opened last, or "": that scrolls by its own size (4.5).
+static void
+dialog_in(int i, char out[48])
+{
+	const struct sway_con *last = NULL;
+	const struct sway_desk *d = sway_desk_find(wins[i].id);
+	for (int k = 0; k < sway_ncons; k++) {
+		const struct sway_con *c = &sway_cons[k];
+		if (c->dialog && c->id != more[i].con && !strcmp(c->desk, wins[i].id) && c->w > 0 && c->h > 0 && (!last || c->id > last->id)) {
+			last = c;
+		}
+	}
+	out[0] = 0;
+	if (last && d) {
+		snprintf(out, 48, "%.0f,%.0f,%.0f,%.0f", last->at[0] - (double)d->corner[0], last->at[1] - (double)d->corner[1], last->w, last->h);
+	}
+}
+
+// Tells psl-spaced what only this side can know about wins[i]: once, when a dialog in it comes, goes or moves, and when psl-spaced is new.
+static void
+introduce(int i)
+{
+	struct more *m = &more[i];
+	const struct sway_con *c = sway_con_find(m->con);
+	const struct app *a = app_find(wins[i].app);
+	if (!m->told || !c) {
+		return; // it does not say that it has this window yet, or nobody knows whose it is
+	}
+	if (m->seen != c->id) {
+		m->seen = c->id;
+		m->law = law_of(c->pid);
+	}
+	char dialog[sizeof(m->dialog_told)] = "";
+	if (strcmp(m->law, "none") != 0) {
+		dialog_in(i, dialog);
+	}
+	if (strcmp(m->law, m->law_told ? m->law_told : "none") != 0 || strcmp(dialog, m->dialog_told) != 0) {
+		m->law_told = m->law;
+		copy_str(m->dialog_told, sizeof(m->dialog_told), dialog);
+		struct sm_out *o = win_msg(&wins[i], "scroll");
+		sm_str(o, "law", m->law);
+		if (dialog[0]) {
+			sm_str(o, "in", dialog);
+		}
+		ui_send(o);
+	}
+	if (a && a->fixed && !m->fixed_told) {
+		m->fixed_told = true;
+		send_win(&wins[i], "fixed", NULL);
+	}
+}
+
 // Takes over what sway says about wins[i], and finds out whether it has come up.
 static void
 update(int i)
@@ -832,6 +935,11 @@ update(int i)
 	struct more *m = &more[i];
 	match_app(i);
 	const struct sway_con *c = main_con(i);
+	if (c && c->dialog && m->con && !sway_con_find(m->con)) {
+		// The window has closed and has left something: the progress of a copy, say. There would only be black around it.
+		ui_timer_stop(&m->close_timer);
+		sway_command("[con_id=%ld] floating disable", c->id);
+	}
 	m->con = c ? c->id : 0;
 	if (c) {
 		copy_str(w->title, sizeof(w->title), c->title);
@@ -853,6 +961,7 @@ update(int i)
 		}
 		app_opened(w->id);
 	}
+	introduce(i);
 }
 
 // The last dialog in the place of wins[i], after which the ones that come later have higher numbers.
@@ -956,12 +1065,14 @@ adopt(const struct sway_con *c, const struct app *a, const struct win *from)
 	}
 	ui_send(m);
 	if (c->dialog) {
-		snprintf(size, sizeof(size), "%.0fx%.0f", fmin(fmax(c->w, 320), 2048), fmin(fmax(c->h, 180), 1536)); // it stays as big as it is
+		double own[2];
+		floats_wish(c, own); // it stays as big as it is
+		snprintf(size, sizeof(size), "%.0fx%.0f", fmin(fmax(own[0], 320), MOST_W), fmin(fmax(own[1], 180), MOST_H));
 	} else if (a) {
 		snprintf(size, sizeof(size), "%dx%d", a->w, a->h);
 	} else {
 		bool same = from && from->w >= 64 && from->h >= 64;
-		snprintf(size, sizeof(size), "%.0fx%.0f", same ? from->w : 1280, same ? from->h : 800);
+		snprintf(size, sizeof(size), "%.0fx%.0f", same ? fmin(from->w, MOST_W) : 1280, same ? fmin(from->h, MOST_H) : 720);
 	}
 	snprintf(con, sizeof(con), "%ld", c->id);
 	const char *argv[] = {"psl-desktopctl", "adopt", id, size, con, NULL};
@@ -998,7 +1109,7 @@ has_company(const struct sway_con *c)
 // where the keyboard is: that may be the workspace of another application, or, when no window has it, the one with the
 // picture for the headset, where nobody sees them.
 static void
-find_place(const struct sway_con *c)
+find_place(struct sway_con *c)
 {
 	int i = slot(c->desk);
 	bool busy = !strcmp(c->app_id, "openxr"); // the picture itself
@@ -1021,6 +1132,7 @@ find_place(const struct sway_con *c)
 	if (c->dialog) {
 		if (!at_home && kin) {
 			sway_command("[con_id=%ld] move container to workspace desk-%s", c->id, kin->id);
+			copy_str(c->desk, sizeof(c->desk), kin->id); // so it is looked at in the right window
 		}
 		if (kin || (c->desk[0] && !lost) || has_company(c)) {
 			return;
@@ -1186,6 +1298,7 @@ wins_tree(void)
 		reap_empty();
 		forget_unused();
 	}
+	floats_tree();
 	tell_changes();
 }
 
@@ -1236,7 +1349,8 @@ static void
 on_hello(void)
 {
 	for (int i = 0; i < MAX_WINS; i++) {
-		more[i].told = false;
+		more[i].told = more[i].fixed_told = false;
+		more[i].law_told = NULL;
 	}
 	ui_timer_stop(&hello_timer);
 	hello_timer = ui_timer(HELLO_WAIT, hello_over, NULL);
@@ -1290,6 +1404,7 @@ on_window(const struct sm_msg *m)
 			wins[k].focus = false;
 		}
 		w->order = ++uses;
+		keyboard_window_focused(w, sm_int_or(m, "pinched", 0) != 0);
 	}
 	w->focus = focus;
 	give_focus();
@@ -1303,8 +1418,11 @@ on_resize(const struct sm_msg *m)
 	if (i < 0 || !(w >= 64 && w <= 8192 && h >= 64 && h <= 8192)) {
 		return;
 	}
+	w = fmin(w, MOST_W);
+	h = fmin(h, MOST_H);
 	if (wins[i].output[0]) {
 		sway_command("output %s mode %.0fx%.0f", wins[i].output, w, h);
+		sway_refresh(); // its dialogs have to fit (floats.c); sway tells nobody of this change
 	}
 	struct app *a = app_find(wins[i].app);
 	if (a && !strcmp(sm_get_or(m, "phase", ""), "end")) {
@@ -1362,19 +1480,33 @@ changed(unsigned what)
 	}
 }
 
-// minimise, close-window: the window that has the focus
+// The one that has the focus, also when sway has not said yet that something stands in its place: win_close() waits for that.
+static struct win *
+to_close(void)
+{
+	for (int i = 0; i < MAX_WINS; i++) {
+		if (more[i].known && wins[i].focus) {
+			return &wins[i];
+		}
+	}
+	return NULL;
+}
+
+// minimise, close-window, only: the window that has the focus
 static bool
 command(int argc, char **argv)
 {
-	bool min = !strcmp(argv[0], "minimise");
-	if (argc != 1 || (!min && strcmp(argv[0], "close-window") != 0)) {
+	bool min = !strcmp(argv[0], "minimise"), only = !strcmp(argv[0], "only");
+	if (argc != 1 || (!min && !only && strcmp(argv[0], "close-window") != 0)) {
 		return false;
 	}
-	struct win *w = win_focused();
+	struct win *w = min || only ? win_focused() : to_close();
 	if (w && min) {
 		win_minimise(w);
-	} else if (w) {
+	} else if (w && !only) {
 		win_close(w);
+	} else if (w && !shell_front()) { // behind an open panel nobody would see what it does
+		win_only(w);
 	}
 	return true;
 }
