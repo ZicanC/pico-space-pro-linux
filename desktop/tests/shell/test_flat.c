@@ -147,7 +147,7 @@ slow(const struct fl *f, const struct fl_quad *q, int n, int x, int y, double c[
 			s[3] += w * (p >> 24) / 255.0;
 		}
 		for (int i = 0; i < 4; i++) {
-			s[i] *= (1 - q[k].fade) * (i < 3 ? 1 - q[k].shade : 1);
+			s[i] *= 1 - q[k].fade;
 		}
 		for (int i = 0; i < 3; i++) {
 			c[i] = fmin(1, s[i] + (1 - s[3]) * c[i]);
@@ -287,7 +287,7 @@ main(int argc, char **argv)
 		}
 		// the middle of the view is at x = 320; the row of the horizon is no whole number: move the picture there
 		double row = f.f * eye.up, off = (floor(row) - row) / f.f;
-		struct fl_quad q = {&i, 256, 256, {0, 1.6 - off, -1}, {0, 0, 0, 1}, 256 / f.f, 256 / f.f, 0, 0};
+		struct fl_quad q = {&i, 256, 256, {0, 1.6 - off, -1}, {0, 0, 0, 1}, 256 / f.f, 256 / f.f, 0};
 		fl_frame(&f, &q, 1);
 		int x0 = 320 - 128, y0 = (int)floor(row) - 128, wrong = 0;
 		for (int y = 1; y < 255; y++) {
@@ -315,7 +315,8 @@ main(int argc, char **argv)
 			turn(yaw, pitch, q[k].q);
 			rotate(q[k].q, local, p);
 			turn(yaw + rnd(-0.8, 0.8), pitch + rnd(-0.6, 0.6), q[k].q);
-			q[k].fade = k == round % 5 ? rnd(0.01, 1) : 0, q[k].shade = k == round % 7 ? rnd(0.01, 1) : 0;
+			q[k].fade = k == round % 5 ? rnd(0.01, 1) : 0;
+			q[k].fade = k == round % 7 ? rnd(0.01, 1) : q[k].fade;
 			q[k].img = &im[k], q[k].tw = im[k].w - (k == 2 ? 13 : 0), q[k].th = im[k].h - (k == 2 ? 9 : 0);
 			// so large that no texel is left out
 			q[k].w = q[k].tw / f.f * far * rnd(0.9, 2.5), q[k].h = q[k].w * q[k].th / q[k].tw;
@@ -362,16 +363,16 @@ main(int argc, char **argv)
 		f.all = true;
 		fl_frame(&f, q, 4);
 		CHECK(!memcmp(keep, f.px, size), "round %d: a part drawn anew differs from the whole", round);
-		// One fades, one gets darker
-		double was[2] = {q[2].fade, q[3].shade};
-		q[2].fade = 0.4, q[3].shade = 0.3;
+		// Two of them fade
+		double was[2] = {q[2].fade, q[3].fade};
+		q[2].fade = 0.4, q[3].fade = 0.7;
 		fl_frame(&f, q, 4);
 		CHECK(memcmp(keep, f.px, size), "round %d: a change of the opacity is not seen", round);
 		memcpy(keep, f.px, size);
 		f.all = true;
 		fl_frame(&f, q, 4);
 		CHECK(!memcmp(keep, f.px, size), "round %d: after a change of the opacity the picture differs from the whole", round);
-		q[2].fade = was[0], q[3].shade = was[1];
+		q[2].fade = was[0], q[3].fade = was[1];
 		// One is moved, one is taken away
 		q[1].p[0] += 0.1;
 		fl_frame(&f, q, 3);
@@ -399,12 +400,12 @@ main(int argc, char **argv)
 	{
 		struct fl_image i = image(64, 64, false);
 		struct fl_quad q[6] = {
-		    {&i, 64, 64, {0, 0, 3}, {0, 0, 0, 1}, 1, 1, 0, 0},                     // behind the eye
-		    {&i, 64, 64, {0, 1.6, 0}, {0, 0, 0, 1}, 1, 1, 0, 0},                   // in the eye
-		    {&i, 64, 64, {0, 1.0, 0}, {-0.7071, 0, 0, 0.7071}, 4, 4, 0, 0},        // a floor below the eye, goes on behind it
-		    {&i, 64, 64, {0, 1.6, -1}, {0, 1, 0, 0}, 1, 1, 0, 0},                  // seen from behind
-		    {&i, 1, 64, {0, 1.6, -1}, {0, 0, 0, 1}, 1, 1, 0, 0},                   // too narrow
-		    {NULL, 64, 64, {0, 1.6, -1}, {0, 0, 0, 1}, 1, 1, 0, 0},                // no picture
+		    {&i, 64, 64, {0, 0, 3}, {0, 0, 0, 1}, 1, 1, 0},                     // behind the eye
+		    {&i, 64, 64, {0, 1.6, 0}, {0, 0, 0, 1}, 1, 1, 0},                   // in the eye
+		    {&i, 64, 64, {0, 1.0, 0}, {-0.7071, 0, 0, 0.7071}, 4, 4, 0},        // a floor below the eye, goes on behind it
+		    {&i, 64, 64, {0, 1.6, -1}, {0, 1, 0, 0}, 1, 1, 0},                  // seen from behind
+		    {&i, 1, 64, {0, 1.6, -1}, {0, 0, 0, 1}, 1, 1, 0},                   // too narrow
+		    {NULL, 64, 64, {0, 1.6, -1}, {0, 0, 0, 1}, 1, 1, 0},                // no picture
 		};
 		turn(0, 0, eye.q);
 		eye.p[0] = 0, eye.p[1] = 1.6, eye.p[2] = 0;
@@ -416,20 +417,28 @@ main(int argc, char **argv)
 			CHECK(f.px[x] == f.room[x], "something above");
 		}
 		CHECK(below > f.w / 2, "the floor is not seen");
-		// Of one that has faded out nothing is left; a black one is black
-		struct fl_quad one = {&i, 64, 64, {0, 1.6, -1}, {0, 0, 0, 1}, 1, 1, 1, 0};
+		// Of one that has faded out nothing is left; of one that has done half of that both are seen
+		struct fl_quad one = {&i, 64, 64, {0, 1.6, -1}, {0, 0, 0, 1}, 1, 1, 1};
 		size_t size = (size_t)(f.w * f.h) * 4;
 		fl_frame(&f, &one, 1);
 		CHECK(!memcmp(f.px, f.room, size), "something is left");
-		one.fade = 0, one.shade = 1;
+		for (int k = 0; k < 64 * 64; k++) {
+			i.px[k] = 0xffffffffu;
+		}
+		i.serial++;
+		i.change = (struct fl_rect){0, 0, 64, 64};
+		one.fade = 0.5;
 		fl_frame(&f, &one, 1);
 		double x, y;
 		fl_point(&f, one.p, &x, &y);
-		CHECK(f.px[(int)y * f.w + (int)x] == 0xff000000u, "not black: %08x", f.px[(int)y * f.w + (int)x]);
+		for (int k = 0; k < 3; k++) {
+			uint32_t here = f.px[(int)y * f.w + (int)x] >> (8 * k) & 255, behind = f.room[(int)y * f.w + (int)x] >> (8 * k) & 255;
+			CHECK(fabs(here - 255 * enc(0.5 + 0.5 * lin(behind / 255.0))) < 1.5, "white in front of %u is %u", behind, here);
+		}
 		// Without a size there is nothing to see
 		const double no[3] = {0, -1, NAN};
 		for (int k = 0; k < 6; k++) {
-			struct fl_quad side = {&i, 64, 64, {0.13, 1.71, -1}, {0.05, 0.1, 0.02, 0.9935}, k & 1 ? 1 : no[k / 2], k & 1 ? no[k / 2] : 1, 0, 0};
+			struct fl_quad side = {&i, 64, 64, {0.13, 1.71, -1}, {0.05, 0.1, 0.02, 0.9935}, k & 1 ? 1 : no[k / 2], k & 1 ? no[k / 2] : 1, 0};
 			fl_frame(&f, &side, 1);
 			CHECK(!memcmp(f.px, f.room, size), "one of %g x %g is seen", side.w, side.h);
 		}
@@ -560,7 +569,7 @@ main(int argc, char **argv)
 		}
 		// Rectangles are in front of them, and what is beside them stays
 		struct fl_image i = image(64, 64, false);
-		struct fl_quad q = {&i, 64, 64, {eye.p[0], 1.4, -1}, {0, 0, 0, 1}, 0.3, 0.3, 0, 0};
+		struct fl_quad q = {&i, 64, 64, {eye.p[0], 1.4, -1}, {0, 0, 0, 1}, 0.3, 0.3, 0};
 		fl_surround(&f, &all);
 		fl_frame(&f, NULL, 0);
 		memcpy(keep, f.px, size);
@@ -592,7 +601,7 @@ main(int argc, char **argv)
 				j[n].frames = round ? 3000 : 40;
 				for (int m = 0; m < j[n].nq; m++) {
 					double wide = round ? 0.1 : 1 + n, x = round ? 0.02 * m - 0.4 : 0;
-					j[n].q[m] = (struct fl_quad){n ? &k : &i, n ? 300 : 200, n ? 80 : 100, {x, 1.5, -1}, {0, 0, 0, 1}, wide, wide / 2, 0.2 * n, 0};
+					j[n].q[m] = (struct fl_quad){n ? &k : &i, n ? 300 : 200, n ? 80 : 100, {x, 1.5, -1}, {0, 0, 0, 1}, wide, wide / 2, 0.2 * n};
 				}
 				CHECK(fl_size(&j[n].f, round ? 64 + 16 * n : 700 - 100 * n, round ? 48 : 500), "no memory");
 				fl_look(&j[n].f, &eye);
@@ -654,11 +663,11 @@ main(int argc, char **argv)
 		printf(", with something around %.1f ms\n", 1000 * (now() - t));
 		struct fl_image win = image(1280, 800, false), panel = image(740, 520, true), dock = image(700, 148, true);
 		struct fl_quad q[5] = {
-		    {&win, 1280, 800, {0, 1.6, -1.75}, {0, 0, 0, 1}, 1.83, 1.14, 0, 0},
-		    {&win, 1280, 800, {-1.6, 1.6, -0.9}, {0, 0.479, 0, 0.878}, 1.83, 1.14, 0, 0},
-		    {&win, 1280, 800, {1.6, 1.6, -0.9}, {0, -0.479, 0, 0.878}, 1.83, 1.14, 0, 0},
-		    {&panel, 740, 520, {0, 1.55, -1.5}, {0, 0, 0, 1}, 0.98, 0.69, 0, 0},
-		    {&dock, 700, 148, {0, 0.69, -1.51}, {-0.267, 0, 0, 0.964}, 1, 0.21, 0, 0},
+		    {&win, 1280, 800, {0, 1.6, -1.75}, {0, 0, 0, 1}, 1.83, 1.14, 0},
+		    {&win, 1280, 800, {-1.6, 1.6, -0.9}, {0, 0.479, 0, 0.878}, 1.83, 1.14, 0},
+		    {&win, 1280, 800, {1.6, 1.6, -0.9}, {0, -0.479, 0, 0.878}, 1.83, 1.14, 0},
+		    {&panel, 740, 520, {0, 1.55, -1.5}, {0, 0, 0, 1}, 0.98, 0.69, 0},
+		    {&dock, 700, 148, {0, 0.69, -1.51}, {-0.267, 0, 0, 0.964}, 1, 0.21, 0},
 		};
 		double t0 = now();
 		int n = 0;
@@ -668,12 +677,12 @@ main(int argc, char **argv)
 		}
 		printf("whole picture %.1f ms\n", 1000 * (now() - t0) / n);
 		t0 = now();
-		for (n = 0; n < 60; n++) { // a window comes up while the others are dark
-			q[0].fade = 1 - n / 60.0, q[1].shade = q[2].shade = 0.55;
+		for (n = 0; n < 60; n++) { // a panel comes up while the windows are seen through
+			q[3].fade = 1 - n / 60.0, q[0].fade = q[1].fade = q[2].fade = 0.5;
 			fl_frame(&f, q, 5);
 		}
 		printf("while it fades %.1f ms\n", 1000 * (now() - t0) / n);
-		q[0].fade = q[1].shade = q[2].shade = 0;
+		q[0].fade = q[1].fade = q[2].fade = q[3].fade = 0;
 		f.all = true;
 		fl_frame(&f, q, 5);
 		t0 = now();

@@ -277,8 +277,7 @@ main(int argc, char **argv)
 		double d[3];
 		rotate(eye.q, k * 0.15 - 0.3, 0.1, -0.95, d);
 		add(&scene, (uint32_t[]){red, green, 0x80402010, blue, 0x40101010}[k], 300, 200, d, 1.6 - 0.1 * k, 0.5);
-		scene.quads[k].fade = k == 3 ? 0.6 : 0;
-		scene.quads[k].shade = k == 1 ? 0.55 : 0;
+		scene.quads[k].fade = k == 3 ? 0.6 : k == 1 ? 0.5 : 0;
 	}
 
 	begin("photo: like the same drawn here");
