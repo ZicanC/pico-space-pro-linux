@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSL-1.0
 """The lock on the whole desktop (desktop/docs/05-shell.md 6.8, 6.9): with a real compositor, psl-spaced, psl-shell and an
 application, whose window is not seen and hears nothing of a keyboard or a mouse, whichever of the programs has just died.
-Everything is as in test_view.py. The PIN and the pad by themselves: test_lock.py. Two minutes.
+Everything is as in test_view.py. The PIN and the pad by themselves: test_lock.py. Three minutes.
 
     python3 -B test_locked.py [-v] [name of a test]
 """
@@ -13,6 +13,9 @@ from test_view import APP, BAR, FIELDS, H, HERE, SHELL, SHOTS, SPACED, W, Keyboa
 
 PIN = "7391"
 CAPS, NUM = 2, 16  # as the compositor counts the modifiers
+# what a real keyboard can do while it is open (10.4)
+KEYS = (("super", "h"), ("ctrl", "esc"), ("super", "d"), ("super", "c"), ("super", "n"), ("super", "tab"), ("super", "s"), ("super", "k"), ("super", "space"),
+        ("super", "up"), ("super", "down"), ("super", "w"), ("super", "ctrl", "left"), ("super", "ctrl", "right"), ("print",), ("shift", "print"))
 
 
 def sway(command):
@@ -128,7 +131,7 @@ class Locked(Pad):
     def assertNothingGetsIn(self):
         """Somebody else has a keyboard and a mouse. The window hears nothing, and it is not seen."""
         n = len(told(self.rig))
-        for keys in ("a",), ("space",), ("enter",), ("ctrl", "c"), ("super", "w"), ("super", "down"), ("super", "c"), ("super", "s"):
+        for keys in ("a",), ("space",), ("enter",), ("esc",), ("ctrl", "c"), *KEYS:
             self.keyboard.press(*keys)
         for mask in 0, NUM, CAPS:
             self.lock_key(mask)
@@ -172,14 +175,16 @@ class Locked(Pad):
 
     def test_11_opened_with_the_pad(self):
         self.lock()
-        self.pinch(*"7392")
+        self.pinch(*"739")
+        until(lambda: self.dots() == 3, "three dots")
+        self.pinch("2")
 
         def tries():
             with open(self.file("pin-tries")) as f:
                 return f.read()
-        until(lambda: tries() == "tries=0001\n", "a wrong one")
+        until(lambda: tries() == "tries=0001\n", "a wrong one")  # it is counted before it is compared
         self.go(20, 20)
-        until(self.digits_count, "the answer")
+        until(lambda: self.dots() == 0 and self.digits_count(), "the answer")
         self.assertEqual(status()["mode"], "shut")
         self.pinch(*PIN)
         self.assertBack()
@@ -365,7 +370,7 @@ class FirstUse(Pad):
 
     def tap(self, region, *page):
         ctl("view", "tap", "setup", region)
-        self.comes(*page) if page else until(lambda: seen("dock") and status()["mode"] == "open", "the desktop")
+        self.comes(*page) if page else until(lambda: seen("library") and status()["mode"] == "open", "the desktop, with the library (6.10)")
 
     def pinch(self, *keys):
         """The head points until the eyes are measured, and here they never are"""
@@ -384,6 +389,8 @@ class FirstUse(Pad):
         self.comes(*page)
         self.assertEqual({nodes()[k]["kind"] for k in self.visible()} - {"tip", "cursor"}, {"setup"})
         self.assertEqual(binding(), "psl-shut")
+        self.keyboard.press("a")
+        time.sleep(0.2)
         self.assertEqual(told(self.rig, n), [])
 
     def again(self, name, program):
@@ -427,7 +434,7 @@ class FirstUse(Pad):
         self.off_and_on(*pages[1][1:])  # the points are measured again from the first one on
         for step in pages[2:]:
             self.tap(*step)
-        until(lambda: seen(APP), "the window")
+        self.app()  # it steps back while the library is open (3.4)
         self.assertNear(seen(APP)["p"], place, 0.002, "the place of the window")
         with open(self.file("shell.conf")) as f:
             self.assertIn("\nsetup=0\n", "\n" + f.read())

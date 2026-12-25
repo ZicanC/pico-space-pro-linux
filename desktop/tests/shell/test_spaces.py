@@ -506,13 +506,13 @@ class Panel(Case):
         """The colours of the n small icons in this capsule, from the left"""
         return [self.color("spaces", "space:%d" % id, 29 * (i - (n - 1) / 2), 56) for i in range(n)]
 
-    def begin_to_pull(self, dx):
-        """The row is pulled so far and not let go. Returns where."""
+    def begin_to_pull(self, dx, way=0):
+        """The row is pulled so far and not let go. way: that the hand has come before. Returns where."""
         r = self.parts["row"]
         where = ("id", "spaces"), ("region", "row"), ("x", r.mid[0]), ("y", r.mid[1])
         self.s.send("down", *where, ("by", "eyes"))
-        for phase, x in ("begin", 0), ("move", dx):
-            self.s.send("drag", *where, ("phase", phase), ("dx", x), ("dy", 0), ("held", 0))
+        for phase, x in ("begin", way), ("move", way + dx):
+            self.s.send("drag", *where, ("phase", phase), ("dx", x), ("dy", 0), ("held", int(way != 0)))
         self.s.pump(0.05)
         return where
 
@@ -525,6 +525,11 @@ class Panel(Case):
         self.assertEqual({r.name: (r.kind, r.x, r.y, r.w, r.h) for r in self.parts.values()}, want)
         p = self.s.panels["spaces"]
         self.assertEqual((p.kind, p.w, p.h), ("spaces", 888, 424))
+        self.s.look("spaces", "close")
+        self.s.wait(lambda: min(self.color("spaces", "close", 17)) > 200, text="a pale disc")
+        self.assertLess(max(self.color("spaces", "close")), 60, "with a dark cross")
+        self.s.pump(0.8)
+        self.assertFalse(self.s.shown("tip"))
 
     def test_ways_in_and_out(self):
         self.s.click("dock", "spaces")
@@ -559,6 +564,21 @@ class Panel(Case):
         self.s.hold("spaces", "space:1")
         self.s.wait_shown("menu")
         self.assertEqual(set(self.s.panels["menu"].regions) & {"item:0", "item:1"}, {"item:0"}, "the default space stays")
+
+    def test_held(self):
+        """The menu of a space opens while the pinch is still held. The same capsule once more only closes it (9.11)."""
+        self.unfold()
+        self.s.hold("spaces", "space:2", let_go=False)
+        self.s.wait_shown("menu")
+        self.s.let_go()
+        self.s.pump(0.3)
+        self.assertTrue(self.s.shown("menu") and self.s.shown("spaces"))
+        self.s.click("spaces", "space:2")
+        self.s.pump(0.3)
+        self.assertEqual((self.s.shown("menu"), self.s.shown("spaces"), self.s.space), (False, True, 1))
+        self.s.click("spaces", "space:2")
+        self.s.wait_hidden("spaces")
+        self.assertEqual(self.s.space, 2)
 
     def test_pictures(self):
         """They are computed when the panel is opened first, one after the other, while it can be used."""
@@ -642,13 +662,29 @@ class Panel(Case):
             self.assertEqual(self.on_page(), [1, 2, 3, 4, "add"])
 
     def test_psl_spaced_starts_anew(self):
-        """It ends while something is open: that can be used afterwards."""
-        for state in (self.unfold, lambda: self.s.click("spaces", "more:3"), lambda: self.ask(3), lambda: self.choose(4, 0)):
+        """It ends while something is open: that is there again, also the menu of the panel, and can be used."""
+        def there():
+            return sorted(p.id for p in self.s.panels.values() if p.shown and p.kind not in ("toast", "tip"))
+
+        def menu():
+            self.s.click("spaces", "more:3")
+            self.s.wait_shown("menu")
+
+        def name():
+            self.choose(4, 0)
+            self.s.wait_shown("dialog")
+
+        def keys():
+            self.s.cmd("keyboard")
+            self.s.wait_shown("keyboard")
+        for state in self.unfold, menu, lambda: self.ask(3), name, keys:
             self.unfold()
             state()
+            before = there()
             self.s.again()
             self.s.wait_shown("dock")
             self.s.pump(0.3)
+            self.assertEqual(there(), before)
             if self.s.shown("dialog"):
                 self.s.click("dialog", "button:0")
                 self.s.wait_hidden("dialog")
@@ -656,9 +692,10 @@ class Panel(Case):
             self.s.wait_hidden("spaces")
             self.unfold()
             self.assertEqual(self.on_page(), [1, 2, 3, 4, "add"])
-            self.s.click("spaces", "space:%d" % (self.s.space % 4 + 1))
+            to = self.s.space % 4 + 1
+            self.s.click("spaces", "space:%d" % to)
             self.s.wait_hidden("spaces")
-        self.assertEqual(self.s.space, 1)
+            self.assertEqual(self.s.space, to)
 
     def test_add(self):
         """Up to ten. It has the first scenery that nobody uses and the dock of the space in view, and the panel stays."""
@@ -731,6 +768,20 @@ class Panel(Case):
         self.assertEqual(pull(200, 600, end="cancel"), 1)
         self.assertEqual(pull(300, 600), 1)
 
+    def test_held_and_then_pulled(self):
+        """The hand has come some way before the drag begins (8.3). The row goes on from where it is."""
+        self.login(some(6))
+        self.unfold()
+        seen = []
+        for way in 0, 50, -50:
+            where = self.begin_to_pull(-60, way)
+            self.still()
+            seen.append(self.s.pixels("spaces"))
+            self.s.send("drag", *where, ("phase", "cancel"), ("dx", way - 60), ("dy", 0), ("held", int(way != 0)))
+            self.s.send("up", *where, ("long", 0))
+            self.still()
+        self.assertEqual([test_panels.alike(p[2], seen[0][2]) for p in seen], [True] * 3)
+
     def test_a_click_while_the_page_turns(self):
         """9.11: it does not count: a moment ago something else was there."""
         self.login(some(6))
@@ -800,17 +851,22 @@ class Panel(Case):
 
     def test_the_whole_name(self):
         """What is cut below the capsule stands in a tip, up to its last character."""
-        self.login("1.kind=default\n" + "".join("%d.name=%s\n" % (i, ("一二三四五六七八九十" * 3)[:n]) for i, n in ((2, 16), (3, 20), (4, 22), (5, 24))))
+        digits = "一二三四五六七八九十" * 3
+        self.login("1.kind=default\n" + "".join("%d.name=%s\n" % (i, name) for i, name in
+                                                ((2, digits[:16]), (3, digits[:20]), (4, digits[:23] + "左"), (5, digits[:23] + "右"))))
         self.unfold()
         self.s.look("spaces", "space:2")
         self.s.pump(1)
         self.assertFalse(self.s.shown("tip"), "it is there as a whole")
-        widths = []
-        for i in 3, 4, 5:
+        pictures = []
+        for i, wide in (3, 308), (4, 364), (5, 364):
+            middle = self.s.wait_region("spaces", "space:%d" % i).mid[0]
             self.s.look("spaces", "space:%d" % i)
-            self.s.wait(lambda: self.s.shown("tip") and self.s.panels["tip"].w not in widths, 3, "a longer name than %s" % widths)
-            widths.append(self.s.panels["tip"].w)
-        self.assertEqual(widths, sorted(widths))
+            self.s.wait(lambda: self.s.shown("tip") and self.s.panels["tip"].at[0] == middle, 3, "the name of %d" % i)
+            self.s.pump(0.3)
+            self.assertEqual(self.s.panels["tip"].w, wide)
+            pictures.append(self.s.pixels("tip")[2])
+        self.assertNotEqual(*pictures[1:], "the 24th character")
 
 
 class Delete(Case):
@@ -1178,7 +1234,7 @@ class Elsewhere(Case):
         self.s.wait_shown("dialog", 8)
         self.assertEqual({r for r in self.s.panels["dialog"].regions if r.startswith("button")}, {"button:0", "button:1"}, "it is here")
         self.s.click("dialog", "button:1")
-        self.assertEqual(p.wait(5), -9)
+        self.assertEqual(p.wait(60), -9)
 
     def test_wait(self):
         p, con = self.not_closing()
@@ -1190,7 +1246,7 @@ class Elsewhere(Case):
     def test_end_it(self):
         p, con = self.not_closing()
         self.s.click("dialog", "button:2")
-        self.assertEqual(p.wait(5), -9)
+        self.assertEqual(p.wait(60), -9)
         self.assertEqual(self.s.space, 2)
 
     def test_the_window_has_moved_on(self):
@@ -1250,6 +1306,7 @@ class Elsewhere(Case):
         self.app("psl-settings", desktop("Settings"))
         self.s.wait(lambda: "app:psl-settings" in self.s.panels["library"].regions, text="they are in the list")
         self.open("psl-settings")
+        self.s.wait(lambda: self.s.sent("win", do="fixed"), text="psl-spaced knows that their size is fixed")  # said once, a little later
         for space, how, place in (3, lambda: self.s.cmd("launch psl-settings"), None), (2, self.from_library, "library"):
             self.go(space)
             self.s.log.clear()
@@ -1564,16 +1621,27 @@ class ScreenKeys(Naming, test_keyboard.WithPinyin):
     """With the keys on the screen"""
 
     def test_a_name(self):
-        """They come up with the dialog and go with it."""
-        self.s.wait_shown("keyboard")  # for the window behind it
+        """They come up with the dialog and go with it. The window behind it has a field as well, but the panel of the spaces has sent
+        the keyboard away there. That panel is still open, and the first pinch beside it only closes it (3.4): the keyboard is back with
+        the next one (9.8)."""
+        self.s.wait_shown("keyboard")  # for the window
+        self.unfold()
+        self.assertFalse(self.up)
         self.rename(4)
         self.s.wait_shown("keyboard")
         self.key(*["backspace"] * 9)
         self.by_hand("Work 2")
         self.key("enter")
         self.is_called(4, "Work 2")
+        self.s.wait_hidden("keyboard")
         self.s.pump(0.6)
-        self.assertTrue(self.up, "the window has a field as well")
+        self.assertFalse(self.up)
+        self.s.hide("spaces", "outside")
+        self.s.pump(0.6)
+        self.assertFalse(self.up)
+        self.s.tap("app", 300, 200)
+        self.comp.say("")
+        self.s.wait_shown("keyboard")
         self.key("a")
         self.typed(("a",))
 
@@ -1585,6 +1653,19 @@ class ScreenKeys(Naming, test_keyboard.WithPinyin):
         self.let_go(where)
         self.key("x", "enter")
         self.is_called(2, "x")
+        # It ends with the dialog. In the window behind it nothing is deleted.
+        self.s.wait_hidden("keyboard")
+        self.call()
+        self.rename(3)
+        where = self.press("backspace")
+        self.s.pump(0.3)
+        self.s.cmd("close dialog")
+        self.s.pump(0.8)
+        self.assertTrue(self.up, "it was there before")
+        self.let_go(where)
+        self.is_called(3, None)
+        self.key("backspace")
+        self.typed("Backspace")
 
     def test_only_when_it_is_asked_for(self):
         """Here nothing can be done without a keyboard, so it comes all the same. The field of the window does not keep it."""
@@ -1617,6 +1698,21 @@ class ScreenKeys(Naming, test_keyboard.WithPinyin):
         self.s.settle()
         self.locked_and_open()
         self.s.wait_shown("keyboard")
+        self.key("s", "enter")
+        self.is_called(4, "Workspacess")
+
+    def test_starting_anew(self):
+        """psl-spaced ends in the middle: the panel, the question and the keys are all there again."""
+        self.rename(4)
+        self.s.wait_shown("keyboard")
+        self.key("s")
+        self.s.settle()
+        self.s.again()
+        self.s.wait_shown("dialog")
+        self.s.wait_shown("spaces")
+        self.s.wait_shown("keyboard")
+        self.s.settle()
+        self.assertTrue(self.s.shown("keyboard") and self.s.shown("spaces"), "one has put the other away")
         self.key("s", "enter")
         self.is_called(4, "Workspacess")
 

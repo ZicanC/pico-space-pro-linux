@@ -17,6 +17,7 @@ Python 3.9 or newer, standard library only. Protocol: desktop/docs/05-shell.md 8
 import mmap, os, re, select, shutil, socket, struct, subprocess, tempfile, time, zlib
 
 EXCLUSIVE = ("library", "control", "tasks", "notes", "spaces")
+MODAL = ("dialog", "power", "pin")
 ATTACHED = ("bar", "menu", "tip")
 OVER = EXCLUSIVE + ("menu", "tip")  # closed when the space changes
 ALWAYS = ("power", "volume", "immersion", "toast", "cursor")  # to be seen in every mode, a toast only when it says so
@@ -73,6 +74,19 @@ def png_read(path):
     return w, h, rows
 
 
+class Patience:
+    """So many seconds to wait. A machine with too much to do may stand still for a while, and then nobody gets anything done:
+    of a longer pause only a tenth of a second counts."""
+    def __init__(self, seconds):
+        self.left, self.last = seconds, time.monotonic()
+
+    def over(self):
+        now = time.monotonic()
+        self.left -= min(now - self.last, 0.1)
+        self.last = now
+        return self.left < 0
+
+
 class Region:
     def __init__(self, text):
         self.name, self.kind, box = text.rsplit(":", 2)
@@ -127,6 +141,8 @@ class Shell:
         self.misfits = []  # what the next answers to "fit" say instead: the number of a point, or "all"
         self.told = {}  # panel or window -> whether it was in view when psl-shell was told last
         self.hot = None
+        self.held = None  # what is held by hold(let_go=False)
+        self.pinched = 0  # when a pinch has only closed something
         self.busy = False  # with a message; the next one is read when it is done with this one
         self.server = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.server.bind(self.path)
@@ -147,17 +163,18 @@ class Shell:
         self.proc = subprocess.Popen([self.exe] + self.args, env=self.env, stderr=self.errors, stdout=self.errors)
         self.accept()
 
-    def accept(self, timeout=20):
+    def accept(self, timeout=60):
         self.server.settimeout(timeout)
         self.sock, _ = self.server.accept()
         self.sock.setblocking(False)
+        self.panels.clear()  # those were of the connection before
 
     def stop(self):
         """Ends psl-shell; returns its exit status and what it wrote."""
         if self.proc:
             self.proc.terminate()
             try:
-                self.rc = self.proc.wait(10)
+                self.rc = self.proc.wait(60)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.rc = self.proc.wait()
@@ -186,13 +203,13 @@ class Shell:
 
     def pump(self, seconds=0.0):
         """Handles what psl-shell sends, for so many seconds."""
-        end = time.monotonic() + seconds
+        patience = Patience(seconds)
         while True:
-            left = end - time.monotonic()
-            r, _, _ = select.select([self.sock], [], [], max(0.0, left))
+            over = patience.over()
+            r, _, _ = select.select([self.sock], [], [], 0 if over else min(patience.left, 0.05))
             if r:
                 self._receive()
-            elif left <= 0:
+            elif over:
                 return
 
     def _receive(self):
@@ -277,13 +294,29 @@ class Shell:
         p = self._panel(m)
         if not p.commits:
             self._error("panel %s is shown before it was drawn" % p.id)
-        p.wanted, p.shown_from, p.always = True, m.get("from"), m.get("always") == "1"
         if p.kind in EXCLUSIVE:
-            for q in self.panels.values():
-                if q is not p and q.kind in EXCLUSIVE and q.wanted:
-                    q.wanted = False
-                    self._update("replaced")
+            self._put_away(lambda q: q.kind in ("power", "pin") and self.mode in ("none", "open"))  # behind them it could not be reached (3.7)
+            self._make_way(p)
+        elif p.kind in MODAL:
+            self._put_away(lambda q: q.kind == "menu" and q.parent != p.id)
+        p.wanted, p.shown_from, p.always = True, m.get("from"), m.get("always") == "1"
         self._update("asked")
+
+    def _put_away(self, which):
+        for q in self.panels.values():
+            if q.wanted and which(q):
+                q.wanted = False
+                self._update("replaced")
+
+    def _make_way(self, p):
+        """An exclusive panel opens: another one closes, the keyboard as well (3.4), and every menu but that of the panel that was open
+        until now (3.6). They have gone before it is there"""
+        before = next((q.id for q in self.panels.values() if q.kind in EXCLUSIVE and q.shown), None)
+        for q in self.panels.values():
+            beside = q.kind == "keyboard" or q.kind == "menu" and q.parent != before
+            if q is not p and q.wanted and (q.kind in EXCLUSIVE or beside and not p.shown):
+                q.wanted = False
+                self._update("replaced")
 
     def _on_hide(self, m, pairs, fds):
         self._panel(m).wanted = False
@@ -421,13 +454,16 @@ class Shell:
             self._all_of(w, "group", host="", seat=0, stacked=0, only=0)
         elif do in ("stack", "row"):
             self._all_of(w, "group", stacked=int(do == "stack" and w["host"] != ""))
+        elif do == "scroll":
+            if m["law"] not in ("none", "gtk3", "netsurf") or not re.fullmatch(r"-?\d+,-?\d+,[1-9]\d*,[1-9]\d*", m.get("in", "0,0,1,1")):
+                self._error("win %r" % m)
         elif do == "min":
             self._all_of(w, visible=0, min=1, focus=0)
         elif do in ("lock", "unlock"):
             self.window(w["id"], locked=int(do == "lock"))
         elif do in ("only", "unonly"):
             self.window(w["id"], only=int(do == "only"))
-        elif do != "vacant":
+        elif do not in ("vacant", "fixed"):
             self._error("win do=%s" % do)
 
     def in_view(self, w):
@@ -446,9 +482,9 @@ class Shell:
             return p.kind != "toast" or p.always or self.mode != "shut"
         return self.mode == "setup" if p.kind == "setup" else self.mode != "setup" if p.kind == "pin" else self.mode in ("none", "open")
 
-    def _tell(self, w):
+    def _tell(self, w, **more):
         seen = self.in_view(w)
-        m = dict(w, visible=int(seen), focus=int(bool(w["focus"]) and seen))
+        m = dict(w, visible=int(seen), focus=int(bool(w["focus"]) and seen), **more)
         if m["focus"]:
             self.used = [id for id in self.used if id != w["id"]] + [w["id"]]
         self.send("window", *[(k, v) for k, v in m.items() if m["host"] or k not in ("host", "seat", "stacked")])
@@ -473,15 +509,15 @@ class Shell:
     # ---- what a test does
 
     def wait(self, what, timeout=10.0, text="condition"):
-        """Pumps until what() is true and returns its value."""
-        end = time.monotonic() + timeout
+        """Pumps until what() is true and returns its value. text may be a function, for what is only known in the end."""
+        patience = Patience(timeout)
         while True:
             v = what()
             if v:
                 return v
-            if time.monotonic() > end:
+            if patience.over():
                 raise AssertionError("timeout: %s\npanels shown: %s\nlast messages: %s\n%s" % (
-                    text, [p.id for p in self.panels.values() if p.shown], self.log[-12:], self.output()[-2000:]))
+                    text() if callable(text) else text, [p.id for p in self.panels.values() if p.shown], self.log[-12:], self.output()[-2000:]))
             self.pump(0.02)
 
     def shown(self, id):
@@ -517,8 +553,12 @@ class Shell:
         self.wait_shown(id)
         if self.point:
             raise AssertionError("while a point is measured nothing can be clicked")
+        self.pump(self.pinched + 0.3 - time.monotonic())  # no hand is faster than that
         r = self.wait_region(id, region)
         self.look(id, region)
+        if id != "menu" and self.shown("menu"):  # it is closed first, and then the pinch does what it does (3.6)
+            self.panels["menu"].wanted = False
+            self._update("outside")
         where = (("id", id), ("region", region), ("x", r.mid[0]), ("y", r.mid[1]), ("by", "eyes"))
         self.send("down", *where)
         return r, where
@@ -528,12 +568,24 @@ class Shell:
         self.send("click", *where)
         self.pump(0.05)
 
-    def hold(self, id, region):
-        """Held still until the long press, then let go."""
-        _, where = self._press(id, region)
-        self.send("long", *where)
-        self.send("up", *where, ("long", 1))
+    def hold(self, id, region, let_go=True):
+        """Held still until the long press, then let go; or that is still to come, with let_go()."""
+        _, self.held = self._press(id, region)
+        self.send("long", *self.held)
+        if let_go:
+            self.let_go()
         self.pump(0.05)
+
+    def let_go(self):
+        self.send("up", *self.held, ("long", 1))
+        self.pump(0.05)
+
+    def tap(self, window, x, y):
+        """A click into the contents of a window (8.3). A menu has closed before (3.6)."""
+        for p in self.panels.values():
+            p.wanted = p.wanted and p.kind != "menu"
+        self._update("outside")
+        self.send("tap", ("id", window), ("x", float(x)), ("y", float(y)))
 
     def drag(self, id, region, points, end="end"):
         """points: [(dx, dy)] from the middle of the region"""
@@ -546,15 +598,15 @@ class Shell:
         self.send("up", *where, ("long", 0))
         self.pump(0.05)
 
-    def window(self, id, **keys):
-        """Creates a window or changes its state, and tells psl-shell."""
+    def window(self, id, pinched=False, **keys):
+        """Creates a window or changes its state, and tells psl-shell. pinched: that is why it gets the focus"""
         if id not in self.windows:
             space = self.expected.pop(id, self.space)
             self.windows[id] = dict(id=id, output="HEADLESS-%d" % (len(self.windows) + 2), w=1280, h=800, visible=1, min=0, locked=0,
                                     only=0, focus=1, **dict(NOWHERE, space=space))
         w = self.windows[id]
         w.update(keys)
-        self._tell(w)
+        self._tell(w, **({"pinched": 1} if pinched else {}))
         self._update("parent")
         if not self.busy:
             self.pump(0.02)
@@ -587,15 +639,15 @@ class Shell:
         self.pump(0.02)
 
     def hide(self, id, why):
-        """psl-spaced hides a panel by itself: "home", "window", "away", "outside"."""
+        """psl-spaced hides a panel by itself: "home", "window", "away", "outside" (a pinch where nothing is)."""
         self.panels[id].wanted = False
         self._update(why)
+        self.pinched = time.monotonic() if why == "outside" else self.pinched
         self.pump(0.02)
 
     def again(self):
         """psl-spaced ends and starts anew. It still knows the mode and the space."""
         self.sock.close()
-        self.panels.clear()
         self.told = {}
         self.accept()
 
@@ -630,6 +682,8 @@ class Shell:
         opened = [p for p in self.panels.values() if p.kind in EXCLUSIVE and p.wanted]
         self.send("action", ("name", "home"), ("by", by))
         for p in opened or [self.panels["library"]]:
+            if not opened:
+                self._make_way(p)
             p.wanted = not opened
         self._update("home")
         self.pump(0.05)

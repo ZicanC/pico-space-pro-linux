@@ -7,7 +7,7 @@ psl-spaced: it says what came of a pinch at a point (pinch()) and what the data 
 Which page is there is told by its title: it looks as in the pictures that `psl-shell --shots` makes of all pages.
 Contract: desktop/docs/05-shell.md 4.6, 6.2, 6.8, 6.10, 9.13, 9.14.
 """
-import contextlib, ctypes, functools, operator, os, shutil, signal, subprocess, sys, tempfile, time, unittest
+import contextlib, ctypes, functools, operator, os, re, shutil, signal, subprocess, sys, tempfile, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_panels import EXE, Case, Machine
@@ -129,9 +129,14 @@ class Base(Case):
             return None
         return "dots" if (p.w, p.h) == (760, 560) else nearest(self.s.pixels("setup"), self.TITLES, (100, 26, 540, 78))
 
+    SIZES = {"go": (240, 80), "other": (240, 80), "zh": (240, 80), "en": (240, 80), "back": (56, 56), "cancel": (56, 56), "ring": (96, 96)}
+
     def page(self, name):
         self.equal(self.title, name)
         self.assertEqual(self.s.mode, "setup")
+        p = self.s.panels["setup"]
+        buttons = {r.name: (r.w, r.h) for r in p.regions.values() if r.kind == "button"}
+        self.assertEqual((name == "dots" or (p.w, p.h) == (640, 420), buttons), (True, {n: self.SIZES[n] for n in buttons}))
 
     def numbered(self):
         """Whether the upper right corner says which page this is (9.13)"""
@@ -588,12 +593,17 @@ class First(Base):
     def test_nothing_else_comes_up(self):
         """No notification, no panel, no key of the desktop"""
         self.walk("wear")
-        for what in "open library", "open control", "lessons", "eyes", "setup", "launch editor", "notify One":
+        self.s.log.clear()
+        refused = ("open library", "open control", "close-panel", "dock", "keyboard", "typing", "only", "screenshot view", "space next", "pin set", "lessons", "eyes",
+                   "setup", "launch editor", "notify One")
+        for what in refused:
             self.s.cmd(what)
         for what in "control", "screenshot", "notes", "tasks":
             self.s.action(what)
         self.s.pump(0.3)
         self.page("wear")
+        self.assertEqual(re.findall(r"not while it is locked, or during the first use: (.*)", self.s.output()), [t.split()[0] for t in refused])
+        self.assertEqual([m for m in self.s.log if m[0] in ("do", "win", "show", "picture", "space", "set")], [])
         self.assertEqual([p.id for p in self.s.panels.values() if p.wanted and p.kind not in ("dock", "setup", "status")], [])
 
 
@@ -949,13 +959,20 @@ class Card(Base):
         self.assertFalse(self.s.shown("eyes") or self.s.shown("lesson"))
 
     def test_psl_spaced_starts_anew(self):
-        """It says again that they are lost, and the card is there again."""
+        """It says again that they are lost, and the card is there again. One that sees them says nothing: then there is no card."""
         self.s.eyes_are(lost=1)
         self.s.wait_shown("eyes")
         self.s.again()
         self.s.wait_shown("eyes")
         self.s.eyes_are(lost=0)
         self.s.wait_hidden("eyes")
+        self.s.eyes_are(lost=1)
+        self.s.wait_shown("eyes")
+        self.s.eyes["lost"] = 0
+        self.s.again()
+        self.s.wait_shown("dock")
+        self.s.pump(0.5)
+        self.assertFalse(self.s.shown("eyes"))
 
 
 class NoData(Base):
@@ -989,7 +1006,7 @@ class NoData(Base):
 
 class Lessons(Base):
     has_sway, has_bus, conf = True, shutil.which("dbus-daemon") is not None, "setup=0\n"
-    STEPS = {(lang, "lesson-%d" % n): n for lang in ("en", "zh") for n in range(1, 7)}
+    STEPS = {(lang, "lesson-%d" % n): n for lang in ("en", "zh") for n in range(1, 8)}
     DONE = {("en", "lesson-done"): True, ("zh", "lesson-done"): True, ("en", "lesson-1"): False}
 
     def step(self):
@@ -1007,8 +1024,15 @@ class Lessons(Base):
         self.equal(self.step, (n, True))
 
     def marked(self, window):
-        """What has the blue edge in the bar of this window: the icon in the middle, the dot beside it"""
-        return [part for part, x in (("move", 119), ("close", 73)) if self.color("bar:" + window, x, 52) == RING]
+        """What has the blue edge in the bar of this window: the icon in the middle, the disc beside it"""
+        return [part for part, x in (("move", 128), ("close", 78)) if self.color("bar:" + window, x, 52) == RING]
+
+    def typed(self):
+        """The text in the lowest strip of the keyboard, as it looks"""
+        w, _, px = self.s.pixels("keyboard")
+        r = self.s.panels["keyboard"].regions["text"]
+        x0, x1, y0, y1 = (int(self.scale * v) for v in (r.x, r.x + r.w, r.y, r.y + r.h))
+        return b"".join(px[(y * w + x0) * 4:(y * w + x1) * 4] for y in range(y0, y1))
 
     def begin(self):
         self.s.cmd("lessons")
@@ -1023,11 +1047,13 @@ class Lessons(Base):
         for phase in phases:
             self.s.send("resize", ("id", id), ("w", 900), ("h", 600), ("phase", phase))
 
-    def test_all_six(self):
+    def test_all_seven(self):
         self.open("control")
         self.s.click("control", "lessons")
         self.s.wait_hidden("control")
         self.at(1)
+        p = self.s.panels["lesson"]  # 9.14
+        self.assertEqual((p.w, p.h, {n: (r.w, r.h) for n, r in p.regions.items()}), (480, 128, {"skip": (112, 48), "stop": (112, 48)}))
         # 1: the house at the hand, and not the crown; and it has to come up, not to go.
         self.s.home("key")
         self.s.wait_shown("library")
@@ -1066,17 +1092,31 @@ class Lessons(Base):
         self.resize(window, "end")
         self.done(4)
         self.at(5)
+        self.equal(lambda: self.marked(window), ["move"])  # the disc is not there before one has looked at the icon
+        self.s.look("bar:" + window, "bar")
         self.equal(lambda: self.marked(window), ["close"])
+        self.s.look()
         # 5: there is no window any more, but this step was done, not left out.
+        self.assertFalse(self.s.shown("keyboard"))
         self.s.gone(window)
         self.done(5)
         self.at(6)
-        # 6: held, not pressed, and by the crown
-        self.s.action("recenter", "program")
+        # 6: two keys on the keyboard, which comes by itself and goes afterwards
+        self.s.wait_shown("keyboard")
+        self.s.click("keyboard", "key:h")
         self.s.pump(0.2)
         self.at(6)
-        self.s.action("recenter", "key")
+        self.s.click("keyboard", "key:i")
         self.done(6)
+        self.assertTrue(self.s.shown("keyboard"))
+        self.at(7)
+        self.s.wait_hidden("keyboard")
+        # 7: held, not pressed, and by the crown
+        self.s.action("recenter", "program")
+        self.s.pump(0.2)
+        self.at(7)
+        self.s.action("recenter", "key")
+        self.done(7)
         self.equal(self.step, None)
 
     def test_an_icon_of_a_window_that_is_there(self):
@@ -1103,9 +1143,53 @@ class Lessons(Base):
 
     def test_skipped(self):
         self.window_opens()
-        self.begin_at(6)
+        self.begin_at(7)
         self.s.click("lesson", "skip")
         self.equal(self.step, None)
+
+    def test_typing(self):
+        """Every key counts, one that is held only once. What has been typed stands on the keyboard itself, which has no button for
+        the settings here."""
+        self.window_opens()
+        self.begin_at(6)
+        self.s.wait_shown("keyboard")
+        self.s.pump(0.2)
+        empty = self.typed()
+        _, where = self.s._press("keyboard", "key:backspace")
+        self.s.pump(1.5)
+        self.s.send("long", *where)
+        self.s.send("up", *where, ("long", 1))
+        self.s.pump(0.2)
+        self.at(6)
+        self.assertNotIn("settings", self.s.panels["keyboard"].regions)
+        self.s.click("keyboard", "key:a")
+        self.done(6)
+        self.assertNotEqual(self.typed(), empty)
+        self.at(7)
+        self.s.wait_hidden("keyboard")
+        self.s.click("lesson", "stop")
+        # The next time nothing is left of it.
+        self.begin_at(6)
+        self.s.wait_shown("keyboard")
+        self.equal(self.typed, empty)
+        self.s.click("keyboard", "key:shift")
+        self.s.click("keyboard", "key:signs")
+        self.done(6)
+
+    def test_the_keyboard_is_put_away(self):
+        """By the user, or because a panel takes its place: it goes on with the next step."""
+        self.window_opens()
+        for goes in (lambda: self.s.click("keyboard", "hide"), lambda: self.s.cmd("keyboard"), lambda: self.s.cmd("open notes")):
+            self.begin_at(6)
+            self.s.wait_shown("keyboard")
+            goes()
+            self.at(7)
+            self.s.wait_hidden("keyboard")
+            self.s.click("lesson", "stop")
+            self.equal(self.step, None)
+            self.s.cmd("close notes")
+            self.s.pump(0.2)
+            self.assertFalse(self.s.shown("keyboard"))
 
     def test_skipped_while_it_says_well_done(self):
         """That is one step and not two, and after the last one the lessons are over."""
@@ -1118,6 +1202,9 @@ class Lessons(Base):
         self.at(2)
         self.s.click("lesson", "skip")
         self.at(6)
+        self.s.click("lesson", "skip")
+        self.at(7)
+        self.s.wait_hidden("keyboard")
         with self.at_once():
             self.s.action("recenter", "key")
             self.s.click("lesson", "skip")
@@ -1144,6 +1231,8 @@ class Lessons(Base):
         self.s.pump(0.3)
         self.at(6)
         self.s.click("lesson", "skip")
+        self.at(7)
+        self.s.click("lesson", "skip")
         self.equal(self.step, None)
         self.begin()
         with self.at_once():
@@ -1155,13 +1244,14 @@ class Lessons(Base):
 
     def test_stopped(self):
         self.window_opens()
-        for n in range(1, 7):
+        for n in range(1, 8):
             with self.subTest(n):
                 self.begin_at(n)
                 self.s.click("lesson", "stop")
                 self.equal(self.step, None)
                 self.s.pump(0.2)
                 self.assertIsNone(self.step())
+                self.assertFalse(self.s.shown("keyboard"))
 
     def test_without_a_window(self):
         """Steps 3 to 5 are about a window: without one it goes on with the sixth, also when it goes in between."""
@@ -1181,9 +1271,26 @@ class Lessons(Base):
                     self.s.click("lesson", "stop")
                     self.equal(self.step, None)
 
+    def test_a_window_of_one_size(self):
+        """The settings have no corners to pull: without another window there is no fourth step, also when that goes in between."""
+        self.write("data/applications/psl-settings.desktop", "[Desktop Entry]\nType=Application\nName=Settings\nExec=true\n")
+        self.s.wait_region("library", "app:psl-settings")
+        self.window_opens("psl-settings")
+        self.begin_at(3)
+        self.s.click("lesson", "skip")
+        self.at(5)
+        self.s.click("lesson", "stop")
+        self.equal(self.step, None)
+        self.window_opens("editor")
+        self.begin_at(4)
+        self.s.gone("editor")
+        self.at(5)
+        self.s.gone("psl-settings")
+        self.done(5)
+
     def test_locked(self):
         self.window_opens()
-        for n in 1, 3:
+        for n in 1, 3, 6:
             with self.subTest(n):
                 self.begin_at(n)
                 self.s.change_mode("shut")
@@ -1191,6 +1298,7 @@ class Lessons(Base):
                 self.s.change_mode("open")
                 self.s.pump(0.3)
                 self.assertIsNone(self.step())
+                self.assertFalse(self.s.shown("keyboard"))
         self.begin()
         self.s.cmd("setup")
         self.page("language")
@@ -1201,13 +1309,14 @@ class Lessons(Base):
     def test_psl_spaced_starts_anew(self):
         """The windows are told a moment later: that is not the end of the steps about them."""
         self.window_opens()
-        for n in range(1, 7):
+        for n in range(1, 8):
             with self.subTest(n):
                 self.begin_at(n)
                 self.s.again()
                 self.s.wait_shown("lesson")
                 self.s.pump(1)
                 self.at(n)
+                self.assertEqual(self.s.shown("keyboard"), n == 6)
                 self.s.click("lesson", "stop")
                 self.equal(self.step, None)
 
@@ -1267,7 +1376,7 @@ class Lessons(Base):
     def test_chinese(self):
         self.s.cmd("set language zh")
         self.window_opens()
-        self.begin_at(6)
+        self.begin_at(7)
 
 
 if __name__ == "__main__":

@@ -7,16 +7,11 @@ test_view.py, and with a headset, where there is a safety circle too, in around.
 
 It needs what test_view.py needs, and takes the same variables.
 """
-import contextlib, os, re, sys, time, unittest
+import contextlib, os, sys, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_view
-from test_view import Client, Session, ctl, seen, until
-
-
-def state():
-    m = re.search(r"^surroundings (.*)$", ctl("status"), re.M)
-    return dict(p.split("=") for p in m[1].split())
+from test_view import Client, Session, ctl, drawn, seen, surroundings as state, until
 
 
 class Around(Session):
@@ -29,24 +24,36 @@ class Around(Session):
         self.shell("set", "environment", scenery)
         until(lambda: state()["scenery"] == scenery, scenery)
 
-    def there(self, scenery, half, seconds=60):
+    def there(self, scenery, half, seconds=15):
         """All of it is seen, open so far"""
         def test():
             s = state()
             return s["scenery"] == scenery and s["ready"] == "1" and float(s["seen"]) == (scenery != "none") and abs(float(s["half"]) - half) < 0.2
+        self.computed(scenery)
         try:
             until(test, "it", seconds)
         except AssertionError:
             self.fail("%s and %g degrees after %g s, but: %s" % (scenery, half, seconds, state()))
 
-    def watch(self, seconds, *keys):
-        """What these numbers were meanwhile, each time one of them changed"""
+    def watch(self, seconds, *keys, last=None):
+        """What these numbers were meanwhile, each time one of them changed. last: no longer than until the first one is that"""
         got, end = [], time.monotonic() + seconds
-        while time.monotonic() < end:
+        while time.monotonic() < end and not (got and got[-1][0] == last):
             s = state()
             now = tuple(float(s[k]) for k in keys)
             if not got or got[-1] != now:
                 got.append(now)
+            time.sleep(0.005)
+        return got
+
+    def fades(self, last, *keys):
+        """That it does so. The shorter one takes 0.3 s, and no more than 0.1 s of that go by from one picture to the next, however
+        long that takes: something is in between twice at least."""
+        got = self.watch(15, "seen", *keys, last=last)
+        shades = [g[0] for g in got]
+        self.assertEqual(shades[-1], last, got)
+        self.assertEqual(shades, sorted(shades, reverse=not last), got)
+        self.assertGreater(len({v for v in shades if 0 < v < 1}), 1, got)
         return got
 
     def test_10_nothing_at_the_start(self):
@@ -57,66 +64,52 @@ class Around(Session):
     def test_11_a_scenery_comes(self):
         """It is computed first, then it fades in, half open and with its front where the user looks"""
         ctl("view", "look", 25, 0)
-        time.sleep(0.2)
+        drawn()
         self.choose("lake")
-        got = []
-        while not got or got[-1] < 1:
-            s = state()
-            if s["ready"] == "0":
-                self.assertEqual(s["seen"], "0.000")
-            got.append(float(s["seen"]))
-            self.assertLess(len(got), 20000)
-        self.assertEqual(got, sorted(got))
-        self.assertGreater(len({v for v in got if 0 < v < 1}), 2)
-        self.there("lake", 49.5, 1)
+        self.computed("lake", 0)
+        self.fades(1)
+        self.there("lake", 49.5)
         self.assertAlmostEqual(float(state()["front"]), 25, delta=0.2)
 
     def test_12_the_crown_opens_it(self):
         ctl("crown", 0.5)
-        self.there("lake", 180, 5)
+        self.there("lake", 180)
         ctl("crown", -0.5)
-        self.there("lake", 49.5, 5)
+        self.there("lake", 49.5)
 
     def test_13_looking_at_the_room(self):
         self.assertEqual(ctl("room", "on"), "OK\n")
         until(lambda: state()["seen"] == "0.000", "nothing of it")
         self.assertEqual((state()["scenery"], state()["ready"]), ("lake", "1"))
         self.assertEqual(ctl("room", "off"), "OK\n")
-        self.there("lake", 49.5, 5)
+        self.there("lake", 49.5)
 
     def test_14_the_view_is_reset(self):
         """Its front goes to where the user looks, while nothing of it is seen"""
         ctl("view", "look", -40, 10)
-        time.sleep(0.2)
+        drawn()
         ctl("recenter")
-        got = self.watch(2, "seen", "front")
-        self.assertIn(0, [s for s, _ in got])
+        got = self.fades(0, "front") + self.fades(1, "front")
         self.assertTrue(all(s == 0 or abs(f - 25) < 0.2 or abs(f + 40) < 0.2 for s, f in got), got)
         k = max(i for i, (s, _) in enumerate(got) if s == 0)
         self.assertTrue(all(abs(f + 40) < 0.2 for _, f in got[k:]), got)
-        self.there("lake", 49.5, 1)
+        self.there("lake", 49.5)
 
     def test_15_another_one(self):
         """The old one stays until the new one is computed, then one goes and the other one comes"""
         self.choose("studio")
-        s = state()
-        self.assertEqual(s["ready"], "0")
-        while s["ready"] == "0":
-            self.assertEqual(s["seen"], "1.000")
-            s = state()
-        got = [v for v, in self.watch(1.5, "seen")]
-        k = got.index(min(got))
-        self.assertLess(got[k], 0.2)
-        self.assertEqual((got[:k + 1], got[k:]), (sorted(got[:k + 1], reverse=True), sorted(got[k:])))
-        self.there("studio", 49.5, 1)
+        self.assertEqual(state()["ready"], "0")
+        self.computed("studio", 1)
+        self.fades(0)
+        self.fades(1)
+        self.there("studio", 49.5)
 
     def test_16_it_goes(self):
         """It fades out as open as it is, although psl-shell takes back the immersion at the same time"""
-        self.choose("none")
-        got = self.watch(1, "seen", "half")
-        self.assertGreater(len({s for s, _ in got if 0 < s < 1}), 2)
+        self.shell("set", "environment", "none")
+        got = self.fades(0, "half")
         self.assertTrue(all(s == 0 or h == 49.5 for s, h in got), got)
-        self.there("none", 0, 1)
+        self.there("none", 0)
         self.assertIn(" immersion=0.000 ", ctl("status"))
 
     def test_17_off_and_on_again(self):
@@ -124,17 +117,13 @@ class Around(Session):
         self.choose("lake")
         self.there("lake", 49.5)
         for name in "none", "lake", "studio":
-            self.choose(name)
+            self.shell("set", "environment", name)
             if name != "studio":
-                got = self.watch(1.5, "ready", "seen")
-                self.assertEqual({ready for ready, _ in got}, {1}, name)
-                shades = [a for _, a in got]
-                self.assertEqual(shades, sorted(shades, reverse=name == "none"))
-                self.assertGreater(len({a for a in shades if 0 < a < 1}), 2, "it fades: " + name)
+                self.assertEqual({ready for _, ready in self.fades(name != "none", "ready")}, {1}, name)
             self.there(name, 0 if name == "none" else 49.5)
         self.choose("lake")  # back to the last one
         self.assertEqual(self.watch(1.5, "ready"), [(1,)])
-        self.there("lake", 49.5, 1)
+        self.there("lake", 49.5)
 
     def test_20_many_choices_quickly(self):
         for k in range(4):
@@ -196,8 +185,9 @@ class Around(Session):
         client.say("set", ("environment", "clouds"))
         self.assertEqual(client.hear("surroundings"), {"ready": "0"})
         self.assertEqual(state()["ready"], "0")
+        self.computed("clouds")
         self.assertEqual(client.hear("surroundings"), {"ready": "1"})
-        self.there("clouds", 180, 1)
+        self.there("clouds", 180)
         client.say("set", ("environment", "night"))
         self.assertEqual(client.hear("surroundings"), {"ready": "0"})
         client.s.close()  # whoever comes now is told as well
@@ -210,7 +200,7 @@ class Around(Session):
         client.say("set", ("motion", 0))
         client.say("set", ("environment", "none"))
         until(lambda: state()["scenery"] == "none", "the message")
-        time.sleep(0.05)
+        drawn()
         self.assertEqual(state()["seen"], "0.000")
 
 

@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: BSL-1.0
 """What psl-spaced has to do by itself, whatever psl-shell does (desktop/docs/05-shell.md 3.12, 3.13, 4.6, 6.8, 6.9, 8.5, 8.9): the
 spaces, the groups of windows, the lock, the points for the eyes, and all of that after it has been started again. Everything
-is as in test_view.py, but a stand-in takes the place of psl-shell. About a minute.
+is as in test_view.py, but a stand-in takes the place of psl-shell. About two minutes.
 
     python3 -B test_modes.py [-v] [name of a test]
 """
 import math, os, re, shutil, signal, socket, subprocess, sys, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from geometry import add, dot, norm, qrot, sub
+from geometry import add, dot, euler, norm, qrot, sub
 from test_view import (FIELDS, H, HERE, LEFT, SIZE, SPACED, UP, W, Client, Session, ctl, decode, drawn, frames, nodes, seen,
                        until, where)
 
 HEAD = (0.0, 1.6, 0.0)
+PIVOT = (0.0, 1.58, 0.08)  # 3.2: a hand and what it moves turn around this point while the head looks straight ahead
 MIDDLE = SIZE * UP  # there it looks
 SHUT = ("pin", "power", "volume", "immersion", "toast", "tip", "cursor")  # what may be seen while it is locked (6.8)
 
@@ -76,15 +77,16 @@ class Stand(Client):
         self.heard = [(v, m) for v, m in self.heard if v != verb]
         return got
 
-    def panel(self, name, kind, w, h, colour, regions=(), parent=None):
-        """regions: (name, kind, x, y, w, h)"""
+    def panel(self, name, kind, w, h, colour, regions=(), parent=None, scale=1, wait=True):
+        """regions: (name, kind, x, y, w, h). wait: it is asked for only when its picture is there"""
         fd = os.memfd_create(name)
-        os.write(fd, bytes(colour) * (w * h))
-        self.say("panel", ("id", name), ("kind", kind), ("w", w), ("h", h), ("scale", 1), fds=[fd])
+        os.write(fd, bytes(colour) * (w * h * scale ** 2))
+        self.say("panel", ("id", name), ("kind", kind), ("w", w), ("h", h), ("scale", scale), fds=[fd])
         os.close(fd)
         self.say("regions", ("id", name), *(("r", "%s:%s:%g,%g,%g,%g" % r) for r in regions))
-        self.say("commit", ("id", name), ("n", 1), ("x", 0), ("y", 0), ("w", w), ("h", h))
-        self.hear("done", id=name)
+        self.say("commit", ("id", name), ("n", 1), ("x", 0), ("y", 0), ("w", w * scale), ("h", h * scale))
+        if wait:
+            self.hear("done", id=name)
         if parent:
             self.say("attach", ("id", name), ("parent", parent), ("x", 0), ("y", 0), ("align", "below"), ("lift", 0))
         self.say("show", ("id", name))
@@ -156,6 +158,10 @@ class Alone(Session):
             self.assertEqual(p.wait(60), 0)
             until(lambda: name in nodes() and (nodes()[name]["w_m"] > 0.01 or status()["mode"] != "open"), name)  # 3.1: it has no place yet
         return p
+
+    def program_ends(self, name):
+        """The one in this window, and not that of another session on this machine"""
+        subprocess.run(["pkill", "-f", "foot --title %s .*%s" % (name, self.rig.path(name + ".jsonl"))])
 
     def there(self, *names):
         """All of these windows can be seen, and no other one"""
@@ -340,14 +346,15 @@ class Rules(Alone):
         x, y, _, _ = where("bar:one", "move")
         self.drag(x, y, x - 200, y - 60, rest=0.3)
         self.assertEqual(c.hear("moved")["id"], "one")
-        self.assertWall(HEAD, "three", "one", "two")
+        self.assertWall(PIVOT, "three", "one", "two")
         c.say("win", ("id", "one"), ("do", "space"), ("space", 1))
         self.there()
         ctl("view", "look", 10, 0)  # test_32 asks for it: where they looked when they left
         time.sleep(0.4)
         c.say("space", ("id", 1))
         self.there("one", "two", "three")
-        self.assertWall(HEAD, "three", "one", "two")
+        # 3.12: they have been brought to where the user looks now, and the point they face with them
+        self.assertWall(add(HEAD, qrot(euler(10, 0), sub(PIVOT, HEAD))), "three", "one", "two")
         c.say("win", ("id", "one"), ("do", "space"), ("space", 3))
         c.say("space", ("id", 3))
         self.there("one", "two", "three")
@@ -394,6 +401,16 @@ class Rules(Alone):
                 self.assertEqual(len(a), len(b), "%s instead of %s" % (b, a))
                 same = [x == y or abs(float(x) - float(y)) <= 0.002 for x, y in zip(a, b)]
                 self.assertTrue(all(same), "%s instead of %s" % (b, a))
+        # One above the other they come back like that
+        self.c.say("win", ("id", "one"), ("do", "stack"))
+        until(lambda: ["group", "three", "one", "-1", "1"] in [line[:5] for line in kept()], "the file")
+        before, there = self.places(), told()
+        self.again()
+        self.there("one", "two", "three")
+        self.assertEqual(there, told())
+        self.assertSame(before, self.places())
+        self.c.say("win", ("id", "one"), ("do", "row"))
+        self.c.hear("window", id="two", stacked=0)
         self.c.say("set", ("environment", "none"))
         self.c.say("immersion", ("value", 0))
 
@@ -466,7 +483,7 @@ class Rules(Alone):
 
         def ends():
             """as psl-desktopctl does it"""
-            subprocess.run(["pkill", "-f", "foot --title six"])
+            self.program_ends("six")
             subprocess.run(["swaymsg", "output %s unplug" % output], stdout=subprocess.DEVNULL)
         for name in "one", "two":
             self.c.say("win", ("id", name), ("do", "join"), ("with", "six"))
@@ -486,9 +503,8 @@ class Rules(Alone):
     def test_40_locked(self):
         """6.8: from the next picture on there is nothing of the windows and of the panels, also after a new start"""
         c = self.c
-        before = self.places("one", "two", "three")  # 3.4: they step back behind the tasks
         c.panel("dock", "dock", 420, 148, (40, 40, 40, 255))
-        before = self.places("one", "two", "three")  # now: they step back when the tasks come up (3.4)
+        before = self.places("one", "two", "three")  # 3.4: they step back behind the tasks
         c.panel("tasks", "tasks", 560, 733, (40, 60, 40, 255))
         until(lambda: seen("tasks"), "the tasks")
         c.say("mode", ("name", "shut"))
@@ -541,7 +557,7 @@ class Rules(Alone):
         self.there("one", "two", "three", "five")
         self.assertSame(before, self.places("one", "two", "three"))
         self.assertTrue(until(lambda: next((n for n in nodes().values() if n.get("focus")), None), "a window with the focus"))
-        subprocess.run(["pkill", "-f", "foot --title five"])
+        self.program_ends("five")
         self.c.say("win", ("id", "five"), ("do", "min"))
 
     def test_41_taken_off(self):
@@ -986,7 +1002,7 @@ class Kept(Alone):
         until(lambda: "\ngroup three one -1 " in self.kept("shell-state"), "the file", 6)
 
         def reap():
-            subprocess.run(["pkill", "-f", "foot --title one"])
+            self.program_ends("one")
             self.rig.run("reap", "psl-desktopctl", "reap", "one", wait=True)  # it says that psl-spaced is not there
         self.again(meanwhile=reap)
         self.there("two", "three")
@@ -1010,6 +1026,26 @@ class Kept(Alone):
         for name, output in outputs.items():
             self.assertTrue(ctl("attach", name, output).startswith("OK"))
         self.there("one", "two", "three")
+
+    def test_22_the_windows_are_first(self):
+        """8.9: psl-shell is let in when the windows of the last run stand where they were. One that came up later would close the
+        panel that it shows again (3.4)"""
+        def at_the_door():  # from the first moment on
+            try:
+                return Stand()
+            except (FileNotFoundError, ConnectionRefusedError):
+                return None
+        for _ in range(3):
+            drawn()
+            self.rig.kill("spaced")
+            self.c.s.close()
+            self.rig.start("spaced", SPACED)
+            type(self).c = until(at_the_door, "psl-spaced", every=0.001)
+            self.c.panel("library", "library", 600, 400, (90, 90, 90, 255), wait=False)
+            self.there("one", "two", "three")
+            drawn()
+            self.assertTrue(seen("library"))
+        self.c.say("drop", ("id", "library"))
 
     def test_30_worn_again_in_time(self):
         """6.9: both of it was said while the picture stood still, and is heard only when it is late"""
@@ -1062,6 +1098,15 @@ class Kept(Alone):
             c.say("space", ("id", space))
             until(lambda: self.content(*looks) == set(want.split()), "a picture with nothing but %s in it" % (want or "the room"))
 
+    def test_51_the_widest_dock(self):
+        """8.4: there is a swapchain for it from the beginning, with its grip and all the applications that fit in it (9.2)"""
+        self.addCleanup(self.c.say, "drop", ("id", "dock"))
+        colour = (200, 40, 200)
+        self.c.panel("dock", "dock", 1428, 292, colour[::-1] + (255,), scale=int(self.c.hello["scale"]))
+        until(lambda: "dock" in self.content(("dock", colour)), "its picture")  # only then it has one
+        with open(self.rig.path("spaced.log"), errors="replace") as f:
+            self.assertNotIn(" for dock: a swapchain", f.read())
+
     def test_60_windows_that_nobody_sees(self):
         """8.4: they take no swapchain from the others, and none is made for them before somebody sees them"""
         def log(text):
@@ -1104,6 +1149,32 @@ class Kept(Alone):
             self.c.s.close()
             type(self).c = Stand()
             self.assertEqual([m["id"] for m in self.c.quiet("window") if m["id"] in order], order)
+
+    def test_71_large_windows(self):
+        """8.4: one that does not fit into 2048 x 1536 gets a swapchain in which the largest fits, and keeps it when it gets smaller"""
+        def log(text):
+            with open(self.rig.path("spaced.log"), errors="replace") as f:
+                return re.findall(text, f.read())
+
+        def made():
+            return log(r"made for (\S+): a swapchain of (\S+)")
+        large = "2700x1800"
+        before = made()
+        self.c.forget()
+        self.open("wide", 2100, 900)
+        output = self.c.hear("window", id="wide")["output"]
+        until(lambda: made() == before + [("wide", large)], "one for the largest")
+        for size in (2700, 1800), (640, 400), (400, 1600), (640, 400):
+            subprocess.run(["swaymsg", "output %s mode %dx%d" % (output, *size)], stdout=subprocess.DEVNULL)
+            until(lambda: (nodes()["wide"]["w"], nodes()["wide"]["h"]) == size, "%d x %d" % size)
+        self.open("high", 400, 1540)  # the first one belongs to the other window, however small that is
+        until(lambda: made() == before + [("wide", large), ("high", large)], "another one")
+        here = [n["id"] for n in nodes().values() if n["kind"] == "window" and n["space"] == 1 and not n["min"]]
+        self.again()  # what is large in this moment has one from the beginning
+        self.there(*here)
+        count = [int(n) for n in log(r"shell: (\d+) swapchains")]
+        self.assertEqual(count[-1] - count[0], max(0, len(here) - 1 - 4) + 1)
+        self.assertEqual(made(), before + [("wide", large), ("high", large)])
 
 
 if __name__ == "__main__":

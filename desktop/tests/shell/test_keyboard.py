@@ -7,12 +7,12 @@ about its windows.
 
 Contract: desktop/docs/05-shell.md 3.8, 4, 9.7, 9.8.
 """
-import fcntl, mmap, os, random, re, select, shutil, socket, struct, sys, tempfile, termios, time, unittest
+import fcntl, mmap, os, random, re, select, shutil, signal, socket, struct, sys, tempfile, termios, time, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from fakepinyin import MARKS, WORDS, Pinyin
-from fakespaced import Shell
+from fakespaced import Patience, Shell
 from fakesway import FakeSway
 
 EXE = os.environ.get("PSL_SHELL") or shutil.which("psl-shell") or "/usr/lib/psl-desktop/psl-shell"
@@ -81,8 +81,12 @@ class FakeCompositor:
         self.got, self.lost, self.raw, self.faults = [], [], [], []
         self.preedit, self.preedits = None, []  # the last one, and all of them
         self.meanwhile = []  # what the application does while text is on its way: one of these for every text
+        self.behind, self.kept = [], {}  # so many texts come just when it says something: it takes them with the next one, as foot does
         self.conn = self.im = self.field = self.grab = self.bar = None
         self.active, self.kind = False, (0, 0)
+        self.cursor = 0, 0  # and where the selection begins, in bytes. A test may change it without telling psl-shell
+        self.asked = 0  # so many times a new input method has come while a field had the focus: the application says it all again
+        self.slow = False  # or it does not, before the test calls answer()
         self.real_keymap, self.real_down, self.real_mods = None, set(), (0, 0, 0, 0)
         self.mods = 0  # as the application knows them
         self.repeat = 25, 600
@@ -102,6 +106,7 @@ class FakeCompositor:
         if self.conn:
             self.conn.close()
         self.conn = self.im = self.grab = self.bar = None
+        self.active = False
 
     def flush(self):
         out, fds, self.out, self.out_fds = self.out, self.out_fds, b"", []
@@ -186,7 +191,10 @@ class FakeCompositor:
             if self.taken:
                 self.event(v[1], 6)
             else:
-                self.im, self.serial, self.active = v[1], 0, False
+                again, self.im, self.serial, self.active = self.active, v[1], 0, False
+                self.asked += again
+                if again and not self.slow:
+                    self.answer()
         elif what == ("zwp_input_method_v2", 3):
             self.on_commit(v[0])
         elif what == ("zwp_input_method_v2", 4):
@@ -209,6 +217,8 @@ class FakeCompositor:
         elif what == ("wl_surface", 6):
             self.on_picture(self.surfaces[id])
         elif what != ("wl_surface", 2):  # damage
+            if what == ("zwp_input_method_v2", 6) and (self.grab or self.popup):
+                self.faults.append("the input method goes before what belongs to it")
             if what in (("zwp_virtual_keyboard_v1", 3), ("zwp_input_method_v2", 6), ("zwp_input_method_manager_v2", 1),
                         ("zwp_input_popup_surface_v2", 0), ("zwp_input_method_keyboard_grab_v2", 0), ("wl_shm_pool", 1),
                         ("wl_surface", 0), ("wl_buffer", 0)):  # it is not needed any more
@@ -255,13 +265,21 @@ class FakeCompositor:
         if serial != self.serial or not self.active:
             self.lost.append(words)
             return
-        self.preedit = new.get("preedit")
+        if self.behind:
+            self.kept.update(new)
+            self.behind[0] -= 1
+            if not self.behind[0]:
+                self.behind.pop(0)
+                self.done()
+            return
+        new, self.kept = {**self.kept, **new}, {}
+        words, before, self.preedit = new.get("text"), self.preedit, new.get("preedit")
         self.preedits.append(self.preedit)
         if words is not None:
             self.got.append((words,))
             if self.field is not None:
                 self.say(self.field + words)
-        elif self.field is not None:
+        elif self.field is not None and self.preedit != before:
             self.done()  # it says where its cursor is
 
     def on_picture(self, buffer):
@@ -279,13 +297,14 @@ class FakeCompositor:
 
     # ---- the application
 
-    def say(self, field, cursor=None):
+    def say(self, field, cursor=None, anchor=None):
         """The text in the field is this; None: it does not tell."""
         self.field = field
         if field is not None:
             size = len(field if isinstance(field, bytes) else field.encode())
             cursor = size if cursor is None else cursor
-            self.event(self.im, 2, text(field) + u(cursor, cursor))
+            self.cursor = cursor, cursor if anchor is None else anchor
+            self.event(self.im, 2, text(field) + u(*self.cursor))
             self.event(self.im, 3, u(0))
         self.event(self.im, 4, u(*self.kind))
         self.done()
@@ -300,6 +319,15 @@ class FakeCompositor:
         self.event(self.im, 1)
         if done:
             self.done()
+
+    def answer(self):
+        """There is a new input method: the application leaves its field and enters it again. GTK 3 does it like that."""
+        self.event(self.im, 1)
+        self.event(self.im, 3, u(1))
+        self.done()
+        self.active, self.preedit = True, None
+        self.event(self.im, 0)
+        self.say(self.field, *self.cursor)
 
     # ---- the real keyboard. As sway does it: its keys go into the grab when there is one, and a key is let go where it was
     # pressed
@@ -392,7 +420,7 @@ class Both(Shell):
                     pids += map(int, f.read().split())
             except (FileNotFoundError, ProcessLookupError):
                 continue  # it has just ended
-            if "\nState:\tS" not in status:
+            if not re.search("\nState:\t[ST]", status):  # T: a test makes it stand still
                 return None
             times.append((pid, re.search(r"voluntary_ctxt_switches:\t(\d+)", status)[1]))
         return times
@@ -444,6 +472,11 @@ class Case(unittest.TestCase):
         self.s.start()
         self.s.wait(lambda: self.comp.keymap and (self.taken or self.comp.im), text="it is a client of the compositor")
         self.drawn()
+        # On a slow machine the library opens by itself before psl-shell has heard of the window (10.1), and the keyboard makes room.
+        self.s.wait(lambda: self.s.mode in ("shut", "setup") or self.s.shown("bar:app"), text="it knows the window")
+        if self.s.shown("library"):
+            self.s.cmd("close library")
+            self.s.wait_hidden("library")
 
     def compositor(self):
         """There is a new one."""
@@ -559,10 +592,13 @@ class Keys(Case):
             for i, a in enumerate(keys):
                 for b in keys[i + 1:]:
                     self.assertFalse(a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h, (layer, a.name, b.name))
-            for name, kind in ("move", "move"), ("hide", "button"):
-                r = self.regions[name]
-                self.assertEqual((r.kind, r.y, r.h), (kind, KEYS_END, HEIGHT - KEYS_END))
+            strip = [self.regions[name] for name in ("settings", "text", "move", "hide")]
+            self.assertEqual([r.kind for r in strip], ["button", "area", "move", "button"])
+            for r, next in zip(strip, strip[1:] + [None]):
+                self.assertEqual((r.y, r.h), (KEYS_END, HEIGHT - KEYS_END))
                 self.assertGreaterEqual(r.w, 56)
+                self.assertLessEqual(r.x + r.w, next.x if next else WIDTH, r.name)
+            self.assertEqual(strip[0].mid[0], WIDTH - strip[-1].mid[0], "one opposite the other")
         self.assertNotIn("key:language", self.regions)  # there is no psl-pinyin
 
     def test_layers(self):
@@ -631,16 +667,24 @@ class Keys(Case):
         self.typed("C-\\")
 
     def test_repeat(self):
+        """The first time after half a second, and then ten times a second (9.8)"""
         for name, stroke in ("backspace", "Backspace"), ("left", "Left"):
+            before = time.monotonic()
             where = self.press(name)
-            self.s.pump(0.3)
-            self.assertEqual(self.comp.got, [], "not yet")
-            self.s.pump(1.2)  # 0.5 s and then 12 a second: 13 are due
+            self.s.settle()
+            times, start = [], time.monotonic()  # psl-shell has seen it go down between the two, also when it had other things to do
+            while len(times) < 21:
+                self.s.pump(0.005)
+                times += [time.monotonic() - start] * (len(self.comp.got) - len(times))
+                self.assertLess(time.monotonic() - start, 5, times)
             self.s.send("long", *where)
             self.s.send("up", *where, ("long", 1))
             self.s.settle()
             n = len(self.comp.got)
-            self.assertIn(n, range(8, 15))
+            self.assertLess(times[0], 0.65, times)
+            self.assertGreaterEqual(times[0] + start - before, 0.49)
+            self.assertGreaterEqual(times[20] + start - before, 2.47)
+            self.assertLess(times[20] - times[0], 2.35, times)
             self.s.pump(0.4)
             self.typed(*[stroke] * n)
         # Let go before it repeats: once.
@@ -662,19 +706,36 @@ class Keys(Case):
             else:
                 self.s.sock.close()
                 self.s.accept()
+                self.s.wait_shown("keyboard")  # by itself: "keyboard" would put it away again
             self.s.pump(0.8)
             self.assertEqual(self.comp.got, [], end)
             if not self.up:
                 self.call()
 
+    def test_let_go_while_psl_shell_is_busy(self):
+        """A held key has come once. When the time comes for the second one, that it has been let go is waiting to be read."""
+        for name, stroke in ("backspace", "Backspace"), ("left", "Left"):
+            quick = False
+            while not quick:  # else the machine has been so slow that the second one may have come before
+                self.comp.got = []
+                where = self.press(name)
+                start = time.monotonic()
+                self.s.wait(lambda: self.comp.got, text="it comes by itself")
+                self.s.proc.send_signal(signal.SIGSTOP)
+                quick = time.monotonic() - start < 0.59
+                self.let_go(where)
+                time.sleep(0.3)
+                self.s.proc.send_signal(signal.SIGCONT)
+                self.s.pump(0.4)
+            self.typed(stroke)
+
     def test_shift_and_repeat(self):
         """Shift counts for all of it: the selection grows."""
         self.key("shift")
         where = self.press("left")
-        self.s.pump(0.9)
+        self.s.wait(lambda: len(self.comp.got) > 2, text="it repeats")
         self.let_go(where)
         self.s.settle()
-        self.assertGreaterEqual(len(self.comp.got), 3)
         self.assertEqual(set(self.comp.got), {"S-Left"})
         self.comp.got = []
         self.key("a")
@@ -742,40 +803,254 @@ class Keys(Case):
         self.assertTrue(self.up)
 
     def test_control_centre(self):
-        """It shows whether the keyboard is there, also when that changes while it is open."""
+        """It takes the place of the keyboard, and shows whether that is there, also when that changes while it is open."""
         self.s.cmd("open control")
         self.s.wait_shown("control")
+        self.assertFalse(self.up)
+        off = self.look_of("keyboard", "control")
+        self.call()
         on = self.look_of("keyboard", "control")
+        self.assertNotEqual(on, off)
         self.s.click("keyboard", "hide")
         self.s.wait_hidden("keyboard")
-        self.assertNotEqual(self.look_of("keyboard", "control"), on)
-        self.call()
-        self.assertEqual(self.look_of("keyboard", "control"), on)
+        self.assertEqual(self.look_of("keyboard", "control"), off)
+
+    def conf(self, key):
+        """What the file with the settings says"""
+        try:
+            with open(os.path.join(self.s.dir, "config/psl-desktop/shell.conf")) as f:
+                return next((line.split("=")[1].strip() for line in f if line.startswith(key + "=")), None)
+        except FileNotFoundError:
+            return None
+
+    def test_distance(self):
+        """How far away the user has put it is kept, but not that it was far away (3.8). psl-spaced gets it with the settings."""
+        self.assertEqual(self.s.settings["keyboard_distance"], "0.45")
+        for told, kept in ("0.62", "0.62"), ("1.4", "1"), ("0.3", "0.3"), ("0.7", "0.7"), ("0.2", "0.3"), ("0.45", None):
+            self.s.send("moved", ("id", "keyboard"), ("distance", told))
+            self.s.wait(lambda: self.conf("keyboard_distance") == kept, text="it is kept that it was at %s" % told)
+            self.assertEqual(float(self.s.settings["keyboard_distance"]), float(kept or 0.45))  # that is not in the file
+        # Something else has been moved, or it is where it was.
+        n = len(self.s.sent("set"))
+        for m in (("id", "app"), ("distance", "0.8")), (("id", "dock"), ("distance", "0.8")), (("id", "keyboard"),), \
+                (("id", "keyboard"), ("distance", "0.45")), (("id", "keyboard"), ("distance", "far")):
+            self.s.send("moved", *m)
+        self.s.pump(0.7)
+        self.assertEqual((len(self.s.sent("set")), self.conf("keyboard_distance")), (n, None))
+
+    def test_no_settings(self):
+        """They are not installed: it says so, and nothing else happens."""
+        self.s.click("keyboard", "settings")
+        self.s.wait_shown("toast")
+        self.assertTrue(self.up)
+        self.assertEqual(self.s.sent("expect"), [])
+        self.assertFalse(os.path.exists(os.path.join(self.s.dir, "psl-desktop/settings-page")))
+
+
+class ByHand(Case):
+    """Somebody has written into the file with the settings."""
+
+    def begin(self):
+        os.makedirs(os.path.join(self.s.dir, "config/psl-desktop"))
+        with open(os.path.join(self.s.dir, "config/psl-desktop/shell.conf"), "w") as f:
+            f.write("keyboard_distance=1.3\n")
+        super().begin()
+
+    def test_distance(self):
+        """The keyboard opens 0.30 to 1.0 m away. What is nearer or farther counts as that (3.8), what is no number as nothing."""
+        self.assertEqual(float(self.s.settings["keyboard_distance"]), 1)
+        for said, told in ("0.1", 0.3), ("0.8", 0.8), ("far", 0.8), ("-2", 0.3), ("nan", 0.3), ("7", 1), ("inf", 1), ("0.45", 0.45), \
+                ("1 m", 0.45):
+            self.s.cmd("set keyboard_distance " + said)
+            self.s.settle()
+            self.assertEqual(float(self.s.settings["keyboard_distance"]), told, said)
+
+
+class WithSettings(Case):
+    def begin(self):
+        os.makedirs(os.path.join(self.dir, "applications"))
+        with open(os.path.join(self.dir, "applications/psl-settings.desktop"), "w") as f:
+            f.write("[Desktop Entry]\nType=Application\nName=Settings\nExec=true\n")
+        super().begin()
+
+    def test_settings(self):
+        """The sign opposite the one that puts it away: the settings open in front of the user at the page of the keyboard, which
+        makes room for them. It is put away as with the other one."""
+        self.comp.enter("text")
+        self.s.wait_shown("keyboard")
+        self.s.click("keyboard", "settings")
+        self.s.wait_hidden("keyboard")
+        self.assertNotIn("now", self.s.sent("hide", id="keyboard")[-1], "it fades out")
+        self.assertEqual([m["id"] for m in self.s.sent("expect")], ["psl-settings"])
+        self.assertNotIn("from", self.s.sent("expect")[0])
+        with open(os.path.join(self.s.dir, "psl-desktop/settings-page")) as f:
+            self.assertEqual(f.read().split(), ["keyboard"])
+        self.comp.leave()
+        self.s.settle()
+        self.comp.enter("text")
+        self.s.pump(0.3)
+        self.assertFalse(self.up)
 
 
 class Fields(Case):
     """With a text field that has the focus."""
 
     def test_comes_and_goes(self):
+        """Soon after the field has been left it is not there any more. It fades out only when the user puts it away."""
         self.assertFalse(self.up)
         self.comp.enter("some text")
         self.s.wait_shown("keyboard")
+        start = time.monotonic()
         self.comp.leave()
         self.s.wait_hidden("keyboard")
+        self.assertGreater(time.monotonic() - start, 0.14)
+        self.assertLess(time.monotonic() - start, 0.27)
+        self.assertEqual(self.s.sent("hide", id="keyboard")[-1].get("now"), "1")
+        for put_away in lambda: self.s.click("keyboard", "hide"), lambda: self.s.cmd("keyboard"):
+            self.comp.enter("some text")
+            self.s.wait_shown("keyboard")
+            put_away()
+            self.s.wait_hidden("keyboard")
+            self.assertNotIn("now", self.s.sent("hide", id="keyboard")[-1])
+            self.comp.leave()
+            self.comp.enter("other")
+            self.s.wait_shown("keyboard")
+            self.comp.leave()
+            self.s.wait_hidden("keyboard")
         # From field to field it stays.
         self.comp.enter()
         self.s.wait_shown("keyboard")
-        hides = len(self.s.sent("hide", id="keyboard"))
         for _ in range(3):
+            quick = False
+            while not quick:  # else the machine has been so slow that the keyboard may have gone before
+                hides, start = len(self.s.sent("hide", id="keyboard")), time.monotonic()
+                self.comp.leave()
+                self.s.settle()
+                self.comp.enter()
+                self.comp.flush()
+                quick = time.monotonic() - start < 0.1
+                self.s.pump(0.4)
+            self.assertEqual(len(self.s.sent("hide", id="keyboard")), hides)
+
+    def test_the_next_field_while_psl_shell_is_busy(self):
+        """It has come in time, but is read later than that. The keyboard stays all the same."""
+        quick = False
+        while not quick:  # else the machine has been so slow that the keyboard may have gone before
+            self.comp.enter("some text")
+            self.s.wait_shown("keyboard")
+            self.s.settle()
+            hides, start = len(self.s.sent("hide", id="keyboard")), time.monotonic()
             self.comp.leave()
             self.s.settle()
-            self.comp.enter()
-            self.s.pump(0.4)
+            self.s.proc.send_signal(signal.SIGSTOP)
+            quick = time.monotonic() - start < 0.1
+            self.comp.enter("other")
+            self.comp.flush()
+            time.sleep(0.3)
+            self.s.proc.send_signal(signal.SIGCONT)
+            self.s.settle()
+        self.assertTrue(self.up)
         self.assertEqual(len(self.s.sent("hide", id="keyboard")), hides)
+
+    def test_a_panel_opens(self):
+        """It takes the place of the keyboard (3.4), which does not come back by itself when the panel closes."""
+        self.comp.enter("some text")
+        self.s.wait_shown("keyboard")
+        hides = len(self.s.sent("hide", id="keyboard"))
+        self.s.cmd("open notes")
+        self.s.wait_shown("notes")
+        self.assertFalse(self.up)
+        self.s.cmd("close notes")
+        self.s.wait_hidden("notes")
+        self.s.pump(0.5)
+        self.assertFalse(self.up)
+        self.comp.leave()
+        self.s.settle()
+        self.comp.enter("some text")  # as after the user has put it away
+        self.s.pump(0.4)
+        self.assertFalse(self.up)
+        self.assertEqual(len(self.s.sent("hide", id="keyboard")), hides, "psl-spaced has done it")
+        self.s.tap("app", 300, 200)
+        self.comp.say("some text")
+        self.s.wait_shown("keyboard")
+        # When it had been called it is the same.
+        self.s.cmd("keyboard")
+        self.s.wait_hidden("keyboard")
+        self.call()
+        self.s.home()
+        self.s.wait_shown("library")
+        self.assertFalse(self.up)
+        self.s.home()
+        self.s.wait_hidden("library")
+        self.s.pump(0.4)
+        self.assertFalse(self.up)
+
+    def test_a_panel_is_quicker(self):
+        """The user opens a panel just when a window has come up, before the cursor is in the field of it: the keyboard makes room (3.4),
+        whichever of the two was asked for first. It does not come when the panel closes, but when the field is clicked."""
+        texts = iter(range(100))
+
+        def opened(panel, *steps):
+            text = "text %d" % next(texts)
+            for step in steps:
+                {"panel": lambda: self.s.cmd("open " + panel), "there": lambda: self.s.wait_shown(panel),
+                 "field": lambda: self.comp.enter(text)}[step]()
+            self.s.wait_shown(panel)
+            self.s.pump(0.4)
+            self.assertFalse(self.up)
+            self.assertTrue(self.s.shown(panel))
+            self.s.cmd("close " + panel)
+            self.s.wait_hidden(panel)
+            self.s.pump(0.3)
+            self.assertFalse(self.up)
+            self.s.tap("app", 300, 200)
+            self.comp.say(text)
+            self.s.wait_shown("keyboard")
+            self.comp.leave()
+            self.s.wait_hidden("keyboard")
+        for panel in "library", "control", "tasks", "notes", "spaces":
+            for steps in ("panel", "there", "field"), ("panel", "field"), ("field", "panel"):
+                with self.subTest(panel=panel, steps=steps):
+                    opened(panel, *steps)
+
+    def comes_up(self, new):
+        """psl-spaced tells of a window when it comes up. It has the focus from then on, and both are told in one go"""
+        self.s.busy = True
+        for id in [w["id"] for w in self.s.windows.values() if w["focus"]]:
+            self.s.window(id, focus=0)
+        self.s.window(new)
+        self.s.busy = False
+
+    def test_quicker_than_its_window(self):
+        """An application has its cursor in a field before psl-spaced knows of its window: the field belongs to that all the same,
+        not to the window that has the focus until then."""
+        for panel in None, "library":
+            with self.subTest(panel=panel):
+                new = "new" + (panel or "")
+                if panel:
+                    self.s.cmd("open " + panel)
+                    self.s.wait_shown(panel)
+                self.comp.enter(None, TERMINAL)
+                if panel:
+                    self.s.settle()
+                    self.assertFalse(self.up)
+                    self.s.hide(panel, "window")
+                else:
+                    self.s.wait_shown("keyboard")
+                self.comes_up(new)
+                self.s.settle()
+                self.s.wait_shown("keyboard")
+                self.s.click("keyboard", "hide")
+                self.s.wait_hidden("keyboard")
+                self.s.tap(new, 300, 200)
+                self.s.wait_shown("keyboard")
+                self.comp.leave()
+                self.s.wait_hidden("keyboard")
 
     def test_only_when_asked(self):
         """keyboard=asked: somebody has a real one. Called, it stays until it is put away."""
         self.s.cmd("set keyboard asked")
+        self.s.settle()
         self.comp.enter("some text")
         self.s.pump(0.4)
         self.assertFalse(self.up)
@@ -789,7 +1064,9 @@ class Fields(Case):
         self.s.pump(0.4)
         self.assertFalse(self.up)
         self.comp.leave()
-        self.s.cmd("set keyboard auto")
+        self.s.settle()
+        self.s.cmd("set keyboard auto")  # psl-shell asks where the cursor is, if there is one
+        self.s.settle()
         self.comp.enter("third")
         self.s.wait_shown("keyboard")
 
@@ -828,17 +1105,17 @@ class Fields(Case):
             self.assertEqual(self.told()[-1], "1")
             self.unplug("event7")
             self.s.wait(lambda: self.told()[-1] == "0", text="psl-spaced is told that it is gone")
+            self.s.settle()  # psl-shell asks where the cursor is
             self.comp.leave()
             self.s.settle()
             self.comp.enter("third text " + bus)
             self.s.wait_shown("keyboard")
 
     def test_menu_of_a_window(self):
-        """The window gets the focus with its bar, and its field calls the keyboard, which begins right below the bar: the menu
-        that has just opened there goes above it, and stays there."""
+        """The keyboard comes when it is there already, and begins right below the bar: the menu goes above it, and stays there."""
         self.s.wait_shown("bar:app")
         self.s.click("bar:app", "move")
-        self.assertEqual(self.s.wait_shown("menu").at[1:3], (80, "below"))
+        self.assertEqual(self.s.wait_shown("menu").at[1:3], (107, "below"))
         self.comp.enter("some text")
         self.s.wait_shown("keyboard")
         self.s.wait(lambda: self.s.panels["menu"].at[1:3] == (24, "above"), text="the menu is above the bar")
@@ -849,6 +1126,17 @@ class Fields(Case):
 
     def test_put_away(self):
         """Then it comes by itself only in another field."""
+        self.comp.enter("zero")
+        self.s.wait_shown("keyboard")
+        for _ in range(2):  # the second time there is nothing to be closed
+            self.s.cmd("close keyboard")
+            self.s.wait_hidden("keyboard")
+            self.comp.leave()
+            self.s.settle()
+            self.comp.enter("zero")
+            self.s.pump(0.2)
+            self.assertFalse(self.up, "the same field")
+        self.comp.leave()
         self.comp.enter("one")
         self.s.wait_shown("keyboard")
         self.s.click("keyboard", "hide")
@@ -882,6 +1170,47 @@ class Fields(Case):
             self.comp.leave()
             self.comp.enter("other")
             self.s.wait_shown("keyboard")
+
+    def test_the_next_window(self):
+        """An application that is opened again gets the name that its window had (10.3). What is in it is another field, however alike
+        they look: the keyboard comes, although it has been put away in the one before."""
+        def by_a_panel():
+            self.s.cmd("open notes")
+            self.s.wait_shown("notes")
+            self.s.cmd("close notes")
+            self.s.wait_hidden("notes")
+
+        def opened():
+            self.s.window("app", focus=1)
+            self.comp.enter(None, TERMINAL)
+            self.s.wait_shown("keyboard")
+        opened()
+        self.s.window("other", focus=0)
+        for put_away in lambda: self.s.click("keyboard", "hide"), by_a_panel:
+            for other in False, True:  # it has the focus next
+                for first in self.comp.leave, lambda: self.s.gone("app"):
+                    with self.subTest(put_away=put_away, other=other, first=first):
+                        put_away()
+                        self.s.wait_hidden("keyboard")
+                        first()
+                        if other:
+                            self.s.window("other", focus=1)
+                        self.s.settle()
+                        (self.comp.leave if "app" not in self.s.windows else lambda: self.s.gone("app"))()
+                        self.s.settle()
+                        self.s.window("other", focus=0)
+                        opened()
+
+    def test_the_button_when_it_has_just_gone(self):
+        """It goes with its field while the click on its button is on the way: that does not bring it back."""
+        self.comp.enter("some text")
+        self.s.wait_shown("keyboard")
+        _, where = self.s._press("keyboard", "hide")
+        self.comp.leave()
+        self.s.wait_hidden("keyboard")
+        self.s.send("click", *where)
+        self.s.pump(0.5)
+        self.assertFalse(self.up)
 
     def test_same_field_again(self):
         """Applications enter the field they are in once more, without leaving it: nothing changes."""
@@ -935,8 +1264,9 @@ class Fields(Case):
         self.comp.enter("")
         self.s.wait_shown("keyboard")
         words = "Hello, world: 42"
-        self.by_hand(words)
-        self.typed(*[(c,) for c in words])
+        for c in words:  # one at a time: what is typed while another one is on its way comes in one piece
+            self.by_hand(c)
+            self.typed((c,))
         self.assertEqual(self.comp.field, words)
         # What is not text goes there as keys.
         self.key("backspace", "enter", "left", "ctrl", "a", "tab")
@@ -1045,6 +1375,1032 @@ class Fields(Case):
         self.assertTrue(self.up)
         self.key("a")
         self.typed(("a",))
+
+
+class Sway:
+    """In front of a Case: sway is there as well."""
+
+    def begin(self):
+        path = self.s.env["SWAYSOCK"] = os.path.join(self.dir, "sway")
+        self.sway = FakeSway(path)
+        self.addCleanup(self.sway.stop)
+        self.sway.add("app", "app", "The window")
+        super().begin()
+        self.s.wait(lambda: self.sway.listeners, text="it listens to sway")
+
+
+class Held(Sway, Case):
+    """Backspace is held, and something else comes to the front: there it deletes nothing (9.8). The same with a real keyboard."""
+
+    def other_window(self):
+        front = "other" if self.s.windows["app"]["focus"] else "app"
+        self.s.window("app" if front == "other" else "other", focus=0)
+        self.s.window(front, focus=1)
+
+    def dialog(self):
+        """It opens or closes."""
+        self.sway.dialog("app")
+
+    def test_somewhere_else(self):
+        self.call()
+        for begun in False, True:
+            for what in self.other_window, self.other_window, self.dialog, self.dialog:
+                where = self.press("backspace")
+                if begun:
+                    self.s.wait(lambda: len(self.comp.got) > 1, 2, "it repeats")
+                else:
+                    self.s.pump(0.1)
+                what()
+                self.s.settle()
+                self.assertEqual(bool(self.comp.got), begun)
+                self.comp.got = []
+                self.s.pump(0.7)
+                self.s.send("long", *where)
+                self.s.send("up", *where, ("long", 1))
+                self.typed()
+                self.key("backspace")
+                self.typed("Backspace")
+
+
+class Clicking(Case):
+    """The user has put the keyboard away."""
+
+    def field(self, words="some text", purpose=0, hint=0):
+        """It has the focus, and the keyboard has been put away in it."""
+        if self.comp.active:
+            self.comp.leave()
+        self.comp.enter(words, purpose, hint)
+        self.s.wait_shown("keyboard")
+        self.s.settle()  # it may be there since the field before this one
+        self.put_away()
+
+    def put_away(self):
+        self.s.click("keyboard", "hide")
+        self.s.wait_hidden("keyboard")
+        self.s.settle()
+        self.comp.asked = 0
+
+    def queued(self):
+        """So long psl-shell and this program have had something to do and got no processor, in seconds"""
+        waited = 0
+        for pid in os.getpid(), self.s.proc.pid:
+            try:
+                with open("/proc/%d/schedstat" % pid) as f:
+                    waited += int(f.read().split()[1])
+            except FileNotFoundError:
+                pass  # not every kernel counts it
+        return waited / 1e9
+
+    def click(self, window="app"):
+        self.at, self.waited = time.monotonic(), self.queued()
+        self.s.tap(window, 300, 200)
+
+    def comes(self, first, last):
+        """Not sooner and not later after the click. When the machine stands still or has other things to do, that does not count as
+        being late."""
+        now, still = self.at, 0
+        while not self.up and now - self.at < 30:
+            self.s.pump(0.01)
+            before, now = now, time.monotonic()
+            still += max(0, now - before - 0.05)
+        self.assertTrue(self.up)
+        self.assertGreater(now - self.at, first)
+        self.assertLess(now - self.at - max(still, self.queued() - self.waited), last)
+        self.s.settle()
+        self.assertEqual([w for w in self.comp.lost if w is not None], [])  # pinyin is only said once more
+
+    def stays_away(self):
+        self.s.pump(0.7)
+        self.assertFalse(self.up)
+
+    def asked_twice(self):
+        """Or more often: when the machine is busy, some of the answers are late, and they do not count."""
+        self.assertIn(self.comp.asked, range(2, 10))
+
+
+class Clicks(Clicking):
+    """A click into the text field brings it back, one beside it does not (9.8). What the application says about a click is what
+    GTK 3, Thunar, NetSurf and foot say."""
+
+    def test_told(self):
+        """Where the cursor is already, behind the end of the text and in an empty field the application says the same once more,
+        with the click. It is not asked. Which of the two comes here first does not matter."""
+        for words, purpose, hint in ("some text", 0, 0), ("", 0, 0), ("\u25cf\u25cf\u25cf", PASSWORD, 0xc0):
+            for click_first in True, False:
+                self.field(words, purpose, hint)
+                if click_first:
+                    self.click()
+                self.comp.say(words)
+                self.comp.flush()
+                if not click_first:
+                    self.click()
+                self.comes(0, 0.12)
+                self.assertEqual(self.comp.asked, 0)
+
+    def test_entered(self):
+        """The focus was with something else in the window, a list for instance: the click takes it back to the same field."""
+        self.field()
+        for slowly in False, True:
+            self.comp.leave()
+            self.s.settle()
+            self.click()
+            if slowly:
+                self.s.pump(0.2)
+            self.comp.enter("some text")
+            self.comes(0, 0.35)
+            self.put_away()
+        # When the application enters it by itself, or that late, it was not the click.
+        for clicked in False, True:
+            self.comp.leave()
+            self.s.settle()
+            if clicked:
+                self.click()
+                self.s.pump(0.4)
+            self.comp.enter("some text")
+            self.stays_away()
+
+    def test_moved(self):
+        """Farther away in the text of the same field: GTK 3 says nothing. It is asked where the cursor is now, and that is all
+        that comes of it."""
+        for words, cursor, purpose, hint in ("some text", (2, 2), 0, 0), ("some text", (0, 9), 0, 0), \
+                ("\u25cf\u25cf\u25cf", (3, 3), PASSWORD, 0xc0):  # a word is marked, by two quick clicks for instance
+            self.field(words, purpose, hint)
+            self.click()
+            self.comp.cursor = cursor
+            self.comes(0.14, 0.4)
+            self.assertEqual(self.comp.asked, 1)
+            self.key("a")
+            self.typed(("a",))
+            self.assertEqual(self.comp.lost, [])
+
+    def test_a_panel_opens(self):
+        """The user opens a panel before it is known that the click was for the field: no keyboard beside the panel (3.4), and none
+        when that closes. The next click brings it."""
+        for i, panel in enumerate(("library", "control", "tasks", "notes", "spaces")):
+            self.field()
+            self.click()
+            self.s.cmd("open " + panel)
+            self.s.wait_shown(panel)
+            self.comp.cursor = i, i
+            self.stays_away()
+            self.s.cmd("close " + panel)
+            self.s.wait_hidden(panel)
+            self.stays_away()
+            self.click()
+            self.comp.cursor = 9 - i, 9 - i
+            self.comes(0.14, 0.4)
+
+    def test_a_panel_opens_while_the_fingers_are_closed(self):
+        """The click comes when they open. A pinch that begins later closes the panel first, and then the keyboard comes."""
+        for i, panel in enumerate(("library", "control", "tasks", "notes", "spaces")):
+            self.field()
+            self.s.cmd("open " + panel)
+            self.s.wait_shown(panel)
+            self.click()
+            self.comp.cursor = i, i
+            self.stays_away()
+            self.assertTrue(self.s.shown(panel))
+            self.s.cmd("close " + panel)
+            self.s.wait_hidden(panel)
+            self.stays_away()
+            self.click()
+            self.comp.cursor = 9 - i, 9 - i
+            self.comes(0.14, 0.4)
+
+    def test_moved_before(self):
+        """The cursor has been moved with the keyboard, which the application need not say: that is known before the click."""
+        self.comp.enter("some text")
+        self.s.wait_shown("keyboard")
+        self.comp.cursor = 4, 4
+        self.put_away()
+        self.click()
+        self.stays_away()
+        self.click()
+        self.comp.cursor = 5, 5
+        self.comes(0.14, 0.4)
+
+    def test_another_line(self):
+        """Of a text with several paragraphs the application tells only the one with the cursor."""
+        for words, line, cursor in ("one line", "two lines", 8), ("one line", "one", 3), ("one line", "one li", 6), ("one line", "", 0), \
+                ("", "two lines", 9):
+            self.field(words)
+            self.click()
+            self.comp.field, self.comp.cursor = line, (cursor, cursor)
+            self.comes(0.14, 0.4)
+
+    def test_beside(self):
+        """A button, a word, an empty place: the field keeps the focus, and the application says nothing. It is asked twice for every
+        click, and the field goes on as before."""
+        for words in "some text", "":
+            self.field(words)
+            for _ in range(2):
+                self.comp.asked = 0
+                self.click()
+                self.stays_away()
+                self.asked_twice()
+            self.s.cmd("type b")
+            self.typed(("b",))
+            self.assertEqual(self.comp.lost, [])
+        # A list takes the focus.
+        self.field()
+        self.click()
+        self.comp.leave()
+        self.stays_away()
+        self.assertEqual(self.comp.asked, 0)
+
+    def test_a_button_changes_the_text(self):
+        """As the one of NetSurf does that goes back: another address stands in the field."""
+        self.field("http://one/")
+        self.click()
+        self.comp.say("http://two/")
+        self.stays_away()
+        self.click()
+        self.comp.say("http://two/")
+        self.comes(0, 0.12)
+
+    def test_the_text_changes_and_nobody_says_so(self):
+        """That is how GTK 3 does it. After a new text the cursor is in front of it, and what is added behind the cursor leaves it
+        there; a button that types or deletes moves it by one character. A pinch into that text is still found."""
+        for words, at, new, cursor in ("http://one/", 11, "http://two/", 0), ("http://one/", 0, "http://two/", 0), \
+                ("one two", 3, "one two three", 3), ("one two", 7, "one two three", 7), ("", 0, "7", 1), ("7", 1, "78", 2), \
+                ("78", 2, "7", 1), ("\u4f60", 3, "\u4f60\u597d", 6), ("\u4f60\u597d", 6, "\u4f60", 3):
+            for clicked in True, False:  # that did it, or it has happened before
+                self.comp.enter(words)
+                self.s.wait_shown("keyboard")
+                self.comp.cursor = at, at
+                self.put_away()
+                if clicked:
+                    self.click()
+                self.comp.field, self.comp.cursor = new, (cursor, cursor)
+                if not clicked:
+                    self.click()
+                self.stays_away()
+                self.asked_twice()
+                self.click()
+                self.comp.field, self.comp.cursor = "text \u2014 " + new, (4, 4)
+                self.comes(0.14, 0.4)
+                self.comp.leave()
+                self.s.wait_hidden("keyboard")
+
+    def test_it_comes_by_itself_again(self):
+        """While it did not, the cursor was somewhere else and nobody has asked for it. That is not taken for a pinch."""
+        for begin, end in (lambda: self.plug("event0", "0003", LETTERS), lambda: self.unplug("event0")), \
+                (lambda: self.s.cmd("set keyboard asked"), lambda: self.s.cmd("set keyboard auto")):
+            self.field()
+            begin()
+            self.s.pump(0.5)
+            self.comp.cursor = 2, 2
+            self.comp.asked = 0
+            end()
+            self.s.wait(lambda: self.comp.asked == 1, 2, "it is asked")
+            self.click()
+            self.stays_away()
+            self.click()
+            self.comp.cursor = 3, 3
+            self.comes(0.14, 0.4)
+
+    def test_the_window_gets_the_focus(self):
+        """With the pinch, before the click: then it enters its field again, whatever is clicked."""
+        self.field()
+        for cursor in None, (3, 3):
+            self.comp.leave()
+            self.s.window("app", focus=0)
+            self.s.window("other", focus=1)
+            self.s.settle()
+            self.s.window("other", focus=0)
+            self.s.window("app", focus=1)
+            self.comp.enter("some text")
+            self.s.settle()
+            self.s.pump(0.1)
+            self.assertFalse(self.up)
+            self.click()
+            if cursor:
+                self.comp.cursor = cursor
+                self.comes(0.14, 0.4)
+            else:
+                self.stays_away()
+
+    def test_a_pinch_gives_the_focus(self):
+        """There are two windows with fields, and the keyboard has been put away in the other one. A pinch into this one gives it the
+        focus, and its application enters its field once more: that brings no keyboard, only a pinch into the field does. When the
+        focus comes from the dock, or the cursor goes into another field afterwards, it comes by itself."""
+        def here(pinched):
+            self.s.window("app", focus=0)
+            self.s.window("other", focus=1)
+            self.field(None, TERMINAL)
+            self.comp.leave()
+            self.s.window("other", focus=0)
+            self.s.window("app", focus=1, pinched=pinched)
+            self.comp.enter("some text")
+
+        def another_field():
+            self.comp.leave()
+            self.comp.enter("another text")
+            self.s.wait_shown("keyboard")
+            self.put_away()
+        for cursor in None, (3, 3), None:
+            here(True)
+            self.s.pump(0.2)
+            self.assertFalse(self.up)
+            self.click()
+            if cursor:
+                self.comp.cursor = cursor
+                self.comes(0.14, 0.4)
+                self.put_away()
+            else:
+                self.stays_away()
+            another_field()
+            here(False)
+            self.s.wait_shown("keyboard")
+            self.put_away()
+        here(True)  # the hand holds on, and pulls: there is no click
+        self.s.pump(1.2)
+        self.assertFalse(self.up)
+        another_field()
+
+    def test_the_click_comes_before_the_focus(self):
+        """The same with a quick pinch, or with an application that is busy: it hears of the click and of the focus at once, and enters
+        its field because of the focus after psl-shell has heard of the click. That does not count, what follows it does."""
+        def focus(id, **keys):
+            self.s.window("other" if id == "app" else "app", focus=0)
+            self.s.window(id, focus=1, **keys)
+            self.s.settle()
+            if self.comp.active:
+                self.comp.leave()
+
+        def pinch(words="some text", purpose=0, late=0.0, field=True):
+            """In both windows the keyboard has been put away. field: the cursor was in one when the window lost the focus"""
+            focus("other")
+            self.field(None, TERMINAL)
+            focus("app")
+            self.field(words, purpose)
+            if not field:
+                self.comp.leave()
+                self.s.settle()
+            focus("other")
+            self.field(None, TERMINAL)
+            shown = len(self.s.sent("show", id="keyboard"))
+            focus("app", pinched=True)
+            self.click()
+            self.s.pump(late)
+            self.assertEqual(len(self.s.sent("show", id="keyboard")), shown)
+            self.comp.enter(words, purpose)
+            return shown
+        for late in 0, 0.4:
+            for words in "some text", "":
+                shown = pinch(words, late=late)
+                self.stays_away()
+                self.assertEqual(len(self.s.sent("show", id="keyboard")), shown, "not even for a moment")
+                pinch(words, late=late)
+                self.comp.say(words)  # the click was into the field, where the cursor is
+                self.comes(0, late + 0.12)
+            pinch(late=late)
+            self.comp.cursor = 2, 2  # and somewhere else in it
+            self.comes(0.14, late + 0.45)
+            for then in 0, 0.05:
+                pinch(late=late)
+                self.s.pump(then)
+                self.comp.leave()  # NetSurf does that with every click into a field
+                self.comp.enter("some text")
+                self.comes(0, late + then + 0.12)
+            pinch(None, TERMINAL, late)
+            self.comes(0.14, late + 0.35)
+        pinch(field=False)  # it has put the cursor there with the click
+        self.comes(0, 0.12)
+        pinch()  # what it enters by itself after that is another field
+        self.s.pump(0.45)
+        self.assertFalse(self.up)
+        self.comp.leave()
+        self.comp.enter("another text")
+        self.s.wait_shown("keyboard")
+        focus("other")  # one that is there comes along, and comes again when the application is that slow
+        self.comp.enter(None, TERMINAL)
+        self.s.wait_shown("keyboard")
+        self.s.settle()
+        focus("app", pinched=True)
+        self.click()
+        self.s.wait_hidden("keyboard")
+        self.comp.enter("some text")
+        self.s.wait_shown("keyboard")
+
+    def test_a_pinch_long_ago(self):
+        """It has brought no keyboard, but the user has not put one away either: when the window is called from the dock later, the
+        keyboard comes with its field. As long as the window keeps the focus, no menu that closes brings it."""
+        def go(id, pinched=False):
+            self.comp.leave()
+            self.s.window("app" if id == "other" else "other", focus=0)
+            self.s.window(id, focus=1, pinched=pinched)
+            self.s.settle()
+        self.s.window("app", focus=0)
+        for words in "some text", "another text":
+            go("app", True)
+            self.comp.enter(words)
+            self.s.pump(1.2)
+            self.comp.leave()
+            self.s.pump(0.3)
+            self.comp.enter(words)
+            self.s.pump(0.3)
+            self.assertFalse(self.up)
+            go("other", True)  # there is no field
+            go("app")
+            self.comp.enter(words)
+            self.s.wait_shown("keyboard")
+            self.put_away()  # and that is what counts from now on
+            for pinched in False, True, False:
+                go("other", True)
+                go("app", pinched)
+                self.comp.enter(words)
+                self.s.pump(0.3)
+                self.assertFalse(self.up)
+            go("other", True)
+        go("app", True)
+        self.comp.enter("some text")
+        self.s.pump(0.3)
+        self.click()
+        self.comp.say("some text")
+        self.s.wait_shown("keyboard")
+        self.put_away()  # the pinch had called for it, but now the user has put it away
+        go("other", True)
+        go("app")
+        self.comp.enter("some text")
+        self.s.pump(0.3)
+        self.assertFalse(self.up)
+
+    def test_terminal(self):
+        """It never says anything, and all of it is one field. The same for an application that does not say what is in its fields."""
+        for purpose in TERMINAL, 0:
+            self.field(None, purpose)
+            for _ in range(2):
+                self.click()
+                self.s.pump(0.1)
+                self.assertFalse(self.up, "it may still say something")
+                self.comes(0.14, 0.3)
+                self.assertEqual(self.comp.asked, 0)
+                self.put_away()
+
+    def test_somewhere_else(self):
+        """Another window, or one without a text field"""
+        self.field()
+        self.click("other")
+        self.comp.say("some text")
+        self.stays_away()
+        self.comp.leave()
+        self.s.settle()
+        self.click()
+        self.stays_away()
+        self.assertEqual(self.comp.asked, 0)
+
+    def test_only_when_asked(self):
+        """keyboard=asked: no click brings it, and nobody is asked where the cursor is."""
+        self.s.cmd("set keyboard asked")
+        self.s.settle()
+        self.comp.enter("some text")
+        for told in True, False:
+            self.click()
+            if told:
+                self.comp.say("some text")
+            else:
+                self.comp.cursor = 2, 2
+            self.stays_away()
+        self.assertFalse(self.s.shown("keyboard-call"))
+        self.assertEqual(self.comp.asked, 0)
+
+    def test_it_is_there(self):
+        """Then a click is nothing to think about."""
+        self.comp.enter("some text")
+        self.s.wait_shown("keyboard")
+        self.click()
+        self.s.pump(0.5)
+        self.assertEqual(self.comp.asked, 0)
+        self.assertTrue(self.up)
+
+    def test_slow_application(self):
+        """It says where the cursor is before it has got to the click, and more than once: it is asked again. Also when the text is
+        another one."""
+        for words in "some text", "other text":
+            self.field()
+            self.comp.slow = True
+            self.click()
+            for n in 1, 2, 3:
+                self.s.wait(lambda: self.comp.asked == n, 1, "it is asked")
+                self.s.pump(0.1)
+                self.assertFalse(self.up)
+                self.comp.field, self.comp.cursor = words, ((9, 9) if words == "some text" else (0, 0)) if n < 3 else (1, 1)
+                self.comp.answer()
+            self.comes(0.5, 1.2)
+            self.comp.slow = False
+
+    def test_the_answer_comes_before_the_click(self):
+        """An application that was busy reads the click and the question in one go. GTK 3 answers first, quickly or not, and gets to
+        the click only then: it says its field once more, or moves the cursor and says nothing."""
+        for words, farther in ("", False), ("some text", False), ("some text", True):
+            for pause in 0, 0.1:
+                self.field(words)
+                self.comp.slow = True
+                self.click()
+                self.s.wait(lambda: self.comp.asked == 1, 1, "it is asked")
+                self.s.pump(pause)
+                self.comp.answer()
+                if farther:
+                    self.comp.cursor = 3, 3
+                    self.comp.slow = False
+                else:
+                    self.comp.say(words)
+                self.comes(0.14, 0.6)
+                self.assertGreater(self.comp.asked, farther)
+                self.comp.slow = False
+
+    def test_psl_shell_is_busy(self):
+        """When the time comes to ask the application, what it has said about the click is waiting to be read. It would be lost."""
+        for words in "", "some text":
+            self.field(words)
+            self.click()
+            self.s.settle()
+            self.s.proc.send_signal(signal.SIGSTOP)
+            self.comp.say(words)
+            self.comp.flush()
+            time.sleep(0.25)
+            self.s.proc.send_signal(signal.SIGCONT)
+            self.comes(0.2, 0.6)
+
+    def test_asked_before_the_click(self):
+        """When the keyboard goes, the application is asked as well. Its answer comes after the click here, but says nothing about it:
+        two more have to."""
+        for words, into in ("some text", 0), ("other text", 2), ("some text", 3):
+            self.comp.enter(words)
+            self.s.wait_shown("keyboard")
+            self.s.settle()  # it may be there since the field before this one
+            self.comp.cursor = 4, 4
+            self.comp.slow, self.comp.asked = True, 0
+            self.s.click("keyboard", "hide")
+            self.s.wait_hidden("keyboard")
+            self.s.wait(lambda: self.comp.asked == 1, 1, "it is asked")
+            self.click()
+            self.s.settle()
+            self.comp.answer()
+            self.s.settle()
+            for n in range(2, (into or 3) + 1):
+                self.assertFalse(self.up)
+                self.s.wait(lambda: self.comp.asked == n, 1, "it is asked again")
+                self.comp.cursor = (5, 5) if into == n else (4, 4)
+                self.comp.answer()
+            if into:
+                self.comes(0.14, 0.6)
+            else:
+                self.stays_away()
+            self.comp.slow = False
+            self.comp.leave()
+            self.s.settle()
+
+    def test_the_answer_comes_right_after_the_click(self):
+        """It is a quick one, and it is still about the time before the click."""
+        self.comp.enter("some text")
+        self.s.wait_shown("keyboard")
+        self.s.pump(0.1)  # what the application says less than 0.03 s before a click counts for it, and it has just entered the field
+        self.comp.slow = True
+        _, where = self.s._press("keyboard", "hide")
+        self.s.send("click", *where)
+        self.click()
+        self.s.wait(lambda: self.comp.asked == 1, 1, "it is asked")
+        self.comp.answer()
+        self.s.wait(lambda: self.comp.asked == 2, 1, "it is asked again")
+        self.comp.cursor = 5, 5
+        self.comp.answer()
+        self.comes(0.14, 0.4)
+
+    def test_always_too_slow(self):
+        """Every answer takes so long that it may be about the time before the click. After a second nobody asks any more."""
+        self.field()
+        self.comp.slow = True
+        for _ in range(5):
+            self.comp.asked = answers = 0
+            self.click()
+            while time.monotonic() - self.at < 1.3:
+                self.s.pump(0.01)
+                if self.comp.asked > answers:
+                    answers += 1
+                    self.s.pump(0.06)
+                    self.comp.answer()
+            self.stays_away()
+            self.assertEqual(self.comp.asked, answers)
+            if answers > 1:
+                break  # else the machine has stood still, and the second was over
+        self.assertGreater(answers, 1)
+
+    def test_text_is_on_its_way(self):
+        """The time to ask where the cursor is comes when the application has not taken yet what has been typed. It gets that once."""
+        self.field()
+        self.click()
+        self.s.cmd("type hello")
+        time.sleep(0.25)  # the compositor does nothing either
+        self.typed(("hello",))
+        self.stays_away()
+        self.assertGreater(self.comp.asked, 0)
+        self.typed()
+        self.assertEqual(self.comp.lost, [])
+
+    def test_what_waits_behind_a_word(self):
+        """What is typed behind a word waits until the application has said something about it, or a moment. This one says nothing, and in
+        that moment there is a click."""
+        self.field()
+        self.comp.got, self.comp.field = [], None
+        for word in "\u4f60", "\u597d":
+            self.s.send("cmd", ("text", "type " + word))
+        while not self.comp.got:
+            self.s.pump(0.005)
+        self.click()
+        self.s.wait(lambda: self.comp.got == [("\u4f60",), ("\u597d",)], 1, "both of them")
+
+    def test_no_answer(self):
+        """The application does nothing any more for a while. Then its field is not there for that long; what is typed goes to
+        whoever has the focus."""
+        self.field()
+        self.comp.slow = True
+        self.click()
+        self.s.pump(0.5)
+        self.assertEqual(self.comp.asked, 1)
+        self.s.cmd("type a")
+        self.s.pump(0.3)
+        self.assertEqual(self.comp.got, [], "it waits for the answer")
+        self.typed("a")
+        self.assertLess(time.monotonic() - self.at, 3, "but not for long")
+        self.comp.answer()
+        self.s.settle()
+        self.s.cmd("type b")
+        self.typed(("b",))
+        self.assertFalse(self.up)
+        self.assertEqual(self.comp.lost, [])
+
+    def test_the_field_is_gone(self):
+        """It is asked, and has no field any more."""
+        self.field()
+        self.comp.slow = True
+        self.click()
+        self.s.wait(lambda: self.comp.asked == 1, 1, "it is asked")
+        self.comp.leave()
+        self.s.cmd("type a")
+        self.typed("a")
+        self.assertLess(time.monotonic() - self.at, 2)
+        self.stays_away()
+        # Or another one: the keyboard comes for that as always.
+        self.comp.slow = False
+        self.field("other text")
+        self.comp.slow = True
+        self.click()
+        self.s.wait(lambda: self.comp.asked == 1, 1, "it is asked")
+        self.comp.leave()
+        self.comp.enter("7", NUMBER)
+        self.s.wait_shown("keyboard")
+        self.s.wait_region("keyboard", "key:5")
+
+    def test_keys_wait(self):
+        """The keyboard is put away, and called and used at once, while the application is still being asked: nothing is lost, and
+        the order is right."""
+        self.comp.enter("")
+        self.s.wait_shown("keyboard")
+        self.comp.slow = True
+        self.s.click("keyboard", "hide")
+        self.s.wait_hidden("keyboard")
+        self.s.wait(lambda: self.comp.asked == 1, 1, "it is asked")
+        self.call()
+        self.key("a", "b", "enter", "c")
+        self.s.pump(0.1)
+        self.assertEqual(self.comp.got, [])
+        self.comp.answer()
+        self.typed(("ab",), "Enter", ("c",))
+        self.assertNotIn("ab", self.comp.lost)  # as it is when it goes to the old input method
+
+    def test_many(self):
+        """Clicks everywhere, faster than anybody can look: in the end it is up when the last one was in the field."""
+        rnd = random.Random(3)
+        self.field()
+        for i in range(60):
+            into = rnd.random() < 0.3
+            self.click()
+            if into:
+                self.s.settle()  # while the application is being asked about the click before, nobody hears what it says by itself
+                self.comp.say(self.comp.field)
+            self.s.pump(rnd.choice((0.01, 0.1, 0.2, 0.4)))
+            if into:
+                self.s.wait_shown("keyboard")
+            self.assertEqual(self.up, into, i)
+            if self.up:
+                self.put_away()
+        self.assertEqual(self.comp.lost, [])
+
+
+class ClicksAndDialogs(Sway, Clicking):
+    """The keyboard goes from a window to its dialog and back. The application enters the field in the window once more then, and
+    no click was for it."""
+
+    def opens(self, words):
+        """The click has opened a dialog. This is in the field behind it, which GTK 3 enters once more for less than a moment."""
+        self.comp.leave()
+        self.comp.flush()
+        self.sway.dialog("app")
+        self.comp.enter(words, *self.kind)
+        self.comp.leave()
+        self.comp.flush()
+
+    def closes(self, words):
+        self.comp.leave()
+        self.comp.flush()
+        self.sway.dialog("app")
+        self.comp.enter(words, *self.kind)
+
+    def click(self, window="app"):
+        """psl-shell has heard of it before the application does anything, and has not made up its mind yet: that takes 0.15 s. On
+        a machine that was too slow for this the user clicks once more."""
+        while True:
+            super().click(window)
+            self.s.settle()
+            if time.monotonic() - self.at < 0.08:
+                return
+            self.s.pump(0.5)
+            if self.up:
+                self.put_away()
+
+    def fields(self):
+        """Fields in which the keyboard has been put away: their words"""
+        for words, *self.kind in ("some text", 0, 0), ("", 0, 0), ("\u25cf\u25cf\u25cf", PASSWORD, 0xc0), (None, 0, 0), \
+                (None, TERMINAL, 0):
+            self.field(words, *self.kind)
+            yield words
+
+    def put_away(self):
+        super().put_away()
+        self.shown = len(self.s.sent("show", id="keyboard"))
+
+    def stays_away(self):
+        super().stays_away()
+        self.assertEqual(len(self.s.sent("show", id="keyboard")), self.shown, "not even for a moment")
+
+    def test_the_window_closes(self):
+        """It loses the keyboard for a moment, because of its menus (10.3), and the application enters its field once more. That brings
+        nothing, also where the field does not say which one it is. When it opens a dialog to ask for a name, that is another one."""
+        self.sway.stubborn = True  # or it would be gone after the first field
+        for words in self.fields():
+            self.sway.commands.clear()
+            self.s.cmd("close-window")
+            self.s.wait(lambda: [c for c in self.sway.commands if "kill" in c], text="it is asked to close")
+            self.assertTrue(self.sway.commands[0].startswith("workspace"), self.sway.commands)
+            self.comp.leave()
+            self.comp.flush()
+            self.comp.enter(words, *self.kind)
+            self.s.pump(0.4)
+            self.assertEqual(len(self.s.sent("show", id="keyboard")), self.shown, words)
+        self.comp.leave()
+        self.sway.dialog("app")
+        self.comp.enter("a name")
+        self.s.wait_shown("keyboard")
+
+    def test_question(self):
+        """A dialog without a text field"""
+        for words in self.fields():
+            for late in 0, 0.04:
+                self.click()
+                self.opens(words)
+                self.stays_away()
+                self.click()
+                self.closes(words)
+                if late:
+                    self.s.pump(late)
+                    self.comp.say(words)  # GTK 3 does that now and then when the window has the keyboard again
+                self.stays_away()
+            self.click()  # into the field
+            if words is not None:
+                self.comp.say(words)
+            self.comes(0, 0.4)
+
+    def test_psl_shell_is_busy(self):
+        """It hears of all that at once. What sway says about it comes first, although it comes from somewhere else: also when
+        there has been another sway in the meantime."""
+        for again in False, True:
+            if again:
+                self.sway.hang_up()
+                self.s.wait(lambda: self.sway.listeners, text="it listens to sway again")
+                self.s.settle()
+            for words in self.fields():
+                for what in self.opens, self.closes:
+                    self.s.proc.send_signal(signal.SIGSTOP)
+                    self.s.tap("app", 300, 200)
+                    what(words)
+                    self.comp.flush()
+                    self.s.proc.send_signal(signal.SIGCONT)
+                    self.stays_away()
+
+    def test_behind_a_dialog(self):
+        """The user goes on in the window while its dialog stays. Whether the click was for the field shows where the cursor is."""
+        self.kind = 0, 0
+        self.field()
+        self.click()
+        self.opens("some text")
+        self.stays_away()
+        for cursor in (9, 9), (2, 2):
+            self.click()
+            self.sway.go_behind("app")
+            self.comp.enter("some text")
+            self.comp.cursor = cursor
+            if cursor == (9, 9):
+                self.stays_away()
+                self.comp.leave()
+                self.sway.go_back("app")
+                self.s.settle()
+            else:
+                self.comes(0.14, 0.4)
+
+    def test_the_cursor_moves(self):
+        """The click takes the keyboard to the field behind the dialog, or back into that of the dialog. The application enters it
+        with the cursor where it was, and then says by itself where the click has put it."""
+        def into_it():
+            self.comp.enter("some text", *self.kind)
+            self.comp.say("some text")
+            self.s.settle()
+            self.assertFalse(self.up)
+            self.comp.say("some text", 2)
+            self.comes(0, 2)
+            self.put_away()
+            self.comp.leave()
+        for self.kind in (0, 0), (PASSWORD, 0xc0):
+            self.field("some text", *self.kind)
+            self.click()
+            self.opens("some text")
+            self.stays_away()
+            self.click()
+            self.sway.go_behind("app")
+            into_it()
+            self.click()
+            self.sway.go_back("app")
+            self.comp.enter("some text", *self.kind)
+            self.comes(0, 2)  # that is another field
+            self.put_away()
+            self.comp.leave()
+            self.click()
+            self.sway.go_behind("app")
+            self.stays_away()
+            self.click()
+            self.sway.go_back("app")
+            into_it()
+            self.sway.dialog("app")
+
+    def test_dialog_that_has_been_left(self):
+        """A pinch on its button takes the keyboard back to it, and at that moment it closes. An empty field in the window is
+        not another one because there was no pause."""
+        for words in self.fields():
+            self.click()
+            self.opens(words)
+            self.stays_away()
+            self.click()  # beside the field
+            self.sway.go_behind("app")
+            self.comp.enter(words, *self.kind)
+            self.stays_away()
+            self.click()
+            self.sway.go_back("app")
+            self.closes(words)
+            self.stays_away()
+
+    def test_field_of_a_dialog(self):
+        """It is another field, also when it looks like the one behind it, and however long it takes to come."""
+        for words in self.fields():
+            for pause in 0, 0.1:
+                for what in self.opens, self.closes:
+                    self.click()
+                    what(words)
+                    if what == self.opens:
+                        self.s.pump(pause)
+                        self.comp.enter(words, *self.kind)
+                    self.comes(0, 0.5)
+                    self.put_away()
+
+
+class Call(Case):
+    """With a real keyboard the one on the screen does not come by itself. A pinch into an empty text field brings a small round
+    button that calls it (9.8)."""
+
+    def begin(self):
+        self.plug("event0", "0003", LETTERS)
+        super().begin()
+
+    def setUp(self):
+        super().setUp()
+        self.comp.enter("")
+        self.s.pump(0.3)
+        self.assertFalse(self.up)
+
+    @property
+    def there(self):
+        return self.s.shown("keyboard-call")
+
+    def click(self, x=300, y=200, words=""):
+        self.s.tap("app", x, y)
+        self.comp.say(words)
+        self.s.settle()
+
+    def goes(self):
+        self.s.wait_hidden("keyboard-call", 1)
+
+    def test_calls_it(self):
+        """It hangs below the point that was clicked. The keyboard goes with the field."""
+        self.click()
+        self.assertTrue(self.there)
+        p = self.s.panels["keyboard-call"]
+        self.assertEqual((p.kind, p.w, p.h, p.parent, p.at), ("menu", 64, 64, "app", (300, 212, "below", 20)))
+        r = p.regions["call"]
+        self.assertEqual((r.kind, r.x, r.y, r.w, r.h), ("button", 0, 0, 64, 64))
+        self.s.click("keyboard-call", "call")
+        self.s.wait_shown("keyboard")
+        self.goes()
+        self.key("a")
+        self.typed(("a",))
+        self.comp.leave()
+        self.s.wait_hidden("keyboard", 1)
+        self.s.wait(lambda: "keyboard-call" not in self.s.panels, 4, "its picture takes no room any more")
+
+    def test_put_away_before(self):
+        """In the same field. The one that the button has called stays when the application enters the field once more."""
+        self.call()
+        self.s.click("keyboard", "hide")
+        self.s.wait_hidden("keyboard")
+        self.click()
+        self.s.click("keyboard-call", "call")
+        self.s.wait_shown("keyboard")
+        self.comp.leave()
+        self.s.pump(0.07)
+        self.comp.enter("")
+        self.s.pump(0.4)
+        self.assertTrue(self.up)
+
+    def test_place(self):
+        """Inside the window. Above the point where there is no room below it"""
+        for click, place in ((2, 200), (32, 212, "below", 20)), ((1279, 724), (1248, 736, "below", 20)), ((640, 725), (640, 713, "above", 20)):
+            self.click(*click)
+            self.assertEqual(self.s.panels["keyboard-call"].at, place)
+
+    def test_only_when_it_is_empty(self):
+        self.comp.say("a word")
+        self.click(words="a word")
+        self.s.pump(0.4)
+        self.assertFalse(self.there)
+        self.comp.say("")
+        self.s.settle()
+        self.click()
+        self.assertTrue(self.there)
+        self.comp.say("h")  # the first key: without Chinese the keys do not come here
+        self.goes()
+        self.comp.leave()
+        self.comp.enter("", PASSWORD, 0xc0)  # nothing of it is kept, but that it is empty
+        self.click()
+        self.assertTrue(self.there)
+        self.comp.say("\u25cf")
+        self.goes()
+
+    def test_beside_the_field(self):
+        """Nobody is asked where the cursor is: an empty field says so when it is clicked."""
+        self.s.tap("app", 300, 200)
+        self.s.pump(0.5)
+        self.assertFalse(self.there)
+        self.assertEqual(self.comp.asked, 0)
+
+    def test_goes(self):
+        """After 5 s, with a pinch somewhere else, when a panel is opened, and with the field"""
+        start = time.monotonic()
+        self.click()
+        self.s.wait_hidden("keyboard-call", 7)
+        self.assertGreater(time.monotonic() - start, 4.9)
+        self.assertLess(time.monotonic() - start, 6)
+        for how in (lambda: self.s.tap("app", 500, 300), lambda: self.s.cmd("open control"), self.comp.leave,
+                    lambda: self.s.window("app", visible=0, min=1, focus=0), lambda: self.s.cmd("keyboard"), lambda: self.unplug("event0")):
+            if self.s.shown("control"):
+                self.s.hide("control", "window")
+            self.s.window("app", visible=1, min=0, focus=1)
+            if not self.comp.active:
+                self.comp.enter("")
+            if self.up:  # the one before has called it
+                self.s.cmd("keyboard")
+                self.s.wait_hidden("keyboard")
+            self.click()
+            self.s.wait_shown("keyboard-call")
+            how()
+            self.goes()
+
+    def test_held(self):
+        """It does not go from under a pinch. A slow one calls the keyboard as well."""
+        self.click()
+        _, where = self.s._press("keyboard-call", "call")
+        self.s.pump(5.6)
+        self.assertTrue(self.there)
+        self.s.send("long", *where)
+        self.s.send("up", *where, ("long", 1))
+        self.s.wait_shown("keyboard")
+        self.goes()
+
+    def test_again(self):
+        """Another click takes it there."""
+        for x in 300, 500, 100:
+            self.click(x)
+            self.s.wait(lambda: self.there and self.s.panels["keyboard-call"].at[0] == x, text="it is there")
+        self.s.pump(2.5)  # and it is not taken away because it was hidden in between
+        self.assertTrue(self.there)
 
 
 class Compositor(Case):
@@ -1204,8 +2560,8 @@ class WithPinyin(Case):
                     s = (out.pop()[0] + s[0],)
                 out.append(s)
             return out
-        end = time.monotonic() + 5
-        while joined(self.comp.got) != joined(want) and time.monotonic() < end:
+        patience = Patience(5)
+        while joined(self.comp.got) != joined(want) and not patience.over():
             self.s.pump(0.02)
         self.s.settle()
         got, self.comp.got = self.comp.got, []
@@ -1221,19 +2577,35 @@ class WithPinyin(Case):
         self.s.wait_region("keyboard", "key:words-on")
         self.s.settle()  # they come one answer later
 
+    def bar_of(self, words, first=0, window=1280):
+        """The small bar with the words from this one on, after 9.8: how many have room, and how wide it is. A character is as
+        wide as it is high, 22, a word has 30 more, and at least 56. The arrows are as wide, and there are only those that lead
+        somewhere."""
+        room, rest = min(max(window // 2, 300), 740, window), words[first:]
+        for n in range(min(len(rest), 7), 0, -1):
+            width = 8 + sum(max(22 * len(w) + 30, 56) for w in rest[:n]) + 56 * ((first > 0) + (len(rest) > n))
+            if width <= room or n == 1:
+                return n, min(width, room)
+
     def expected(self, keys, real):
         """What these keys write, after the rules of 9.8. The words are those of the stand-in."""
-        p, first, out = Pinyin(), 0, []
+        p, first, before, out = Pinyin(), 0, [], []
         for name in keys:
             key = {" ": "space", ",": "comma", "Enter": "Return", "Backspace": "BackSpace", "Esc": "Escape"}.get(name, name)
             p.commit, taken, words = "", True, p.words() if p.letters else []
+            many = self.bar_of([w for w, _ in words], first)[0] if words else 0
             if not p.letters:
                 taken = p.key(key, False)
-            elif real and name in ("-", "="):  # other words
-                first = max(first - 5, 0) if name == "-" else first + 5 * (first + 5 < len(words))
+            elif real and name == "=":  # further words
+                if first + many < len(words):
+                    before.append(first)
+                    first += many
+                continue
+            elif real and name == "-":
+                first = before.pop() if before else 0
                 continue
             elif real and name.isdigit():
-                if name not in "12345" or first + int(name) > len(words):
+                if not 1 <= int(name) <= many:
                     continue
                 p.pick(first + int(name) - 1)
             elif name == " " and words:
@@ -1246,7 +2618,7 @@ class WithPinyin(Case):
                 taken = p.key(key, False)
             else:
                 taken = p.key(key, False)
-            first = 0
+            first, before = 0, []
             out += [(p.commit,)] * bool(p.commit)
             out += [(name,) if len(name) == 1 and not real else name] * (not taken)
         return out
@@ -1256,15 +2628,20 @@ class WithPinyin(Case):
         rnd = random.Random(seed)
         done, nothing = self.comp.done, lambda: None
         self.comp.meanwhile = [rnd.choice((done, nothing)) for _ in range(300)]
-        some = ("n", "i", "ni", "hao", "ma", "shi", "shi", "nihao", "zhongwen", "nimen"), (*" " * 5, *"0135,-==", "Enter", "Esc", "Tab",
+        some = ("n", "i", "ni", "hao", "ma", "shi", "shi", "nihao", "zhongwen", "nimen"), (*" " * 5, *"01378,-==", "Enter", "Esc", "Tab",
                 *["Backspace"] * 3, "Left")
         return [k for i in range(60) for k in ([rnd.choice(some[1])] if i % 2 or rnd.random() < 0.3 else rnd.choice(some[0]))] + ["Esc"] * 2
 
     def shows(self, preedit, cursor=None):
         """This is what the application shows of what is being composed; None: nothing"""
-        self.s.settle()
         cursor = len((preedit or "").encode()) if cursor is None else cursor
-        self.assertEqual(self.comp.preedit, preedit and (preedit, cursor, cursor), "after %s" % self.requests()[-5:])
+        want = preedit and (preedit, cursor, cursor)
+        self.s.settle()
+        patience = Patience(5)
+        while self.comp.preedit != want and not patience.over():
+            self.s.pump(0.02)  # what makes words of letters has slept because of the disk, not because it is done
+            self.s.settle()
+        self.assertEqual(self.comp.preedit, want, "after %s" % self.requests()[-5:])
 
 
 class Chinese(WithPinyin):
@@ -1525,6 +2902,7 @@ class Chinese(WithPinyin):
         for _ in range(4):
             self.switch("signs", "quotedbl")
             self.key("quotedbl")
+            self.s.wait_region("keyboard", "key:q")
         self.typed(*[("\u201c",), ("\u201d",)] * 2)
         # Others are what they are, and after them the letters come back with the next space, as in English.
         self.switch("signs", "at")
@@ -1567,6 +2945,49 @@ class Chinese(WithPinyin):
         self.quickly("m", "a", "space", "enter", "n", "i")
         self.typed(("\u5417",), "Enter")
         self.shows("ni")
+
+    def test_kept_back(self):
+        """The application says something just when text comes. foot takes that only with the next one, and of what it has kept the last
+        only. The word is there without another key, none is lost, and nothing of the pinyin stays behind it."""
+        def kept(*key):
+            self.comp.behind = [1]
+            self.quickly(*key)
+        self.quickly("n")
+        self.shows("n")
+        kept("i", "space")  # the last letter, and the word is taken
+        self.s.wait(lambda: self.comp.field == "\u4f60", text="the word")
+        self.shows(None)
+        self.quickly(*"ha")
+        self.shows("h a")
+        kept("o")
+        self.shows("hao")
+        kept("space")
+        self.s.wait(lambda: self.comp.field == "\u4f60\u597d", text="the word")
+        self.shows(None)
+        self.quickly(*"ma")
+        self.shows("ma")
+        kept("space", "comma", *"ni", "space")  # the next one follows at once
+        self.s.wait(lambda: self.comp.field == "\u4f60\u597d\u5417\uff0c\u4f60", text="all of them")
+        self.shows(None)
+        # A terminal does not say what is in it, and nothing when its cursor stays where it is.
+        self.comp.leave()
+        self.s.settle()
+        self.comp.got = []
+        self.comp.enter(None)
+        self.s.settle()
+        self.quickly("n")
+        self.shows("n")
+        self.comp.behind = [2]
+        self.quickly("i")
+        self.s.wait(lambda: self.comp.behind == [1], text="the last letter")
+        self.quickly("space")
+        self.typed(("\u4f60",))
+        self.shows(None)
+        self.quickly("n")
+        self.shows("n")
+        self.comp.behind = [1, 1]  # what has been deleted, and when that comes once more
+        self.quickly("backspace")
+        self.shows(None)
 
     def test_language_key(self):
         """It changes the setting. What was still pinyin is typed as it is."""
@@ -1695,15 +3116,17 @@ class Chinese(WithPinyin):
 
     def test_put_away(self):
         """The application must not go on showing it."""
-        for how in "key", "command", "outside", "moved on":
+        for how in "key", "keyboard", "close keyboard", "a panel", "moved on":
             self.quickly(*"ni")
             self.shows("ni")
             if how == "key":
                 self.s.click("keyboard", "hide")
-            elif how == "command":
-                self.s.cmd("keyboard")
-            elif how == "outside":
-                self.s.hide("keyboard", "outside")
+            elif how.endswith("keyboard"):
+                self.s.cmd(how)
+            elif how == "a panel":
+                self.s.cmd("open control")
+                self.s.wait_shown("control")
+                self.assertFalse(self.up)
             else:
                 self.s.window("app", focus=0)
                 self.s.window("other")
@@ -1866,13 +3289,23 @@ class Program(WithPinyin):
         self.assertIn("does not answer", self.s.output())
         self.goes_on()
 
+    def signal(self, number):
+        """To the program"""
+        with open("/proc/%d/task/%d/children" % (self.s.proc.pid, self.s.proc.pid)) as f:
+            os.kill(int(f.read()), number)
+
     def test_ends(self):
+        """What has been typed by then comes as it is. It stands still until all of that is there: a letter after its end begins a
+        new word."""
         self.enter()
         for kind in "die", "nonsense":
             self.quickly(*"ni")
             self.shows("ni")
             self.trouble(kind)
+            self.signal(signal.SIGSTOP)
             self.quickly(*"hao", "space")
+            self.s.settle()
+            self.signal(signal.SIGCONT)
             self.typed(("nihao ",))
             self.goes_on()
 
@@ -1881,8 +3314,7 @@ class Program(WithPinyin):
         self.enter()
         self.quickly(*"ni")
         self.shows("ni")
-        with open("/proc/%d/task/%d/children" % (self.s.proc.pid, self.s.proc.pid)) as f:
-            os.kill(int(f.read()), 9)
+        self.signal(signal.SIGKILL)
         self.typed(("ni",))
         self.goes_on()
 
@@ -1911,9 +3343,11 @@ class Program(WithPinyin):
 
     def test_cannot(self):
         """librime is not there after all: the keyboard is as without it."""
-        self.trouble("no")
+        self.trouble("slow")
         self.enter()
         self.quickly(*"ni", "space")
+        self.s.settle()
+        self.trouble("no")  # it turns out when there are letters already
         self.typed(("ni ",))
         self.s.wait_shown("toast")
         self.assertNotIn("key:language", self.regions)
@@ -1951,6 +3385,7 @@ class WithKeyboard(WithPinyin):
         self.s.cmd("typing zh")
         self.comp.enter("")
         self.s.wait(lambda: self.comp.grab, text="the keys come to psl-shell")
+        self.s.wait(self.requests, text="what makes words of letters has been started")
         self.s.settle()
 
     def hit(self, *names):
@@ -1966,8 +3401,8 @@ class WithKeyboard(WithPinyin):
 class Real(WithKeyboard):
     """The words stand in a small bar at the cursor."""
 
-    def click(self, x, y=52):
-        """On the small bar. Words of one character are 60 wide and begin at 6, behind them there are the arrows"""
+    def click(self, x, y=25):
+        """On the small bar. Words of one character are 56 wide and begin at 4, behind them there are the arrows"""
         self.comp.point(x, y)
         self.comp.button(1)
         self.comp.button(0)
@@ -2020,7 +3455,7 @@ class Real(WithKeyboard):
         self.assertFalse(self.comp.bar)
 
     def test_words(self):
-        """The pinyin stands at the cursor and in the bar, space is the first word."""
+        """The pinyin stands at the cursor and the words in the bar, space is the first one."""
         self.hit(*"nihao")
         self.shows("ni hao")
         self.assertTrue(self.comp.bar)
@@ -2042,11 +3477,11 @@ class Real(WithKeyboard):
         self.assertEqual(self.comp.raw, [(k, d) for k in ("Enter", "Esc", "Backspace") for d in (1, 0)])
 
     def test_numbers(self):
-        """1 to 5 take one of the five words. The other digits are not typed by mistake."""
-        for i in range(5):
+        """1 to 7 take one of the seven words. The other digits are not typed by mistake."""
+        for i in range(7):
             self.hit(*"shi", str(i + 1))
             self.typed((WORDS["shi"][i],))
-        self.hit(*"shi", "6", "0")
+        self.hit(*"shi", "8", "9", "0")
         self.shows("shi")
         self.comp.real_mods = 0, 0, NUM, 0
         self.hit("KP2")
@@ -2058,67 +3493,94 @@ class Real(WithKeyboard):
         self.assertEqual((self.comp.got, self.comp.raw), ([], []))
 
     def test_pages(self):
-        """Five more words, and back"""
+        """Seven more words, and back"""
         for on, back in ("=", "-"), ("Down", "Up"), ("PageDown", "PageUp"):
             self.hit(*"shi", on)
             self.hit("2")
-            self.typed((WORDS["shi"][6],))
+            self.typed((WORDS["shi"][8],))
             self.hit(*"shi", *[on] * 3, back, " ")
-            self.typed((WORDS["shi"][10],))
+            self.typed((WORDS["shi"][14],))
             self.hit(*"shi", back, on, back, back, "3")
             self.typed((WORDS["shi"][2],))
-            self.hit(*"ma", on, on, on, on, "2")  # there are seven
-            self.typed((WORDS["ma"][6],))
-        self.hit(*"shi", *["="] * 23, "5")
+            self.hit(*"ni", on, on, on, on, "2")  # there are ten
+            self.typed((WORDS["ni"][8],))
+        self.hit(*"shi", *["="] * 23, "1")  # and here one for the last page
         self.typed((WORDS["shi"][119],))
         # With the next letter they are the first ones again, and so is the word that a mark takes.
         self.hit(*"zhon", "g", "=", "Backspace", "g", "1")
         self.typed((WORDS["zhong"][0],))
         self.hit(*"shi", "=", ",")
-        self.typed((WORDS["shi"][5] + "\uff0c",))
+        self.typed((WORDS["shi"][7] + "\uff0c",))
         self.assertEqual(self.comp.raw, [])
         self.hit(*"shi", "=", "Tab")
-        self.typed((WORDS["shi"][5],), "Tab")
+        self.typed((WORDS["shi"][7],), "Tab")
+
+    def test_pages_of_long_words(self):
+        """Fewer have room then. The next page begins with the first one that had none, and the way back is the same."""
+        words = WORDS["yi"]
+        for window in 1280, 1000, 600:
+            self.s.window("app", w=window)
+            starts = [0]
+            while starts[-1] + self.bar_of(words, starts[-1], window)[0] < len(words):
+                starts.append(starts[-1] + self.bar_of(words, starts[-1], window)[0])
+            self.assertGreater(len(starts), 2)
+            self.assertNotEqual([b - a for a, b in zip(starts, starts[1:])], [7] * (len(starts) - 1))
+            for i, first in enumerate(starts):
+                many, width = self.bar_of(words, first, window)
+                for number in range(1, many + 1):
+                    self.hit(*"yi", *["="] * i, str(number))
+                    self.typed((words[first + number - 1],))
+                self.hit(*"yi", *["="] * i)
+                self.s.settle()
+                self.assertEqual(self.comp.bar[:2], (width, 50), (window, i))
+                self.hit(*[str(n) for n in range(many + 1, 10)])  # there is no such word to be seen
+                self.shows("yi")
+                self.hit("=", *["-"] * (i + (i < len(starts) - 1)), "2")  # to the end and back to the beginning
+                self.typed((words[1],))
 
     def test_bar(self):
         """What it looks like, and what the pointer does with it"""
         self.hit(*"shi")
         self.s.settle()
         w, h, plain = self.comp.bar
-        self.assertEqual((w, h), (6 + 5 * 60 + 2 * 56 + 6, 6 + 22 + 48 + 6))
-        self.comp.point(96, 52)
-        self.s.settle()
-        hot = self.comp.bar[2]
-        self.assertNotEqual(hot, plain)
-        self.comp.point(96, 10)  # the pinyin is nothing to press
+        self.assertEqual((w, h), (4 + 7 * 56 + 56 + 4, 50))  # there is no way back on the first page
+        looks = []
+        for y in 25, 1, 49:  # a word is as high as the bar
+            self.comp.point(88, y)
+            self.s.settle()
+            looks.append(self.comp.bar[2])
+        self.assertNotEqual(looks[0], plain)
+        self.assertEqual(looks, looks[:1] * 3)
+        self.comp.point(2, 25)  # the edge is nothing to press
         self.s.settle()
         self.assertEqual(self.comp.bar[2], plain)
-        self.comp.point(96, 52)
+        self.comp.point(88, 25)
         self.comp.point_away()
         self.s.settle()
         self.assertEqual(self.comp.bar[2], plain)
-        self.click(96)
+        self.click(88)
         self.typed((WORDS["shi"][1],))
         self.assertFalse(self.comp.bar)
         # The arrows
         self.hit(*"shi")
         self.s.settle()
-        self.click(390)
-        self.click(390)
-        self.click(334)
-        self.click(216)
-        self.typed((WORDS["shi"][8],))
+        self.click(424)
+        self.assertEqual(self.comp.bar[0], 4 + 7 * 56 + 2 * 56 + 4)
+        self.click(480)
+        self.click(424)
+        self.click(200)
+        self.typed((WORDS["shi"][10],))
         # Pressed and let go in different places: nothing
         self.hit(*"shi")
         self.s.settle()
-        self.comp.point(36, 52)
+        self.comp.point(32, 25)
         self.comp.button(1)
-        self.comp.point(96, 52)
+        self.comp.point(88, 25)
         self.comp.button(0)
         self.shows("shi")
         self.comp.button(1)
         self.comp.point_away()
-        self.comp.point(96, 52)
+        self.comp.point(88, 25)
         self.comp.button(0)
         self.shows("shi")
         self.hit(" ")
@@ -2126,36 +3588,49 @@ class Real(WithKeyboard):
         # Without other words there are no arrows.
         self.hit(*"men")
         self.s.settle()
-        self.assertEqual(self.comp.bar[0], 6 + 3 * 60 + 6)
+        self.assertEqual(self.comp.bar[0], 4 + 3 * 56 + 4)
+        self.hit("Esc")
+        # There is no bar without a word.
+        self.hit("x")
+        self.shows("x")
+        self.assertFalse(self.comp.popup)
         self.hit("Esc")
 
-    def test_long_pinyin(self):
-        """It makes the bar wider, up to half the window, and then its end is what can be seen."""
-        self.s.window("app", w=1000)
-        bars = []
-        for keys in "zhongwen", "zhongwen" * 3, "zhongwen" * 8, "n", "a":
-            self.hit(*keys)
-            self.s.settle()
-            bars.append(self.comp.bar)
-        widths = [w for w, _, _ in bars]
-        self.assertLess(widths[0], widths[1])
-        self.assertLess(widths[1], 500)
-        self.assertEqual(widths[2:], [500] * 3)
-        self.assertEqual(len({px for _, _, px in bars[2:]}), 3)
+    def test_no_pinyin_in_it(self):
+        """That stands in the text field already: only the words say what the bar looks like."""
+        self.hit(*"zhongwen")
+        self.s.settle()
+        before = self.comp.bar
+        self.hit(*"zhongwen" * 3)
+        self.shows(" ".join(["zhong wen"] * 4))
+        self.assertEqual(self.comp.bar, before)
 
     def test_width(self):
-        """It is not wider than half the window, because it has to have room on one side of the cursor."""
-        for window, arrows in (1280, True), (1000, False), (600, False):
+        """It has to have room on one side of the cursor, so it is never wider than half the window, or 740; but 300 even in a
+        narrow window, and never wider than that. What has no room is behind the arrow."""
+        for window, widest in (1920, 740), (1280, 640), (1000, 500), (600, 300), (400, 300), (200, 200):
             self.s.window("app", w=window)
             self.hit(*"yi")
             self.s.settle()
-            w = self.comp.bar[0]
-            self.assertLessEqual(w, max(window // 2, 440))
-            self.assertGreater(w, 6 + 5 * 60 + 6)
-            self.click(w - 34)  # the last thing in it: the arrow or the fifth word
-            self.shows("yi" if arrows else None)
-            self.hit(*["1"] * arrows)
-            self.typed((WORDS["yi"][5 if arrows else 4],))
+            many, width = self.bar_of(WORDS["yi"], 0, window)
+            self.assertLessEqual(width, widest)
+            self.assertEqual(self.comp.bar[:2], (width, 50), window)
+            self.click(width - 32)  # the last thing in it is the arrow
+            self.shows("yi")
+            self.hit("1")
+            self.typed((WORDS["yi"][many],))
+
+    def test_a_word_that_is_too_long(self):
+        """It stands there alone, as wide as the bar may be, and there is room for the arrows. All of it is typed."""
+        for window, widest in (1920, 740), (1280, 640), (300, 300):
+            self.s.window("app", w=window)
+            for page in range(3):
+                self.hit(*"chang")
+                for n in range(page + 1):
+                    self.s.settle()
+                    self.assertEqual(self.comp.bar[:2], (widest, 50), (window, n))
+                    self.click(widest - 32 if n < page else 100)
+                self.typed((WORDS["chang"][page],))
 
     def test_shift(self):
         """Alone it is English for the moment, and Chinese again. The setting stays."""
@@ -2237,14 +3712,25 @@ class Real(WithKeyboard):
         self.hit(" ")
         self.typed(("\u4f60\u597d",))
         # That may also be one which changes nothing: men has three words, and no others.
-        for key in "4", "=", "-", "Down", "PageUp", "Left":
-            self.hit(*"men", "F5")
+        for letters, key, shown in *(("men", key, ("men",)) for key in ("4", "=", "-", "Down", "PageUp")), \
+                ("zhongwen", "Left", ("zhong wen", 8)):
+            self.hit(*letters, "F5")
             self.typed("F5")
             self.s.wait(lambda: not self.comp.bar, text="it is gone")
             self.hit(key)
             self.s.wait(lambda: self.comp.bar, text="it is back after " + key)
-            self.shows("men", 2 if key == "Left" else None)
+            self.shows(*shown)
             self.hit("Esc")
+
+    def test_no_words(self):
+        """There is no bar then, only the pinyin in the field. It comes with the words, and goes with them."""
+        for key, bar in ("m", False), ("e", False), ("n", True), ("Left", False), ("Right", True), ("Backspace", False):
+            self.hit(key)
+            self.s.settle()
+            self.assertTrue(self.comp.preedit)
+            self.s.wait(lambda: bool(self.comp.popup) == bar, text="after " + key + (": the bar" if bar else ": no bar"))
+        self.hit("2", " ")  # nothing has the number 2, and space takes the letters as they are
+        self.typed(("me",))
 
     def test_language(self):
         """Super and space is a command of sway."""
@@ -2327,12 +3813,12 @@ class Real(WithKeyboard):
         """What is held for the application repeats there, what is held for the pinyin does so here, until none is left."""
         self.comp.leave()
         self.comp.repeat = 10, 500
-        self.comp.told_keymap = None
+        self.comp.told = self.comp.told_keymap = None  # psl-shell keeps the keyboard when it reads both in one go: it is told anyway
         self.comp.enter("")
         self.s.settle()
         self.hit(*"nihao")
-        self.comp.real("Backspace", 1)
         start = time.monotonic()
+        self.comp.real("Backspace", 1)
         self.shows("ni h a")
         self.s.wait(lambda: self.comp.preedit != ("ni h a", 6, 6), text="it repeats")
         self.assertGreater(time.monotonic() - start, 0.49)
@@ -2415,6 +3901,30 @@ class Real(WithKeyboard):
         self.assertEqual(self.comp.raw[::2], [(k, 1) for k, _ in self.comp.raw[::2]])
         self.assertEqual(self.comp.raw[1::2], [(k, 0) for k, _ in self.comp.raw[::2]])
 
+    def test_the_button_for_the_other_one(self):
+        """The round one of the class Call goes with the first key, also with one that the application does not get, and does not come
+        while there is pinyin: the field is still empty then, if the application is asked."""
+        def click_into_it():
+            self.s.tap("app", 300, 200)
+            self.comp.say("")
+
+        for first in "F5", "n":
+            click_into_it()
+            self.s.wait_shown("keyboard-call")
+            self.hit(first)
+            self.s.wait_hidden("keyboard-call", 1)
+        self.typed("F5")
+        self.shows("n")
+        click_into_it()
+        self.s.pump(0.5)
+        self.assertFalse(self.s.shown("keyboard-call"))
+        self.hit("i")
+        self.shows("ni")
+        self.hit("Esc")
+        self.shows(None)
+        click_into_it()
+        self.s.wait_shown("keyboard-call")
+
     def test_with_the_screen(self):
         """Both at once: the words are where the last key was."""
         self.call()
@@ -2438,7 +3948,7 @@ class Real(WithKeyboard):
         self.assertFalse(self.comp.bar)
         self.shows("ni hao")
         # The list on the screen closes when the words are at the cursor again, whatever the key does.
-        for key, shown in ("6", "shi"), ("Down", "shi"), ("a", "shi a"):
+        for key, shown in ("8", "shi"), ("Down", "shi"), ("a", "shi a"):
             self.quickly("esc", *"shi")
             self.shows("shi")
             self.open_list()
@@ -2448,7 +3958,7 @@ class Real(WithKeyboard):
             self.shows(shown)
             self.assertNotIn("key:words-on", self.regions)
         self.hit("Esc", *"shi", "Down", "2")
-        self.typed((WORDS["shi"][6],))
+        self.typed((WORDS["shi"][8],))
         self.quickly(*"shi")
         self.shows("shi")
         self.open_list()
@@ -2540,16 +4050,40 @@ class Real(WithKeyboard):
         self.assertEqual(self.comp.raw, [("Enter", 1), ("Enter", 0)])
 
 
-class WithSway(WithKeyboard):
-    """What only sway knows: whether the keyboard is with a dialog in front of the window, and which keys it has used itself"""
+class ClicksWithKeyboard(Clicking, WithKeyboard):
+    """A real keyboard, and clicks into the text field"""
 
-    def begin(self):
-        path = self.s.env["SWAYSOCK"] = os.path.join(self.dir, "sway")
-        self.sway = FakeSway(path)
-        self.addCleanup(self.sway.stop)
-        self.sway.add("app", "app", "The window")
-        super().begin()
-        self.s.wait(lambda: self.sway.listeners, text="it listens to sway")
+    def test_it_goes_in_the_middle(self):
+        """One without a cable falls asleep while pinyin is being composed. What nobody can go on with is gone, and the next click
+        brings the keyboard on the screen."""
+        for on_screen in False, True:
+            self.comp.enter("some text")
+            if on_screen:  # both of them are used
+                self.call()
+            self.hit("n", "i")
+            self.shows("ni")
+            self.unplug("event0")
+            self.s.wait(lambda: not self.comp.grab, text="there is no real keyboard any more")
+            if on_screen:
+                self.shows("ni")
+                self.put_away()
+            self.shows(None)
+            self.s.pump(0.1)  # what the application has said about that is not about the click
+            self.comp.asked = 0
+            self.click()
+            self.comp.cursor = 2, 2
+            self.comes(0.14, 0.4)
+            self.assertEqual(self.words(), [])
+            self.key("n")
+            self.shows("n")
+            self.plug("event0", "0003", LETTERS)
+            self.s.wait_hidden("keyboard")
+            self.comp.leave()
+            self.s.settle()
+
+
+class WithSway(Sway, WithKeyboard):
+    """What only sway knows: whether the keyboard is with a dialog in front of the window, and which keys it has used itself"""
 
     def dialog(self):
         """It opens or closes, and the field in it or behind it gets the keyboard."""
@@ -2562,8 +4096,8 @@ class WithSway(WithKeyboard):
         """The application shows this pinyin, with these words behind it when there is no small bar for them."""
         line = preedit + "".join("  %d%s" % w for w in enumerate(words or (), 1))
         want = (line, len(preedit), len(preedit)), words is None
-        end = time.monotonic() + 5
-        while (self.comp.preedit, bool(self.comp.bar)) != want and time.monotonic() < end:
+        patience = Patience(5)
+        while (self.comp.preedit, bool(self.comp.bar)) != want and not patience.over():
             self.s.pump(0.02)
         self.assertEqual((self.comp.preedit, bool(self.comp.bar)), want)
 
@@ -2575,11 +4109,11 @@ class WithSway(WithKeyboard):
         self.dialog()
         shi = WORDS["shi"]
         self.hit(*"shi")
-        self.stands("shi", shi[:5])
+        self.stands("shi", shi[:7])
         self.hit("=")
-        self.stands("shi", shi[5:10])
-        self.hit("2")
-        self.typed((shi[6],))
+        self.stands("shi", shi[7:14])
+        self.hit("=", "-", "2")
+        self.typed((shi[8],))
         self.hit(*"men")
         self.stands("men", WORDS["men"])
         self.hit("Left")
@@ -2599,7 +4133,7 @@ class WithSway(WithKeyboard):
         self.quickly(*"ni")
         self.shows("ni")
         self.hit(*"hao")
-        self.stands("ni hao", [*WORDS["nihao"], *WORDS["ni"]][:5])
+        self.stands("ni hao", [*WORDS["nihao"], *WORDS["ni"]][:7])
         self.quickly("backspace")
         self.shows("ni h a")
 
@@ -2608,11 +4142,11 @@ class WithSway(WithKeyboard):
         self.hit(*"ni")
         self.stands("ni")
         self.sway.dialog("app")
-        self.stands("ni", WORDS["ni"][:5])
+        self.stands("ni", WORDS["ni"][:7])
         # In the window behind it as well: when that one closes, it is the dialog that gets the keyboard at once.
-        self.sway.event("focus", self.sway.cons["app"])
+        self.sway.go_behind("app")
         self.s.settle()
-        self.stands("ni", WORDS["ni"][:5])
+        self.stands("ni", WORDS["ni"][:7])
         self.sway.dialog("app")
         self.stands("ni")
         # The language of the moment does not stand at the cursor either.
@@ -2634,12 +4168,48 @@ class WithSway(WithKeyboard):
         self.hit(*"ni")
         self.stands("ni")
         self.s.cmd("close-window")
-        end = time.monotonic() + 5
-        while not self.sway.commands and time.monotonic() < end:
+        patience = Patience(5)
+        kill = lambda: [c for c in self.sway.commands if "kill" in c]  # it has been told something about Esc before (10.4)
+        while not kill() and not patience.over():
             time.sleep(0.01)  # and nothing else is looked at meanwhile
-        self.assertIn("kill", self.sway.commands[-1])
+        self.assertTrue(kill())
         self.s.pump()
         self.assertFalse(self.comp.popup)
+
+    def test_key_of_sway_while_busy(self):
+        """Then both are waiting, on two connections: what sway has said, and that Shift has been let go."""
+        self.addCleanup(self.s.proc.send_signal, signal.SIGCONT)
+        self.hit(*"ni")
+        self.s.settle()
+        self.s.proc.send_signal(signal.SIGSTOP)
+        self.comp.real("Shift", 1)
+        self.comp.real("Print", 1, bound=True)
+        self.sway.event("run", kind=5)
+        self.comp.real("Shift", 0)
+        self.comp.real("Print", 0)
+        self.s.proc.send_signal(signal.SIGCONT)
+        self.hit(*"hao", " ")
+        self.typed(("\u4f60\u597d",))
+
+    def test_key_right_after_the_field(self):
+        """psl-shell is busy when the field goes. What is pressed meanwhile has come to it, and the application gets it."""
+        self.addCleanup(self.s.proc.send_signal, signal.SIGCONT)
+        self.s.proc.send_signal(signal.SIGSTOP)
+        self.comp.leave()
+        self.hit("Ctrl+Shift+n", "Enter")
+        self.s.proc.send_signal(signal.SIGCONT)
+        self.typed("C-N", "Enter")
+        self.s.wait(lambda: not self.comp.grab, text="the keyboard is given back")
+
+    def test_key_right_after_the_language(self):
+        """The same when it has heard that English is wanted: that comes another way than the keys."""
+        self.addCleanup(self.s.proc.send_signal, signal.SIGCONT)
+        self.s.proc.send_signal(signal.SIGSTOP)
+        self.s.cmd("typing en")
+        self.hit("Ctrl+c", "Enter")
+        self.s.proc.send_signal(signal.SIGCONT)
+        self.typed("C-c", "Enter")
+        self.s.wait(lambda: not self.comp.grab, text="the keyboard is given back")
 
     def test_key_of_sway(self):
         """Shift with one is no Shift alone, whichever is let go first, and when sway says late that it has used it."""
@@ -2655,6 +4225,73 @@ class WithSway(WithKeyboard):
             self.comp.real(second, 0)
             self.hit(*"hao", " ")
             self.typed(("\u4f60\u597d",))
+
+
+class LessonStep:
+    """The step of the lessons about typing (6.10). What it shows is in test_setup.py."""
+
+    def begin_step(self):
+        self.s.cmd("lessons")
+        self.s.wait_shown("lesson")
+        for _ in range(5):
+            self.s.click("lesson", "skip")
+        self.s.wait(lambda: self.up and "settings" not in self.regions, text="the keyboard is there for the lesson")
+
+    def ends(self):
+        """It was done right: the keyboard goes, and nothing has reached the application."""
+        self.s.wait_hidden("keyboard")
+        self.s.settle()
+        self.assertEqual((self.comp.got, self.comp.raw, self.comp.preedit), ([], [], None))
+        self.s.pump(0.5)
+        self.assertFalse(self.up)
+
+
+class Lesson(LessonStep, WithPinyin):
+    def test_nothing_reaches_the_application(self):
+        """There is a text field behind it. It has its keyboard back with the next click into it."""
+        self.s.cmd("typing zh")
+        self.comp.enter("text")
+        self.s.wait_shown("keyboard")
+        self.begin_step()
+        self.quickly(*"ni", "space", "enter", "backspace", "a")
+        self.ends()
+        self.assertEqual(self.comp.field, "text")
+        self.s.click("lesson", "stop")
+        self.s.tap("app", 300, 200)
+        self.comp.say("text")
+        self.s.wait_shown("keyboard")
+        self.assertIn("settings", self.regions)
+        self.quickly(*"ni", "space")
+        self.typed(("\u4f60",))
+
+    def test_only_when_asked(self):
+        """Here it comes all the same. It was there before, or not: afterwards it is gone."""
+        self.s.cmd("set keyboard asked")
+        self.s.settle()
+        for called in False, True:
+            if called:
+                self.call()
+            self.begin_step()
+            self.key("a", "b")
+            self.ends()
+            self.s.click("lesson", "stop")
+            self.s.wait_hidden("lesson")
+
+
+class LessonWithKeyboard(LessonStep, WithKeyboard):
+    def test_real_keys(self):
+        """The keyboard on the screen comes although there is a real one. What is typed on that goes nowhere either, and it is not what
+        the lesson is about."""
+        self.begin_step()
+        self.hit(*"nihao", " ", "Enter", "a", "Backspace", "Ctrl+a", "Left")
+        self.s.pump(1.5)
+        self.assertTrue(self.up)
+        self.key("a", "b")
+        self.ends()
+        self.s.click("lesson", "stop")
+        self.s.wait(lambda: self.comp.grab, text="the keys come here, for the field")
+        self.hit(*"ni", " ", "Enter")
+        self.typed(("\u4f60",), "Enter")
 
 
 if __name__ == "__main__":

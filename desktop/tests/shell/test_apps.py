@@ -6,10 +6,10 @@ for psl-desktopctl, a thread for sway; the .desktop files, launcher.conf and ico
 
 Contract: desktop/docs/05-shell.md 3.4, 7, 9.1, 9.2 and 10.
 """
-import json, os, random, re, select, shutil, socket, struct, subprocess, sys, tempfile, threading, time, unittest, zlib
+import json, math, operator, os, random, re, select, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time, unittest, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fakespaced import Shell
+from fakespaced import EXCLUSIVE, MODAL, Patience, Shell
 
 EXE = os.environ.get("PSL_SHELL") or shutil.which("psl-shell") or "/usr/lib/psl-desktop/psl-shell"
 
@@ -85,7 +85,12 @@ def font(path, text):
 
 class FakeSway(threading.Thread):
     """As much of sway as psl-shell uses: outputs, workspaces and windows, its IPC socket, the commands. stubborn:
-    windows that do not close when they are asked to. A window "openxr" on workspace 1 is the picture for the headset."""
+    windows that do not close when they are asked to; menus: those with a menu open, which do not listen before it has gone, and
+    it goes with the keyboard. A window "openxr" on workspace 1 is the picture for the headset.
+
+    A dialog floats. It has the size that its program wants ("own"), one that it does not get smaller than ("least"), the one it
+    has been asked for ("asked"), the one its program draws ("drawn"), and the one it has for sway ("size")."""
+    SIZE = (1280, 720)  # of a display that has not been given another one
 
     def __init__(self, path):
         super().__init__(daemon=True)
@@ -94,8 +99,13 @@ class FakeSway(threading.Thread):
         self.views = {}  # output -> the workspace in view, when it is not the only one
         self.in_front = None  # the window in full screen on the headset's screen
         self.modes = {}  # output -> what it was set to
-        self.cons, self.used, self.stubborn = {}, [], set()  # used: the ones that had the keyboard, the last one first
+        self.limit = (math.inf, math.inf)  # floating_maximum_size
+        self.asleep = set()  # dialogs that do not answer for the moment
+        self.moods = {}  # dialog -> sizes that it takes one after the other, whatever it is asked for
+        self.stubborn, self.menus = set(), set()
+        self.cons, self.used = {}, []  # used: the ones that had the keyboard, the last one first
         self.commands, self.problems = [], []
+        self.mode, self.bound = "psl-shell", {}  # the binding mode; (mode, flags and key) -> what was bound to it while sway runs
         self.next, self.rubbish, self.stopped = 100, None, False
         self.resting = False  # the keyboard is on a workspace without a window
         self.slow = 0.0  # s from making an answer about the tree to sending it
@@ -111,13 +121,14 @@ class FakeSway(threading.Thread):
         self.server = s
 
     def down(self):
-        """It has crashed: every window is gone with it."""
+        """It has crashed: every window is gone with it, and what it has been told."""
         with self.lock:
             for s in [self.server] + list(self.clients):
                 s.close()
             os.unlink(self.path)
             self.clients, self.server = {}, None
             self.desks, self.cons, self.used = {"1": "HEADLESS-1"}, {}, []
+            self.limit, self.bound = (math.inf, math.inf), {}
 
     def up(self):
         with self.lock:
@@ -162,8 +173,7 @@ class FakeSway(threading.Thread):
             text, c[0] = c[0][14:14 + n].decode(), c[0][14 + n:]
             if kind == 0:
                 self.commands.append(text)
-                ok = self.command(text)
-                self.say(s, 0, [{"success": True}] if ok else [{"success": False, "error": "No matching node."}])
+                self.say(s, 0, self.command(text))
             elif kind == 2:
                 call, self.just_before = self.just_before, None
                 if call:
@@ -184,8 +194,8 @@ class FakeSway(threading.Thread):
         text = what if isinstance(what, bytes) else json.dumps(what).encode()
         s.sendall(b"i3-ipc" + struct.pack("=II", len(text), kind) + text)
 
-    def event(self, change, con=None, kind=3):
-        what = {"change": change}
+    def event(self, change, con=None, kind=3, **more):
+        what = {"change": change, **more}
         if con:
             what["container"] = self.node(con)
         for s in [s for s, c in self.clients.items() if c[1]]:
@@ -195,9 +205,24 @@ class FakeSway(threading.Thread):
                 pass  # psl-shell has gone
 
     def command(self, text):
-        return all([self.command1(one) for one in text.split("; ")])
+        answers = [self.command1(one) for one in text.split("; ")]
+        return [{"success": True} if a is True else {"success": False, "error": a or "No matching node."} for a in answers]
 
     def command1(self, text):
+        """True, or what is wrong; False: there is no such window"""
+        m = re.fullmatch(r"mode (psl-shell|psl-shut)", text)
+        if m:
+            self.mode = m.group(1)
+            self.event(self.mode, kind=2)
+            return True
+        m = re.fullmatch(r"bindsym --no-repeat (--inhibited \w+) (exec .+)", text)
+        if m:
+            self.bound[self.mode, m.group(1)] = m.group(2)
+            return True
+        m = re.fullmatch(r"unbindsym (--inhibited (\w+))", text)
+        if m:
+            there = self.bound.pop((self.mode, m.group(1)), None)
+            return bool(there) or "Could not find binding `%s` for the given flags" % m.group(2)
         m = re.fullmatch(r'\[app_id="\^openxr\$"\] (focus|fullscreen enable)', text)
         if m:
             picture = [c for c in self.cons.values() if c["app_id"] == "openxr"]
@@ -210,16 +235,41 @@ class FakeSway(threading.Thread):
         m = re.fullmatch(r"\[con_id=(\d+)\] (kill|focus|move container to workspace (desk-[A-Za-z0-9_-]+))", text)
         if m:
             con = self.cons.get(int(m.group(1)))
-            if con and m.group(2) == "kill" and con["id"] not in self.stubborn:
+            if con and m.group(2) == "kill" and con["id"] not in self.stubborn | self.menus:
                 self.close(con["id"])
             elif con and m.group(2) == "focus":
                 self.touch(con["id"])
             elif con and m.group(3):
                 self.move(con["id"], m.group(3))
             return bool(con)
+        m = re.fullmatch(r"\[con_id=(\d+)\] floating disable", text)
+        if m:
+            con = self.cons.get(int(m.group(1)))
+            if con:
+                con["dialog"] = False
+                self.event("floating", con)
+            return bool(con)
         if text == 'workspace "1"':
             self.resting = True
+            self.menus.clear()
             return True
+        m = re.fullmatch(r"floating_maximum_size (-1|\d+) x (-1|\d+)", text)
+        if m:
+            self.limit = tuple(math.inf if n == "-1" else int(n) for n in m.groups())
+            return True
+        m = re.fullmatch(r"\[con_id=(\d+)\] (resize set|move position) (\d+) px (\d+) px", text)
+        if m:
+            con, two = self.cons.get(int(m.group(1))), (int(m.group(3)), int(m.group(4)))
+            if con and not con["dialog"]:
+                self.problems.append(text)
+            elif con and m.group(2) == "resize set":
+                asked = tuple(map(min, two, self.limit))
+                con["at"] = tuple(a + (old - new) // 2 for a, old, new in zip(con["at"], con["size"], asked))
+                con["size"] = con["asked"] = asked
+                self.answer(con["id"])
+            elif con:
+                con["at"] = two
+            return bool(con)
         m = re.fullmatch(r"output ([A-Za-z0-9_-]+) mode (\d+)x(\d+)", text)
         if not m:
             self.problems.append(text)
@@ -242,15 +292,59 @@ class FakeSway(threading.Thread):
             self.desks.pop("desk-" + id, None)
             self.event("empty", kind=0)
 
-    def add(self, desk, app_id, title="", pid=None, dialog=False, size=(640, 480)):
+    def add(self, desk, app_id, title="", pid=None, dialog=False, size=(640, 480), least=(1, 1), asleep=False):
         """A window appears. No process has such a number as pid: whatever goes wrong, nothing is killed."""
         with self.lock:
             self.next += 1
-            self.cons[self.next] = {"id": self.next, "pid": pid or 2 ** 22 + self.next, "app_id": app_id, "name": title, "workspace": desk,
-                                    "dialog": dialog, "size": size}
+            con = {"id": self.next, "pid": pid or 2 ** 22 + self.next, "app_id": app_id, "name": title, "workspace": desk, "full": 0,
+                   "dialog": dialog, "at": (0, 0), "own": size, "size": size, "drawn": size, "least": least, "asked": size}
+            self.cons[self.next] = con
+            if asleep:
+                self.asleep.add(self.next)
+            if dialog:
+                con["asked"] = tuple(map(min, size, self.limit))
+                con["at"] = self.middle(desk, con["asked"])
+                self.answer(self.next)
             self.used.append(self.next)
-            self.event("new", self.cons[self.next])
+            self.event("new", con)
             return self.next
+
+    def middle(self, desk, size):
+        return tuple((a - b) // 2 for a, b in zip(self.modes.get(self.desks.get(desk), self.SIZE), size))
+
+    def answer(self, id):
+        """The program draws its dialog as it was asked to, but not smaller than it can. sway takes that over when it is not the
+        size it was drawn in before. If it is, sway leaves it at what it has asked for, and cuts off the rest."""
+        c = self.cons[id]
+        if id in self.asleep:
+            return
+        mood = self.moods.get(id)
+        self.draw(id, mood.pop(0) if mood else tuple(map(max, c["asked"], c["least"])))
+
+    def draw(self, id, size):
+        """The program draws it in another size. sway tells nobody."""
+        with self.lock:
+            c = self.cons[id]
+            if size != c["drawn"]:
+                c["drawn"] = c["size"] = size
+
+    def wake(self, id):
+        with self.lock:
+            self.asleep.discard(id)
+            self.answer(id)
+
+    def place(self, id):
+        """Where a dialog is in its window, and how large. Nothing of it may be cut off by sway, only by the window."""
+        with self.lock:
+            c = self.cons[id]
+            return (*c["at"], *c["size"], *(["cut off"] if any(map(operator.gt, c["drawn"], c["size"])) else []))
+
+    def reload(self):
+        """sway reads its configuration again."""
+        with self.lock:
+            self.limit = (math.inf, math.inf)
+            self.bound = {}
+            self.event("reload", kind=0)
 
     def picture(self):
         """Monado's window, which every other one on its screen would cover."""
@@ -283,9 +377,13 @@ class FakeSway(threading.Thread):
 
     def touch(self, id):
         with self.lock:
+            there = self.cons[self.used[0]]["workspace"] if not self.resting else None
             self.used.remove(id)
             self.used.insert(0, id)
+            self.menus &= {id}
             self.resting = False
+            if self.cons[id]["workspace"] != there:
+                self.event("focus", kind=0, current={"type": "workspace", "name": self.cons[id]["workspace"]})
             self.event("focus", self.cons[id])
 
     def title(self, id, text):
@@ -298,22 +396,30 @@ class FakeSway(threading.Thread):
         with self.lock:
             return [c["id"] for c in self.cons.values() if c["workspace"] == "desk-" + id]
 
+    def rect(self, output, at=(0, 0), size=None):
+        """Every display has a place of its own, thousands of pixels above the next one (10.3)."""
+        w, h = size or self.modes.get(output, self.SIZE)
+        return {"x": at[0], "y": 8192 * int(output.rsplit("-", 1)[1]) + at[1], "width": w, "height": h}
+
     def node(self, c):
         return {"id": c["id"], "type": "floating_con" if c["dialog"] else "con", "pid": c["pid"], "app_id": c["app_id"], "name": c["name"],
-                "rect": {"x": 40, "y": 30, "width": c["size"][0], "height": c["size"][1]},
+                "rect": self.rect(self.desks.get(c["workspace"], "HEADLESS-1"), c["at"], c["size"]), "fullscreen_mode": c["full"],
+                "geometry": {"x": 0, "y": 0, "width": c["own"][0], "height": c["own"][1]},
                 "focused": self.used[:1] == [c["id"]] and not self.resting, "nodes": [], "floating_nodes": [], "focus": []}
 
     def tree(self):
         if self.rubbish is not None:
             return self.rubbish
-        root, outputs = {"id": 1, "type": "root", "name": "root", "nodes": []}, {}
+        root, outputs = {"id": 1, "type": "root", "name": "root", "rect": {"x": 0, "y": 0}, "nodes": []}, {}
         for i, (desk, output) in enumerate(self.desks.items()):
             cons = [c for c in self.cons.values() if c["workspace"] == desk]
             if output not in outputs:
-                outputs[output] = {"id": 2000 + i, "type": "output", "name": output, "current_workspace": self.views.get(output, desk), "nodes": []}
+                outputs[output] = {"id": 2000 + i, "type": "output", "name": output, "rect": self.rect(output),
+                                   "current_workspace": self.views.get(output, desk), "nodes": []}
                 root["nodes"].append(outputs[output])
             outputs[output]["nodes"].append({
-                "id": 3000 + i, "type": "workspace", "name": desk, "focused": False, "nodes": [self.node(c) for c in cons if not c["dialog"]],
+                "id": 3000 + i, "type": "workspace", "name": desk, "focused": False, "rect": self.rect(output),
+                "nodes": [self.node(c) for c in cons if not c["dialog"]],
                 "floating_nodes": [self.node(c) for c in cons if c["dialog"]],
                 "focus": [k for k in self.used if self.cons[k]["workspace"] == desk]})
         return root
@@ -375,6 +481,7 @@ class Case(unittest.TestCase):
             "PSL_SHELL_CONF": self.dir + "/shell.conf",
             "PSL_DESKTOP_LAUNCHER_SYSTEM": self.dir + "/launcher.conf",
             "PSL_SHELL_SYSROOT": self.dir,
+            "PSL_DESKTOP_LIB": self.dir + "/nothing",  # whatever is installed on this machine
             "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nonexistent",
             "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent",
             "LC_ALL": "C.UTF-8",
@@ -418,8 +525,8 @@ class Case(unittest.TestCase):
         return [x.name[len(prefix):] for x in sorted(r, key=lambda r: (r.y, r.x)) if x.name.startswith(prefix)]
 
     def wait_equal(self, get, want, timeout=10):
-        end = time.monotonic() + timeout
-        while get() != want and time.monotonic() < end:
+        patience = Patience(timeout)
+        while get() != want and not patience.over():
             self.s.pump(0.02)
         self.assertEqual(get(), want)
 
@@ -450,9 +557,9 @@ class Case(unittest.TestCase):
         def waits():
             with open("/proc/%d/stat" % self.s.proc.pid) as f:
                 return f.read().rsplit(")", 1)[1].split()[0] == "S"
-        end, quiet, last = time.monotonic() + timeout, 0.0, 0
+        patience, quiet, last = Patience(timeout), 0.0, 0
         while quiet < seconds:
-            self.assertLess(time.monotonic(), end, "it goes on: %s" % self.s.drawn[-8:])
+            self.assertFalse(patience.over(), "it goes on: %s" % self.s.drawn[-8:])
             self.s.pump(0.02)
             n = len([p for p, _ in self.s.drawn if id in (None, p)])
             quiet = 0.0 if n != last else quiet + 0.02 if waits() else quiet
@@ -505,13 +612,14 @@ class Case(unittest.TestCase):
         """The window psl-desktopctl open waits for appears. Returns sway's number for it."""
         id, (w, h), con, output = call[1], call[2].split("x"), None, "HEADLESS-9"
         if self.sway:
-            output = self.sway.desks.get("desk-" + id) or self.sway.desk(id)
-            con = self.sway.add("desk-" + id, more.pop("app_id", "psl-" + id), title, **more)
+            with self.sway.lock:  # nobody is told in between that nothing stands there
+                output = self.sway.desks.get("desk-" + id) or self.sway.desk(id)
+                con = self.sway.add("desk-" + id, more.pop("app_id", "psl-" + id), title, **more)
         self.shown_window(id, output, int(w), int(h))
         self.end(call)
         return con
 
-    def shown_window(self, id, output, w=1280, h=800):
+    def shown_window(self, id, output, w=1280, h=720):
         for o in list(self.s.windows):
             if self.s.windows[o]["focus"]:
                 self.s.window(o, focus=0)
@@ -631,7 +739,7 @@ class Commands(Case):
         for i, (id, words) in enumerate(want.items()):
             self.s.click("library", "app:" + id)
             call = self.wait_call("open", i + 1)
-            self.assertEqual(call[:4], ["open", id, "1280x800", "--"])
+            self.assertEqual(call[:4], ["open", id, "1280x720", "--"])
             self.assertEqual(self.words(call[4]), words, call[4])
         self.s.click("library", "app:b2")
         self.assertEqual(self.wait_call("open", len(want) + 1)[4], "env -C '/tmp/a b' args x")
@@ -799,7 +907,7 @@ class Open(Case):
     def test_open(self):
         self.s.click("library", "app:one")
         call = self.wait_call("open")
-        self.assertEqual(call, ["open", "one", "1280x800", "--", "args"])
+        self.assertEqual(call, ["open", "one", "1280x720", "--", "args"])
         verbs = [(v, m.get("id"), m.get("from")) for v, m in self.s.log if v in ("expect", "win")]
         self.assertEqual(verbs, [("expect", "one", "library")])
         # A second click does nothing while it is starting, also in the dock.
@@ -880,6 +988,7 @@ class Open(Case):
         self.s.pump(2.0)
         self.assertGreater(len([p for p, _ in self.s.drawn[n:] if p == "library"]), 2, "the dots go on")
         self.assertEqual(len(self.calls("open")), 1)
+        self.assertEqual(self.s.sent("hide", id="library"), [], "psl-spaced closes it when the window is there")
         self.shown_window("one", "HEADLESS-9")
         self.s.pump(0.3)
         self.s.click("dock", "app:one")
@@ -918,6 +1027,39 @@ class Open(Case):
         self.wait_equal(lambda: self.s.sent("win"), [{"id": "two", "do": "raise"}])
         self.s.cmd("launch three")
         self.s.wait_shown("toast")
+
+    def test_psl_spaced_starts_anew(self):
+        """The one that comes after it has not heard which windows are on their way, so it is told again, before all panels (10.1)."""
+        self.s.click("library", "app:one")
+        self.comes_up(self.wait_call("open"))
+        self.s.click("dock", "app:two")
+        call = self.wait_call("open", 2)
+        self.s.log.clear()
+        self.s.again()
+        self.s.wait_shown("dock")
+        self.assertEqual(self.s.sent("expect"), [{"id": "two", "from": "dock", "space": "1"}])
+        verbs = [v for v, _ in self.s.log]
+        self.assertLess(verbs.index("expect"), verbs.index("panel"))
+        self.comes_up(call)
+
+    def test_opening_quickly(self):
+        """Most windows are there within half a second. Before that nothing says that one is awaited, on neither panel (9.1)."""
+        def icons():
+            return [self.color(id, "app:one", 0, dy) for id, dy in (("library", -48), ("dock", -20))]
+        self.s.look()
+        self.s.pump(0.3)
+        usual = icons()
+        self.s.click("library", "app:one")
+        begin = time.monotonic()
+        self.s.look()
+        self.s.pump(0.35)
+        self.assertEqual(icons(), usual)
+        for i in range(2):
+            self.s.wait(lambda: icons()[i] != usual[i], 2, "the icon of an application that is opening")
+        self.assertTrue(0.4 < time.monotonic() - begin < 1.5, time.monotonic() - begin)
+        self.comes_up(self.wait_call("open"))
+        self.s.cmd("open library")
+        self.s.wait(lambda: icons() == usual, text="the usual icons")
 
     def test_opening_is_calm(self):
         """The dots on the icon: twice a second, and only this icon is drawn."""
@@ -984,12 +1126,43 @@ class Dock(Case):
     def width(self, items, lines=0):
         return min(max(40 + 76 * items + 20 * lines, 420), 1428)
 
+    def test_places(self):
+        """The row of icons, that of the buttons and below them the grip (9.2). What is empty above and below is not there for the
+        user: nothing is drawn, nothing can be pointed at, and the middle of the two rows is the middle of the panel."""
+        dock = self.s.panels["dock"]
+        self.assertEqual((dock.kind, dock.w, dock.h), ("dock", 420, 292))
+        self.assertEqual(sorted(k for k in dock.regions if ":" not in k), ["grip", "library", "notes", "plate", "spaces", "status", "tasks"])
+        self.assertEqual(list(dock.regions)[0], "plate", "it is below everything else")
+        box = lambda name: (dock.regions[name].kind, *(getattr(dock.regions[name], k) for k in ("x", "y", "w", "h")))
+        self.assertEqual(box("plate"), ("move", 0, 76, 420, 88))
+        self.assertEqual(box("grip"), ("move", 162, 241, 96, 48))
+        for name in "library", "app:a", "app:b", "app:c":
+            self.assertEqual((box(name)[0], box(name)[2:]), ("button", (82, 76, 76)), name)
+        for name, x, w in ("spaces", 46, 56), ("tasks", 102, 56), ("status", 158, 160), ("notes", 318, 56):
+            self.assertEqual(box(name), ("button", x, 168, w, 48))
+        w, h, px = self.picture("dock")
+        rows = [y for y in range(h) if any(px[(y * w + x) * 4 + 3] > 12 for x in range(w))]
+        spans = [(y, next(v for v in range(y, h + 1) if v not in rows)) for y in rows if y - 1 not in rows]
+        self.assertEqual(spans, [(76, 164), (174, 210), (245, 285)], "the plate, the buttons, the grip")
+
+    def test_grip(self):
+        """A disc of 40 dp, see-through, with a dot in the middle; 48 when it is looked at, and then with a ring"""
+        def wide():  # at the height of its middle
+            w, _, px = self.picture("dock")
+            return len([x for x in range(210 - 30, 210 + 30) if px[(265 * w + x) * 4 + 3] > 12])
+        rest = self.picture("dock")
+        self.assertEqual(wide(), 40)
+        alpha = lambda x, y: rest[2][(y * rest[0] + x) * 4 + 3]
+        self.assertTrue(40 < alpha(210 - 13, 265) < 90 and alpha(210, 265) == 255, "see-through, but not the dot")
+        self.s.look("dock", "grip")
+        self.assertEqual(wide(), 48)
+        self.assertEqual(self.color("dock", "grip", -22), (0x3D, 0x86, 0xF5))
+        self.s.look("dock", "status")
+        self.s.look()
+        self.assertEqual(self.picture("dock"), rest)
+
     def test_pins(self):
         dock = self.s.panels["dock"]
-        self.assertEqual((dock.kind, dock.w, dock.h), ("dock", 420, 148))
-        self.assertEqual(sorted(k for k in dock.regions if ":" not in k), ["library", "notes", "plate", "spaces", "status", "tasks"])
-        self.assertEqual(list(dock.regions)[0], "plate", "it is below everything else")
-        self.assertEqual(dock.regions["plate"].kind, "move")
         self.s.cmd("launch x")
         self.comes_up(self.wait_call("open"))
         self.wait_dock(["a", "b", "c", "x"])
@@ -1018,7 +1191,7 @@ class Dock(Case):
         self.s.hold("dock", "app:" + app)
         menu = self.s.wait_shown("menu")
         self.s.wait(lambda: len([r for r in menu.regions if r.startswith("item:")]) == lines, text=list(menu.regions))
-        self.assertEqual((menu.parent, menu.at[2]), ("dock", "above"))
+        self.assertEqual((menu.parent, menu.at[1], menu.at[2]), ("dock", 78, "above"))
         r = self.s.panels["dock"].regions["app:" + app]
         self.assertAlmostEqual(menu.at[0], r.mid[0])
         self.s.click("menu", "item:%d" % line)
@@ -1037,6 +1210,76 @@ class Dock(Case):
         self.wait_last("win", {"id": "a", "do": "raise", "from": "dock"})
         self.choose("a", 3, 6)
         self.wait_call("open")
+
+    def test_more_lines_than_there_is_room_for(self):
+        """Twelve are in view. The others can be pulled there, and whole lines come to rest. What is not in view cannot be clicked."""
+        for i in range(12):
+            self.s.window("a-%d" % i if i else "a", focus=int(i == 11))
+        self.s.pump(0.1)
+        self.s.hold("dock", "app:a")
+        menu = self.s.wait_shown("menu")
+        lines = lambda: {r.name: r.y for r in menu.regions.values() if r.kind == "button"}
+        rest = lambda first: {"item:%d" % (first + i): 8 + 48 * i for i in range(12)}
+        self.wait_equal(lines, rest(0))
+        self.assertEqual((menu.h, menu.regions["list"].kind), (592, "scroll"))
+
+        def pull(dy, way=0, end="end"):
+            _, where = self.s._press("menu", "list")
+            for phase, y in ("begin", way), ("move", way + dy), (end, way + dy):
+                self.s.send("drag", *where, ("phase", phase), ("dx", 0.0), ("dy", float(y)), ("held", int(way != 0)))
+            self.s.send("up", *where, ("long", 0))
+        pull(-60)
+        self.wait_equal(lines, rest(1))
+        pull(-40, -50, "cancel")  # it has been held first: the hand has come some way before the drag begins (8.3)
+        self.wait_equal(lines, rest(2))
+        pull(-500)
+        self.wait_equal(lines, rest(3))
+        self.s.click("menu", "item:11")  # the window used first
+        self.wait_last("win", {"id": "a", "do": "raise", "from": "dock"})
+
+    def test_while_held(self):
+        """The menu opens while the pinch is still held, and that the hand opens then does nothing (4.4). The icon pinched again
+        only closes it: the application is not called."""
+        self.s.window("a", focus=0)
+        self.s.pump(0.1)
+        self.s.hold("dock", "app:a", let_go=False)
+        self.s.wait_shown("menu")
+        held = self.picture("dock")
+        self.s.let_go()
+        self.s.pump(0.3)
+        self.assertTrue(self.s.shown("menu"))
+        self.assertEqual(self.picture("dock"), held, "it was not drawn as pressed any more")
+        for press in self.s.click, self.s.hold:
+            self.assertTrue(self.s.shown("menu"))
+            shows = len(self.s.sent("show", id="menu"))
+            press("dock", "app:a")
+            self.s.pump(0.3)
+            self.assertFalse(self.s.shown("menu"))
+            self.assertEqual(len(self.s.sent("show", id="menu")), shows)
+            self.s.hold("dock", "app:a")
+            self.s.wait_shown("menu")
+        self.s.click("dock", "app:b")  # another one does what it does with the first pinch
+        self.wait_call("open")
+        self.assertFalse(self.s.shown("menu"))
+        self.assertEqual(self.s.sent("win"), [])
+        self.s.click("dock", "app:a")
+        self.wait_last("win", {"id": "a", "do": "raise", "from": "dock"})
+
+    def test_held_without_a_menu(self):
+        """That is a click that took a little longer: it counts when the hand opens. What moves the dock does nothing else."""
+        self.s.hold("dock", "tasks", let_go=False)
+        self.s.pump(0.3)
+        self.assertFalse(self.s.shown("tasks"))
+        self.s.let_go()
+        self.s.wait_shown("tasks")
+        self.s.click("dock", "tasks")
+        self.s.wait_hidden("tasks")
+        self.s.log.clear()
+        for region in "grip", "plate":
+            self.s.click("dock", region)
+            self.s.hold("dock", region)
+        self.s.pump(0.3)
+        self.assertEqual([m for m in self.s.log if m[0] in ("show", "win", "do")], [])
 
     def test_which_was_used_last(self):
         """Also when psl-shell has started anew since: psl-spaced tells it of the windows in that order (8.3)."""
@@ -1144,9 +1387,22 @@ class Dock(Case):
             self.s.wait_hidden(panel)
 
     def test_name(self):
-        self.s.look("dock", "app:a")
-        self.s.wait_shown("tip", 3)
-        self.assertEqual(self.s.panels["tip"].parent, "dock")
+        """Above the icons, where nothing of the dock is; below the buttons (9.7)"""
+        for region, y, side in ("app:a", 78, "above"), ("library", 78, "above"), ("spaces", 220, "below"), ("tasks", 220, "below"), \
+                ("status", 220, "below"), ("notes", 220, "below"):
+            self.s.look("dock", region)
+            tip = self.s.wait_shown("tip", 3)
+            r = self.s.panels["dock"].regions[region]
+            self.s.wait(lambda: tip.at == (r.mid[0], y, side, 10), text="the name of %s is at %r" % (region, tip.at))
+        self.s.look("dock", "grip")
+        self.s.wait_hidden("tip")
+        self.s.pump(0.8)
+        self.assertFalse(self.s.shown("tip"), "one sees what it is")
+        self.s.wait_shown("library")  # there is no window, so it has opened by itself
+        self.s.look("library", "tasks")
+        r = self.s.panels["library"].regions["tasks"]
+        self.assertLess(r.mid[1], self.s.panels["library"].h / 2)
+        self.assertEqual(self.s.wait_shown("tip", 3).at, (r.mid[0], r.y + r.h + 4, "below", 10), "also in the upper half of a panel")
 
     def test_unknown_in_settings(self):
         """An application that is not installed at the moment keeps its place."""
@@ -1173,11 +1429,23 @@ class Library(Case):
         box = lambda name: tuple(getattr(p.regions[name], k) for k in ("x", "y", "w", "h"))
         for i in range(15):
             self.assertEqual(box("app:n%02d" % i), (168 + 168 * (i % 5), 229 + 144 * (i // 5), 120, 134))
-        self.assertEqual(box("close"), (532, 716, 64, 64))
+        self.assertEqual(box("close"), (532, 740, 64, 64))
+        # The buttons beside the line are 134 from the middle, and the line can be hit up to there. Here it is short: no battery, no WLAN.
+        self.assertEqual([box(name) for name in ("tasks", "status", "notes")], [(402, 148, 56, 56), (458, 148, 212, 56), (670, 148, 56, 56)])
         self.assertEqual(p.regions["grid"].kind, "scroll")
         for r in p.regions.values():
             self.assertTrue(r.w >= 56 and r.h >= 48, r.name)
         self.assertTrue(148 <= p.regions["status"].y and p.regions["status"].y + p.regions["status"].h <= 204)
+        # A round icon of 88, and the name below it.
+        self.s.look()
+        self.rest(0.3, "library")
+        w, _, px = self.s.pixels("library")
+        x, y = 168 + 168 + 60, 229 + 144 + 44
+        self.assertEqual([px[(y * w + x + dx) * 4 + 3] > 250 for dx in (-46, -42, 42, 46)], [False, True, True, False])
+        self.assertEqual([px[((y + dy) * w + x) * 4 + 3] > 250 for dy in (-46, -42, 42, 46)], [False, True, True, False])
+        light = lambda at: min(px[at:at + 3]) > 150
+        name = [dy for dy in range(46, 90) if any(light(((y + dy) * w + x + dx) * 4) for dx in range(-60, 60))]
+        self.assertTrue(56 <= name[0] and name[-1] < 74 and abs((name[0] + name[-1]) / 2 - 65) < 2, name)
 
     def test_pages(self):
         self.assertEqual(self.page(), self.names(0, 15))
@@ -1185,6 +1453,11 @@ class Library(Case):
         self.assertNotIn("prev", p.regions)
         self.s.click("library", "next")
         self.wait_page(self.names(15, 30))
+        for region in "prev", "next":
+            self.s.look("library", region)
+            r = self.s.wait_region("library", region)
+            self.s.wait(lambda: self.s.shown("tip") and self.s.panels["tip"].at == (r.mid[0], r.y + r.h + 4, "below", 10), 3,
+                        "the name of " + region)
         self.s.click("library", "next")
         self.wait_page(self.names(30, 40))
         self.s.wait(lambda: "next" not in p.regions and "prev" in p.regions)
@@ -1220,20 +1493,22 @@ class Library(Case):
 
     def test_the_grid_follows_the_hand(self):
         rest = self.picture("library")
-        r, where = self.s._press("library", "app:n00")
-        say = lambda phase, dx: self.s.send("drag", ("id", "library"), ("region", "app:n00"), ("phase", phase), ("x", r.mid[0] + dx),
-                                            ("y", r.mid[1]), ("dx", float(dx)), ("dy", 0.0), ("held", 0))
-        say("begin", 0)
-        n = len(self.s.drawn)
-        say("move", -60)
         # Row 273 is the middle of the first icons: all of it moves by 60 pixels.
         row = lambda p, a, b: p[2][(273 * p[0] + a) * 4:(273 * p[0] + b) * 4]
-        self.wait_equal(lambda: row(self.picture("library"), 340, 700) == row(rest, 400, 760), True)
-        self.assertLess(max(area for p, area in self.s.drawn[n:] if p == "library"), 1128 * 520, "the rest is not drawn again")
-        say("end", -60)
-        self.s.send("up", *where, ("long", 0))
-        self.s.look()
-        self.wait_equal(lambda: self.picture("library") == rest, True)
+        for way in 0, 50:  # that the hand has come before, when it has been held first (8.3)
+            r, where = self.s._press("library", "app:n00")
+            say = lambda phase, dx: self.s.send("drag", ("id", "library"), ("region", "app:n00"), ("phase", phase), ("x", r.mid[0] + dx),
+                                                ("y", r.mid[1]), ("dx", float(dx)), ("dy", 0.0), ("held", int(way > 0)))
+            say("begin", way)
+            n = len(self.s.drawn)
+            say("move", way - 60)
+            with self.subTest(way):
+                self.wait_equal(lambda: row(self.picture("library"), 340, 700) == row(rest, 400, 760), True)
+            self.assertLess(max(area for p, area in self.s.drawn[n:] if p == "library"), 1128 * 520, "the rest is not drawn again")
+            say("end", way - 60)
+            self.s.send("up", *where, ("long", 0))
+            self.s.look()
+            self.wait_equal(lambda: self.picture("library") == rest, True)
 
     def test_psl_spaced_ends_while_it_is_pulled(self):
         """Nobody hears the end of that: the panel is there again and can be used."""
@@ -1335,6 +1610,31 @@ class Empty(Case):
         self.wait_page(["one"])
 
 
+class Kept(Case):
+    def test_full_disk(self):
+        """The old file of the settings stays whole. What could not be written is written with the next change, or at the end."""
+        full = self.config + "/shell.conf.new"
+
+        def fails(text):
+            os.symlink("/dev/full", full)
+            self.s.cmd("set " + text)
+            self.wait_equal(lambda: os.path.lexists(full), False)  # it has been tried
+        self.s.cmd("set motion 0")
+        self.wait_setting("motion", "0")
+        fails("window_size medium")
+        self.assertEqual(self.settings(), {"motion": "0"})
+        self.s.cmd("set pinch firm")
+        self.wait_setting("pinch", "firm")
+        self.assertEqual(self.settings()["window_size"], "medium")
+        fails("window_size small")
+        self.assertEqual(self.settings()["window_size"], "medium")
+        self.s.proc.terminate()
+        self.assertEqual(self.s.proc.wait(10), 0)
+        self.assertEqual(self.settings()["window_size"], "small")
+        self.restart()
+        self.assertEqual(self.s.settings["window_size"], "small")
+
+
 class Blanks(Case):
     """An application with a blank in the name of its file: somebody has written it by hand, or it is from another system."""
     conf = "dock=My Game\n"
@@ -1374,6 +1674,46 @@ class WindowsAlready(Case):
         self.wait_dock(["one"])
 
 
+class ComesFirst(Case):
+    """10.1: the library opens by itself when there is no window. One that comes up before it is not covered."""
+    wait_library = False
+
+    def prepare(self):
+        self.app("one", desktop("One"))
+
+    def stays_away(self):
+        self.s.wait_hidden("library")
+        self.s.pump(1.0)
+        self.assertFalse(self.s.shown("library"))
+        self.s.click("dock", "library")  # who asks for it gets it, with the window behind it
+        self.s.wait_shown("library")
+        self.s.pump(1.0)
+        self.assertTrue(self.s.shown("library"))
+
+    def test_while_it_is_drawn(self):
+        def commit(*message, take=self.s._on_commit):
+            if "one" not in self.s.windows:  # it draws its panels for the first time, and has a lot to do
+                os.kill(self.s.proc.pid, signal.SIGSTOP)
+                self.s.window("one")
+                time.sleep(0.4)
+                os.kill(self.s.proc.pid, signal.SIGCONT)
+            take(*message)
+        self.s._on_commit = commit
+        self.restart()
+        self.stays_away()
+
+    def test_while_it_says_so(self):
+        """psl-spaced has the window in front when it hears that the library is to open."""
+        def show(m, *more, take=self.s._on_show):
+            if m["id"] == "library" and "one" not in self.s.windows:
+                self.s.window("one")
+            take(m, *more)
+        self.s._on_show = show
+        self.restart()
+        self.s.wait(lambda: "one" in self.s.windows, text="the library to open")
+        self.stays_away()
+
+
 class OpeningAlready(Case):
     def prepare(self):
         self.app("one", desktop("One"))
@@ -1391,7 +1731,27 @@ class OpeningAlready(Case):
         self.end(call, 1)
 
 
-class Sway(Case):
+class PanelAlready(Case):
+    """10.1: the user has opened something in the first moment. The library comes neither in its place nor in front of it."""
+
+    def first(self, command, panel):
+        def hello(*message, told=self.s._on_hello):
+            told(*message)
+            self.s.send("cmd", ("text", command))
+        self.s._on_hello = hello
+        self.restart()
+        self.s.wait_shown(panel)
+        self.s.pump(1.0)
+        self.assertEqual([p.id for p in self.s.panels.values() if p.wanted and p.kind in EXCLUSIVE + MODAL], [panel])
+
+    def test_a_panel(self):
+        self.first("open control", "control")
+
+    def test_the_power_panel(self):
+        self.first("power", "power")
+
+
+class WithSway(Case):
     conf = "dock=files,text\n"
 
     def prepare(self):
@@ -1413,11 +1773,20 @@ class Sway(Case):
         super().restart()
 
     def wait_command(self, text):
-        self.s.wait(lambda: text in self.sway.commands, text="command %s; there were %s" % (text, self.sway.commands))
+        self.s.wait(lambda: text in self.sway.commands, text=lambda: "command %s; there were %s" % (text, self.sway.commands))
 
     def focus_commands(self):
         return [int(re.search(r"\d+", c).group()) for c in self.sway.commands if c.endswith("focus")]
 
+    def adopted(self, call):
+        output = self.sway.desk(call[1])
+        self.sway.move(int(call[3]), "desk-" + call[1])
+        self.shown_window(call[1], output)
+        self.end(call)
+        self.s.pump(0.3)
+
+
+class Sway(WithSway):
     def test_focus(self):
         """The keyboard follows the focus of psl-spaced, once for every change."""
         a, con_a = self.open("files")
@@ -1508,6 +1877,12 @@ class Sway(Case):
         self.wait_equal(lambda: menu() != first, True)
         self.sway.title(con, "First")
         self.wait_equal(lambda: menu() == first, True)
+        self.sway.title(con, " \t")  # some have only a blank: that is no title either
+        self.wait_equal(lambda: menu() != first, True)
+        blank = menu()
+        self.sway.title(con, "")
+        self.s.pump(0.5)
+        self.assertEqual(menu(), blank)
 
     def test_second_window(self):
         """Another ordinary window of an application gets a place of its own, a dialog does not."""
@@ -1518,7 +1893,7 @@ class Sway(Case):
         self.assertEqual(self.calls("adopt"), [])
         second = self.sway.add("desk-" + id, "files", "Another", pid)
         call = self.wait_call("adopt")
-        self.assertEqual(call, ["adopt", "files-2", "1280x800", str(second)])
+        self.assertEqual(call, ["adopt", "files-2", "1280x720", str(second)])
         self.wait_last("expect", {"id": "files-2", "from": "files", "space": "1"})
         self.adopted(call)
         self.assertEqual(self.sway.of(id)[0], con)
@@ -1534,13 +1909,6 @@ class Sway(Case):
         self.sway.add("1", "openxr")
         self.s.pump(0.8)
         self.assertEqual(len(self.calls("adopt")), 2)
-
-    def adopted(self, call):
-        output = self.sway.desk(call[1])
-        self.sway.move(int(call[3]), "desk-" + call[1])
-        self.shown_window(call[1], output)
-        self.end(call)
-        self.s.pump(0.3)
 
     def test_strangers(self):
         """sway puts new windows where the keyboard is: they are sorted out."""
@@ -1580,10 +1948,18 @@ class Sway(Case):
         call = self.wait_call("adopt")
         self.assertEqual(call[2:], ["800x500", str(game)])
         self.adopted(call)
+        # As large as it wants to be, not as dialogs of the window with the keyboard may be; and never too large for a window.
+        self.resize(call[1], 400, 300)
+        self.wait_limit(call[1])
+        for n, (size, least, want) in enumerate((((1300, 900), (100, 100), "1300x900"), ((3000, 100), (3000, 100), "2700x180"))):
+            other = self.sway.add("1", "other%d" % n, "Other", dialog=True, size=size, least=least)
+            call = self.wait_call("adopt", n + 2)
+            self.assertEqual(call[2:], [want, str(other)])
+            self.adopted(call)
         # Over the window of another program it can be seen: that may be a dialog that a service shows for it.
         self.sway.add("desk-" + files, "portal", "Open a file", dialog=True)
         self.s.pump(0.6)
-        self.assertEqual(len(self.calls("adopt")), 1)
+        self.assertEqual(len(self.calls("adopt")), 3)
 
     def test_early_dialog(self):
         """A dialog comes before psl-spaced has shown the first window of the program: sway puts it where the keyboard is."""
@@ -1599,6 +1975,187 @@ class Sway(Case):
         self.assertEqual(self.calls("adopt"), [], "its window will be told in a moment")
         self.shown_window(call[1], output)
         self.s.wait(lambda: self.sway.cons[dialog]["workspace"] == "desk-" + call[1], text="the dialog is with its window")
+
+    # A dialog in its window: x, y, width, height
+
+    def main_window(self, size=None, app="files", panel="library"):
+        """A window with the focus, in which a dialog can be opened, and the number of its process"""
+        id, con = self.open(app, panel)
+        if size:
+            self.resize(id, *size)
+        self.wait_limit(id)
+        return id, self.sway.cons[con]["pid"]
+
+    def resize(self, id, w, h):
+        self.s.send("resize", ("id", id), ("w", w), ("h", h), ("phase", "move"))
+        self.s.wait(lambda: self.sway.modes.get(self.sway.desks["desk-" + id]) == (w, h))
+
+    def wait_limit(self, id):
+        """sway has been told how large a dialog may be that comes up in this window."""
+        w, h = self.sway.modes.get(self.sway.desks["desk-" + id], self.sway.SIZE)
+        self.wait_equal(lambda: self.sway.limit, (w - 32, h - 32))
+
+    def wait_place(self, dialog, *want):
+        self.wait_equal(lambda: self.sway.place(dialog), want)
+        self.s.pump(0.5)  # by then psl-shell has looked at it once more
+        self.assertEqual(self.sway.place(dialog), want)
+
+    def asked(self, dialog):
+        """What a dialog has been asked for by psl-shell"""
+        return [c.split("; ")[0] for c in self.sway.commands if c.startswith("[con_id=%d] resize" % dialog)]
+
+    def test_dialog_larger_than_its_window(self):
+        """The one of GTK that asks for a file: 1203 x 949, and never smaller than 603 x 327"""
+        files, pid = self.main_window()
+        dialog = self.sway.add("desk-" + files, "files", "Open File", pid, dialog=True, size=(1203, 949), least=(603, 327))
+        self.assertEqual(self.sway.place(dialog), (38, 16, 1203, 688), "it comes up as it stays: nothing jumps")
+        self.wait_place(dialog, 38, 16, 1203, 688)
+        self.assertEqual(self.asked(dialog), [])
+        for size, place in ((900, 600), (16, 16, 868, 568)), ((400, 300), (0, 0, 603, 327)), ((640, 480), (16, 16, 608, 448)), \
+                           ((1600, 1000), (198, 25, 1203, 949)):
+            self.resize(files, *size)
+            self.wait_place(dialog, *place)
+        # The next one comes up in a window that has become too small for it.
+        self.sway.close(dialog)
+        self.resize(files, 400, 300)
+        self.wait_limit(files)
+        dialog = self.sway.add("desk-" + files, "files", "Open File", pid, dialog=True, size=(1203, 949), least=(603, 327))
+        self.wait_place(dialog, 0, 0, 603, 327)
+        self.assertEqual(self.asked(dialog), [], "it has said already that it does not get smaller")
+
+    def test_dialog_while_a_corner_is_pulled(self):
+        """The window gets a new size every 0.2 s, and the dialog answers in between that it does not get any smaller."""
+        files, pid = self.main_window((1000, 800))
+        dialog = self.sway.add("desk-" + files, "files", "Open File", pid, dialog=True, size=(1203, 949), least=(603, 327))
+        self.wait_place(dialog, 16, 16, 968, 768)
+        for i in range(11):
+            self.resize(files, 1000 - 60 * i, 800 - 50 * i)
+            self.s.pump(0.2)
+        self.wait_place(dialog, 0, 0, 603, 327)
+        for i in range(11):
+            self.resize(files, 400 + 60 * i, 300 + 50 * i)
+            self.s.pump(0.2)
+        self.wait_place(dialog, 16, 16, 968, 768)
+
+    def test_dialog_of_a_fixed_size(self):
+        """It fits, though without the space around it: whoever asks it to be smaller has it cut off."""
+        files, pid = self.main_window()
+        dialog = self.sway.add("desk-" + files, "files", "Sure?", pid, dialog=True, size=(1270, 160), least=(1270, 160))
+        self.wait_place(dialog, 5, 280, 1270, 160)
+        self.resize(files, 1275, 700)
+        self.wait_place(dialog, 2, 270, 1270, 160)
+        self.assertEqual(self.asked(dialog), [])
+        self.resize(files, 800, 600)  # no place for it
+        self.s.wait(lambda: self.sway.place(dialog)[:2] == (16, 220), text="the beginning of it can be seen")
+        self.resize(files, 1300, 600)
+        self.wait_place(dialog, 15, 220, 1270, 160)
+
+    def test_dialog_of_a_window_behind(self):
+        """It comes up where the keyboard is, in a small window, and belongs to another one."""
+        files, pid = self.main_window()
+        text, con = self.open("text", "dock")
+        self.resize(text, 400, 300)
+        self.wait_limit(text)
+        dialog = self.sway.add("desk-" + text, "files", "Open File", pid, dialog=True, size=(1203, 949), least=(603, 327))
+        self.s.wait(lambda: self.sway.cons[dialog]["workspace"] == "desk-" + files, text="it is with its window")
+        self.wait_place(dialog, 38, 16, 1203, 688)
+        self.assertEqual(len(self.asked(dialog)), 1)
+        self.wait_limit(text)  # still that of the window with the keyboard
+
+    def test_dialog_that_takes_its_time(self):
+        """It answers when psl-shell has seen it already, as large as it wanted to be."""
+        for size, place in ((1203, 949), (38, 16, 1203, 688)), ((1270, 200), (16, 260, 1248, 200)):
+            with self.subTest(size=size):
+                if not self.s.windows:
+                    files, pid = self.main_window()
+                dialog = self.sway.add("desk-" + files, "files", "Open File", pid, dialog=True, size=size, asleep=True)
+                self.s.pump(0.15)
+                self.sway.wake(dialog)
+                self.wait_place(dialog, *place)
+                self.assertLessEqual(len(self.asked(dialog)), 1)
+                self.resize(files, 1600, 1000)
+                self.wait_place(dialog, (1600 - size[0]) // 2, (1000 - size[1]) // 2, *size)
+                self.sway.close(dialog)
+                self.resize(files, 1280, 720)
+                self.wait_limit(files)
+        # Later than psl-shell has waited for it, and it does not get as small as this window
+        self.resize(files, 400, 300)
+        self.wait_limit(files)
+        dialog = self.sway.add("desk-" + files, "files", "Open File", pid, dialog=True, size=(1203, 949), least=(603, 327), asleep=True)
+        self.s.pump(0.8)
+        self.sway.wake(dialog)
+        self.wait_place(dialog, 0, 0, 603, 327)
+
+    def test_dialog_that_the_user_has_moved(self):
+        files, pid = self.main_window()
+        dialog = self.sway.add("desk-" + files, "files", "Sure?", pid, dialog=True, size=(400, 200))
+        self.wait_place(dialog, 440, 260, 400, 200)
+        self.sway.cons[dialog]["at"] = 1000, 20  # a part of it is outside
+        self.sway.close(self.sway.add("1", "openxr"))
+        self.wait_place(dialog, 1000, 20, 400, 200)
+        self.sway.cons[dialog]["at"] = 20, 30
+        self.restart()
+        self.wait_limit(files)
+        self.wait_place(dialog, 20, 30, 400, 200)
+        self.resize(files, 1000, 700)
+        self.wait_place(dialog, 300, 250, 400, 200)
+
+    def test_dialog_that_was_there_before(self):
+        """psl-shell starts when a dialog that is too large is open already."""
+        files, pid = self.main_window()
+        self.s.proc.kill()
+        self.s.proc.wait()
+        self.sway.limit = math.inf, math.inf
+        dialog = self.sway.add("desk-" + files, "files", "Open File", pid, dialog=True, size=(1203, 949), least=(603, 327))
+        self.assertEqual(self.sway.place(dialog), (38, -115, 1203, 949))
+        self.restart()
+        self.wait_place(dialog, 38, 16, 1203, 688)
+
+    def test_dialog_that_changes_its_size(self):
+        """By itself, and sway tells nobody."""
+        files, pid = self.main_window()
+        dialog = self.sway.add("desk-" + files, "files", "Sure?", pid, dialog=True, size=(400, 200))
+        self.wait_place(dialog, 440, 260, 400, 200)
+        for size, place in ((600, 300), (340, 210, 600, 300)), ((600, 900), (340, 16, 600, 688)), ((200, 100), (540, 310, 200, 100)):
+            self.sway.draw(dialog, size)
+            self.wait_place(dialog, *place)
+        self.resize(files, 1300, 740)
+        self.wait_place(dialog, 550, 320, 200, 100)  # it is not made larger than its program wants
+
+    def test_dialog_with_a_mind_of_its_own(self):
+        """Whatever it is asked for, it takes the size that it likes. It is not asked again and again."""
+        files, pid = self.main_window((500, 400))
+        self.s.pump(0.5)
+        dialog = self.sway.add("desk-" + files, "files", "Open File", pid, dialog=True, size=(900, 700), least=(900, 700))
+        self.sway.moods[dialog] = [(900 + i % 2, 700 - i % 3) for i in range(1, 400)]
+        self.s.pump(3)
+        self.assertEqual(len(self.asked(dialog)), 1)
+        self.assertEqual(self.sway.place(dialog)[:2], (0, 0))
+        n = len(self.sway.commands)
+        self.s.pump(1)
+        self.assertEqual(self.sway.commands[n:], [])
+
+    def test_dialog_that_fills_the_screen(self):
+        files, pid = self.main_window()
+        dialog = self.sway.add("desk-" + files, "files", "A film", pid, dialog=True)
+        self.sway.cons[dialog].update(full=1, size=(1280, 720), at=(0, 0))
+        self.sway.event("fullscreen_mode", self.sway.cons[dialog])
+        self.s.pump(0.6)
+        self.assertEqual(self.sway.place(dialog), (0, 0, 1280, 720))
+        self.assertEqual(self.asked(dialog), [])
+
+    def test_how_large_dialogs_may_be(self):
+        """sway knows one size for all windows: that of the one with the keyboard."""
+        files, _ = self.main_window((1000, 700))
+        text, _ = self.main_window(app="text", panel="dock")
+        self.s.window(text, focus=0)
+        self.s.window(files, focus=1)
+        self.wait_limit(files)
+        n = len(self.sway.commands)
+        self.sway.reload()
+        self.s.pump(0.3)
+        self.wait_limit(files)
+        self.assertEqual([c for c in self.sway.commands[n:] if not c.startswith("mode ")], ["floating_maximum_size 968 x 668"], "once is enough")
 
     def test_full_screen(self):
         """A program asks for full screen on the headset's screen: the picture there would stand still behind it."""
@@ -1740,6 +2297,25 @@ class Sway(Case):
         self.assertEqual(self.reaped(), files)
         self.assertFalse(self.s.shown("dialog"))
 
+    def test_closing_with_a_menu(self):
+        """An application does not listen while one of its menus is open: that has to go first. Only the window with the keyboard
+        can have one, so the others are not given it for that."""
+        text, other = self.open("text")
+        files, con = self.open("files", "dock")
+        self.wait_command("[con_id=%d] focus" % con)
+        self.sway.menus.add(con)
+        self.sway.commands.clear()
+        self.s.cmd("close-window")
+        self.assertEqual(self.reaped(), files)
+        about = [c for c in self.sway.commands if "con_id=%d" % con in c]
+        self.assertEqual(about, ['workspace "1"; [con_id=%d] focus' % con, "[con_id=%d] kill" % con])
+        self.open("files", "dock")
+        self.s.pump(0.3)
+        self.sway.commands.clear()
+        self.s.click("bar:" + text, "close")
+        self.wait_command("[con_id=%d] kill" % other)
+        self.assertEqual([c for c in self.sway.commands if c.startswith("workspace")], [])
+
     def test_closing_what_is_in_view(self):
         """The menu of an icon is about the windows in the space in view: it closes these and no others, together or not."""
         kills = lambda: sorted(int(re.search(r"\d+", c).group()) for c in self.sway.commands if c.endswith("kill"))
@@ -1769,6 +2345,21 @@ class Sway(Case):
         self.assertEqual(self.calls("reap"), [], "only then")
         self.assertEqual(self.reaped(), files)
 
+    def test_closing_before_it_is_known(self):
+        """The same. Its place was there before the program had a window, and sway has said that nothing stands there."""
+        trees = lambda: sum(c[2] for c in list(self.sway.clients.values()))
+        self.s.click("library", "app:files")
+        call, n = self.wait_call("open"), trees()
+        self.sway.desk(call[1])
+        self.s.wait(lambda: trees() > n, text="what sway has now")
+        self.s.pump(0.2)
+        self.sway.slow = 0.5
+        con = self.comes_up(call)
+        self.s.cmd("close-window")
+        self.wait_command("[con_id=%d] kill" % con)
+        self.assertEqual(self.calls("reap"), [], "only then")
+        self.assertEqual(self.reaped(), call[1])
+
     def process(self):
         p = subprocess.Popen(["sleep", "1000"])
         self.processes.append(p)
@@ -1792,7 +2383,7 @@ class Sway(Case):
         self.s.cmd("close-window")
         self.s.wait_shown("dialog")
         self.s.click("dialog", "button:1")  # end it
-        self.assertEqual(p.wait(5), -9)
+        self.assertEqual(p.wait(60), -9)
         self.sway.close(con)
         self.assertEqual(self.reaped(), files)
         self.assertIsNone(bystander.poll())
@@ -1843,10 +2434,26 @@ class Sway(Case):
         self.sway.close(con)
         self.restart()
         self.wait_dock(["files", "text"])
+        self.s.log.clear()
         self.s.click("dock", "app:files")
-        self.wait_last("win", {"id": files, "do": "raise", "from": "dock"})
+        # It need not be the last one about a window: that the other one is empty is found out before this or after it.
+        self.s.wait(lambda: {"id": files, "do": "raise", "from": "dock"} in self.s.sent("win"), text="it is called")
         self.assertEqual(self.reaped(), text)
         self.wait_equal(self.pairs, "files up files\n")
+
+    def test_restart_and_a_click_at_once(self):
+        """psl-shell is started again and the icon is clicked when sway has told once what is there, but is asked again because
+        psl-spaced has named its windows in the meantime: the window is called, and no second one opens."""
+        files, _ = self.open("files")
+        before = self.connected()
+        self.sway.slow = 0.6
+        self.restart()
+        self.connected(before)
+        self.s.log.clear()
+        self.s.click("dock", "app:files")
+        self.s.wait(lambda: self.s.sent("win", id=files, do="raise") or self.s.sent("expect"), text="something happens")
+        self.assertEqual(self.s.sent("expect"), [])
+        self.assertEqual(len(self.calls("open")), 1)
 
     def test_sway_restarts(self):
         files, _ = self.open("files")
@@ -1857,6 +2464,22 @@ class Sway(Case):
         self.assertEqual(self.reaped(), files)
         text, con = self.open("text", "dock")
         self.s.wait(lambda: con in self.focus_commands())
+        self.wait_limit(text)
+
+    def test_a_window_closes_while_psl_spaced_is_away(self):
+        """The next psl-spaced tells only of the windows that are there: nobody says that this one has gone."""
+        term, con = self.open("term")  # it stands in the dock only as long as it is open
+        files, _ = self.open("files", "dock")
+        self.wait_dock(["files", "text", "term"])
+        self.s.wait_shown("bar:" + files)
+        self.s.sock.close()
+        self.sway.close(con)
+        self.sway.undesk(term)
+        del self.s.windows[term]
+        self.s.again()
+        self.s.wait_shown("bar:" + files)
+        self.wait_dock(["files", "text"])
+        self.assertNotIn("bar:" + term, self.s.panels)
 
     def connected(self, old=()):
         """psl-shell has made new connections to sway and has got the windows. Returns their sockets."""
@@ -1950,7 +2573,9 @@ class Sway(Case):
                 self.s.send("window", ("id", id or "ok"), ("output", output), ("w", 5), ("h", "x"), ("visible", 1), ("focus", 1))
                 self.s.send("resize", ("id", id or "ok"), ("w", 640), ("h", 480), ("phase", "end"))
         self.s.pump(1.0)
-        self.assertTrue(all(re.fullmatch(r"output HEADLESS-3 mode 640x480|\[con_id=\d+\] focus", c) for c in self.sway.commands), self.sway.commands)
+        fine = (r"output HEADLESS-3 mode 640x480|\[con_id=\d+\] focus|floating_maximum_size \d+ x \d+|mode psl-shell; (un)?bindsym "
+                r"(--no-repeat )?--inhibited Escape( exec psl-spacectl shell close-panel \|\| swaymsg -- unbindsym --inhibited Escape)?")
+        self.assertTrue(all(re.fullmatch(fine, c) for c in self.sway.commands), self.sway.commands)
 
     def test_anything(self):
         """Much of everything in any order: it is still there and still right afterwards."""
@@ -2031,6 +2656,21 @@ class Sway(Case):
         self.assertEqual(self.reaped(), files)
         self.answered(1)
 
+    def test_a_dialog_stays(self):
+        """The file manager is closed in the middle of a copy: the progress takes its place, and nobody asks whether it is to be ended."""
+        files, con = self.open("files")
+        progress = self.sway.add("desk-" + files, "files", "Progress", self.sway.cons[con]["pid"], dialog=True, size=(450, 108))
+        self.s.pump(0.3)
+        self.assertTrue(self.sway.cons[progress]["dialog"])
+        self.s.cmd("close-window")
+        self.s.wait(lambda: con not in self.sway.cons, text="the window to close")
+        self.s.wait(lambda: not self.sway.cons[progress]["dialog"], text="the progress to take the place")
+        self.s.pump(5.5)
+        self.answered(0)
+        self.assertEqual([c[0] for c in self.calls()], ["open"])
+        self.sway.close(progress)
+        self.assertEqual(self.reaped(), files)
+
     def test_program_with_three_windows(self):
         """All three do not close. The program is ended at the first question, and the other two are about nothing."""
         p, cons = self.three(True)
@@ -2039,7 +2679,7 @@ class Sway(Case):
         self.s.wait_shown("dialog", 7)
         self.s.pump(0.5)  # all three have asked by now
         self.s.click("dialog", "button:1")
-        self.assertEqual(p.wait(5), -9)
+        self.assertEqual(p.wait(60), -9)
         for con in cons:
             self.sway.close(con)
         self.s.pump(1.5)
@@ -2125,6 +2765,357 @@ class Sway(Case):
         self.assertEqual(self.s.sent("show", id="dialog"), [])
 
 
+class Told(WithSway):
+    """What psl-spaced cannot find out about a window by itself, and what the shell knows better than the .desktop file (4.5, 10.3)"""
+    conf = "dock=files,text\nsizes=psl-settings=1000x700,netsurf=1100x700,text=5000x900,huge=99999x5\n"
+    launcher = "huge|4000x3000|0.5|args\nterm|640x480|0.5|args\n"
+
+    def prepare(self):
+        super().prepare()
+        self.app("psl-settings", desktop("Settings"))
+        self.app("netsurf", desktop("NetSurf", "/usr/bin/netsurf %u", StartupWMClass="NetSurf-bin"))
+        self.lib = self.dir + "/our scripts"
+        write(self.lib + "/psl-browser", ARGS, 0o755)
+        self.env["PSL_DESKTOP_LIB"] = self.lib
+
+    def loaded(self, *names):
+        """The number of a process with these files in its memory, as libraries are"""
+        for name in names:
+            write(self.dir + "/lib/" + name, bytes(4096))
+        p = subprocess.Popen([sys.executable, "-c", "import mmap, sys, time\nfiles = [open(f, 'rb') for f in sys.argv[1:]]\n"
+                              "all = [mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ) for f in files]\ntime.sleep(1000)"]
+                             + [self.dir + "/lib/" + name for name in names])
+        self.processes.append(p)
+
+        def there():
+            with open("/proc/%d/maps" % p.pid) as f:
+                text = f.read()
+            return all("/lib/" + name in text for name in names)
+        self.s.wait(there, text="it has them")
+        return p.pid
+
+    def laws(self, id):
+        return [m["law"] for m in self.s.sent("win", id=id, do="scroll")]
+
+    def test_how_they_scroll(self):
+        """By what is loaded into the program. It is said once, and nothing about one that is like most."""
+        want = {}
+        for app, names, laws in (("files", ["libgtk-3.so.0.2404.32"], ["gtk3"]),
+                                 ("netsurf", ["netsurf-gtk3", "libgtk-3.so.0"], ["netsurf"]),
+                                 ("text", ["libgtk-4.so.1", "not-libgtk-3.so.0"], [])):
+            self.s.cmd("launch " + app)
+            call = self.wait_call("open", len(want) + 1)
+            self.comes_up(call, pid=self.loaded(*names))
+            want[call[1]] = laws
+            self.s.pump(0.3)
+        self.s.window("files", w=1000)
+        self.sway.title(self.sway.of("files")[0], "Another title")
+        self.s.pump(0.5)
+        self.assertEqual({id: self.laws(id) for id in want}, want)
+        # psl-spaced is another one: it knows nothing any more.
+        self.s.log.clear()
+        self.s.again()
+        self.s.wait_shown("dock")
+        self.s.pump(1.0)
+        self.assertEqual({id: self.laws(id) for id in want}, want)
+
+    def test_another_program_in_the_same_place(self):
+        """The first window was a picture of a program that is starting; the real one belongs to something else."""
+        id, con = self.open("files", pid=self.loaded("libgtk-3.so.0"))
+        self.s.wait(lambda: self.laws(id) == ["gtk3"])
+        self.sway.close(con)
+        self.sway.add("desk-" + id, "files", pid=self.loaded("libc.so.6"))
+        self.s.wait(lambda: self.laws(id) == ["gtk3", "none"])
+        self.s.pump(0.3)
+        self.assertEqual(self.laws(id), ["gtk3", "none"])
+
+    def test_how_a_dialog_scrolls(self):
+        """By its own size. Where it is is said again when that has changed, and when it has gone; of several it is the last one."""
+        id, _ = self.open("files", pid=self.loaded("libgtk-3.so.0"))
+        inside = lambda id: [(m["law"], m.get("in")) for m in self.s.sent("win", id=id, do="scroll")]
+        want = []
+
+        def says(place):
+            want.append(("gtk3", place))
+            self.wait_equal(lambda: inside(id), want)
+        says(None)
+        dialog = self.sway.add("desk-" + id, "files", "Open File", dialog=True)
+        says("320,120,640,480")
+        question = self.sway.add("desk-" + id, "files", "Replace it?", dialog=True, size=(300, 100))
+        says("490,310,300,100")
+        self.sway.close(question)
+        says("320,120,640,480")
+        with self.sway.lock:
+            self.sway.cons[dialog]["at"] = (20, 40)  # pulled away by the user, and sway tells nobody
+        says("20,40,640,480")
+        self.s.log.clear()
+        del want[:]
+        self.s.again()  # another psl-spaced has to hear it as well, once
+        says("20,40,640,480")
+        self.sway.close(dialog)
+        says(None)
+        # Nobody knows how the dialogs of another toolkit scroll, no more than its windows.
+        other, _ = self.open("text", "dock", 2)
+        self.sway.add("desk-" + other, "text", "Open", dialog=True)
+        self.s.pump(1.5)
+        self.assertEqual(inside(other), [])
+
+    def test_first_sizes(self):
+        """The largest there is, the ones the shell knows, the last one the user gave; and nothing that makes no sense"""
+        for n, (app, size) in enumerate((("psl-settings", "900x600"), ("netsurf", "1100x700"), ("text", "2700x900"), ("files", "1280x720"),
+                                         ("huge", "2700x1800"), ("term", "640x480"))):
+            self.s.cmd("launch " + app)
+            self.assertEqual(self.wait_call("open", n + 1)[1:3], [app, size])
+
+    def test_settings_keep_their_size(self):
+        self.s.click("library", "app:psl-settings")
+        call = self.wait_call("open")
+        self.comes_up(call)
+        self.open("files", "dock", 2)
+        fixed = lambda: [m["id"] for m in self.s.sent("win", do="fixed")]
+        self.s.wait(lambda: fixed() == ["psl-settings"])
+        self.s.send("resize", ("id", "psl-settings"), ("w", 1200), ("h", 700), ("phase", "end"))
+        self.s.send("resize", ("id", "files"), ("w", 1200), ("h", 700), ("phase", "end"))
+        self.wait_setting("sizes", self.conf.split("sizes=")[1].strip() + ",files=1200x700")
+        self.assertEqual(fixed(), ["psl-settings"], "once is enough")
+        self.s.log.clear()
+        self.s.again()
+        self.s.wait(lambda: fixed() == ["psl-settings"], text="another psl-spaced has to hear it as well")
+
+    def test_never_too_large(self):
+        id, _ = self.open("files")
+        output = self.sway.desks["desk-" + id]
+        self.s.send("resize", ("id", id), ("w", 2900), ("h", 1700), ("phase", "move"))
+        self.wait_equal(lambda: self.sway.modes.get(output), (2700, 1700))
+        self.s.send("resize", ("id", id), ("w", 2600), ("h", 1900), ("phase", "end"))
+        self.wait_equal(lambda: self.sway.modes.get(output), (2600, 1800))
+        self.s.wait(lambda: self.settings().get("sizes", "").endswith(",files=2600x1800"), text="the same is kept")
+
+    def test_a_page_that_another_program_opens(self):
+        """The window belongs to the browser, though its .desktop file names those of an older edition. So does the user's own."""
+        files, _ = self.open("files")
+        page = self.sway.add("desk-" + files, "netsurf-gtk3", "A page")
+        call = self.wait_call("adopt")
+        self.assertEqual(call[1:], ["netsurf", "1100x700", str(page)])
+        self.adopted(call)
+        self.wait_dock(["files", "text", "netsurf"])
+        self.app("netsurf", desktop("Mine", "/usr/bin/netsurf --private %u", StartupWMClass="NetSurf-bin"), own=True)
+        self.app("some", desktop("Some"))
+        self.s.cmd("open library")
+        self.s.wait(lambda: "some" in self.page(), text="the list is read again")
+        self.sway.add("desk-" + files, "netsurf-gtk3", "Another")
+        self.assertEqual(self.wait_call("adopt", 2)[1], "netsurf-2")
+
+    def test_browser(self):
+        """It is started with our script, unless that is not there or the user has another command."""
+        self.app("mine", desktop("Mine"))
+        self.s.click("library", "app:netsurf")
+        call = self.wait_call("open")
+        self.assertEqual((call[1], self.words(call[4])), ("netsurf", []))
+        self.assertIn("our scripts/psl-browser", call[4])
+        self.end(call, 1)
+        os.chmod(self.lib + "/psl-browser", 0o644)
+        self.app("more", desktop("More"))
+        self.s.wait(lambda: "more" in self.page(), text="the list is read again")
+        self.s.click("library", "app:netsurf")
+        call = self.wait_call("open", 2)
+        self.assertEqual(call[4], "/usr/bin/netsurf")
+        self.end(call, 1)
+        os.chmod(self.lib + "/psl-browser", 0o755)
+        self.app("netsurf", desktop("NetSurf", "/usr/bin/netsurf --private %u"), own=True)
+        self.app("some", desktop("Some"))
+        self.s.wait(lambda: "some" in self.page(), text="the list is read again")
+        self.s.click("library", "app:netsurf")
+        self.assertEqual(self.wait_call("open", 3)[4], "/usr/bin/netsurf --private")
+
+    def test_terminal(self):
+        """The terminal and what runs in one are started with our script, unless that is not there or the user has another command."""
+        write(self.lib + "/psl-terminal", ARGS, 0o755)
+        self.app("foot", desktop("Foot", "foot"))
+        self.app("top", desktop("Top", "top -d 1", Terminal="true", Path="/tmp"))
+        in_it = ["--app-id", "%APPID%", "-T", "Top", "-e", "top", "-d", "1"]
+
+        def opened(n, app):
+            self.s.click("library", "app:" + app)
+            call = self.wait_call("open", n)
+            self.assertEqual(call[:4], ["open", app, "1280x720", "--"])
+            self.end(call, 1)
+            return call[4]
+        self.s.wait(lambda: "foot" in self.page() and "top" in self.page(), text="the list is read again")
+        command = opened(1, "foot")
+        self.assertIn("our scripts/psl-terminal", command)
+        self.assertEqual(self.words(command), [])
+        command = opened(2, "top")
+        self.assertTrue(command.startswith("env -C /tmp '" + self.lib + "/psl-terminal' --app-id"), command)
+        self.assertEqual(self.words(command), in_it)
+        self.app("foot", desktop("Foot", "foot --fullscreen"), own=True)
+        os.unlink(self.lib + "/psl-terminal")
+        self.app("mine", desktop("Mine"))
+        self.s.wait(lambda: "mine" in self.page(), text="the list is read again")
+        self.assertEqual(opened(3, "foot"), "foot --fullscreen")
+        command = opened(4, "top")
+        self.assertTrue(command.startswith("env -C /tmp foot --app-id"), command)
+        self.assertEqual(self.words(command), in_it)
+
+
+class Keys(WithSway):
+    """What the keys of a real keyboard do (10.4). Esc closes a panel, and belongs to the applications as long as there is none."""
+    BOUND = {("psl-shell", "--inhibited Escape"): "exec psl-spacectl shell close-panel || swaymsg -- unbindsym --inhibited Escape"}
+
+    def wait_escape(self, closes):
+        self.s.wait(lambda: self.sway.bound == (self.BOUND if closes else {}), text=lambda: "Esc %s; bound: %s" % (closes, self.sway.bound))
+
+    def test_escape(self):
+        self.wait_escape(True)  # for the library
+        for panel in "control", "tasks", "notes", "spaces", "library":
+            for close in (lambda: self.s.cmd("close-panel"), lambda: self.s.click(panel, "close"), lambda: self.s.hide(panel, "window")):
+                self.s.cmd("open " + panel)
+                self.s.wait_shown(panel)
+                self.wait_escape(True)
+                close()
+                self.s.wait_hidden(panel)
+                self.wait_escape(False)
+        n = len(self.s.log)
+        self.s.cmd("close-panel")
+        self.s.pump(0.3)
+        self.assertEqual(self.s.log[n:], [], "there is nothing to close")
+        # One takes the place of the other: that is the same for this key, also when the word that the one has gone comes alone.
+        self.s.cmd("open control")
+        self.wait_escape(True)
+        n, update = len(self.sway.commands), self.s._update
+
+        def slowly(why):
+            update(why)
+            if why == "replaced":
+                time.sleep(0.2)
+        self.s._update = slowly
+        self.s.cmd("open notes")
+        self.s.wait_shown("notes")
+        self.s.pump(0.3)
+        self.s._update = update
+        self.assertEqual([c for c in self.sway.commands[n:] if "Escape" in c], [])
+        # Nobody sees it while the user looks at the room, and it is not on its way either.
+        self.s.look_at_the_room(True)
+        self.wait_escape(False)
+        self.s.look_at_the_room(False)
+        self.s.wait_shown("notes")
+        self.wait_escape(True)
+        self.s.cmd("close-panel")
+        self.s.wait_hidden("notes")
+        self.assertNotIn("Could not find", self.s.output(), "it is not worth a line that nothing was bound before the first panel")
+
+    def test_escape_while_a_text_is_typed(self):
+        """In a dialog it belongs to that."""
+        self.s.cmd("open spaces")
+        self.s.click("spaces", "more:2")
+        self.s.wait_shown("menu")
+        self.wait_escape(True)
+        self.s.click("menu", "item:0")
+        self.s.wait_shown("dialog")
+        self.wait_escape(False)
+        self.s.cmd("close-panel")
+        self.s.pump(0.3)
+        self.assertTrue(self.s.shown("spaces") and self.s.shown("dialog"))
+        self.s.click("dialog", "button:0")
+        self.s.wait_hidden("dialog")
+        self.wait_escape(True)
+
+    def test_escape_behind_a_question(self):
+        """Nothing behind it can be reached, so nothing there is closed. And it is not for the applications."""
+        self.s.cmd("open notes")
+        self.s.wait_shown("notes")
+        self.s.cmd("power")
+        self.s.wait_shown("power")
+        self.s.pump(0.3)
+        self.wait_escape(True)
+        self.s.cmd("close-panel")
+        self.s.pump(0.3)
+        self.assertTrue(self.s.shown("notes") and self.s.shown("power"))
+        self.s.click("power", "close")
+        self.s.wait_hidden("power")
+        self.s.cmd("close-panel")
+        self.s.wait_hidden("notes")
+        self.wait_escape(False)
+
+    def test_escape_after_the_configuration_was_read(self):
+        """sway forgets what was bound while it ran."""
+        self.wait_escape(True)
+        self.sway.reload()
+        self.wait_escape(True)
+        self.s.cmd("close-panel")
+        self.wait_escape(False)
+        n = len(self.sway.commands)
+        self.sway.reload()
+        self.s.pump(0.5)
+        self.assertEqual(self.sway.bound, {})
+        self.assertGreater(len(self.sway.commands), n)
+
+    def test_escape_after_a_crash(self):
+        """psl-shell ends while a panel is open. The next one gives the key back."""
+        self.open("files")
+        self.s.cmd("open control")
+        self.s.wait_shown("control")
+        self.wait_escape(True)
+        self.restart()
+        self.wait_escape(False)
+        self.s.pump(0.5)
+        self.assertEqual(self.sway.bound, {})
+
+    def test_escape_without_psl_spaced(self):
+        """Nothing can be seen then. When there is another one, the panel is there again."""
+        self.wait_escape(True)
+        self.s.sock.close()
+        patience = Patience(10)
+        while self.sway.bound and not patience.over():
+            time.sleep(0.02)
+        self.assertEqual(self.sway.bound, {})
+        self.s.panels.clear()
+        self.s.accept()
+        self.s.wait_shown("library")
+        self.wait_escape(True)
+
+    def test_escape_without_sway(self):
+        """Another sway has never heard of it."""
+        self.wait_escape(True)
+        self.sway.down()
+        self.sway.bound = {}
+        self.s.pump(0.5)
+        self.sway.up()
+        self.wait_escape(True)
+
+    def test_only(self):
+        """The window with the focus alone, and back; not behind an open panel, where nobody would see it."""
+        files, _ = self.open("files")
+        text, _ = self.open("text", "dock")
+        did = lambda: [(m["id"], m["do"]) for m in self.s.sent("win") if m["do"] in ("only", "unonly")]
+        self.s.cmd("only")
+        self.wait_equal(did, [(text, "only")])
+        self.s.cmd("only")
+        self.wait_equal(did, [(text, "only"), (text, "unonly")])
+        self.s.cmd("open control")
+        self.s.wait_shown("control")
+        self.s.cmd("only")
+        self.s.pump(0.3)
+        self.assertEqual(len(did()), 2)
+        self.s.cmd("close-panel")
+        self.s.wait_hidden("control")
+        # The other one of its group is the one that is said to be alone.
+        self.s.group(files, text)
+        self.s.window(files, only=1)
+        self.s.cmd("only")
+        self.wait_equal(lambda: did()[2:], [(files, "unonly")])
+        self.s.windows[files].update(visible=0, min=1)
+        self.s.window(text, visible=0, min=1, focus=0)
+        self.s.window(files)
+        self.s.cmd("only")
+        self.s.pump(0.3)
+        self.assertEqual(len(did()), 3, "no window has the focus")
+
+    def test_dock(self):
+        self.s.cmd("dock")
+        self.wait_last("do", {"name": "dock"})
+
+
 class Many(Case):
     """As many windows as there can be"""
 
@@ -2162,7 +3153,8 @@ class Many(Case):
 
 class PanelNames(Case):
     """psl-spaced has one set of names for windows and panels: an application called like a panel gets a number."""
-    panels = "library dock control tasks notes popup menu dialog power toast volume immersion corner cursor palm keyboard tip".split()
+    panels = ("library dock control tasks notes popup menu dialog power toast volume immersion corner cursor palm keyboard keyboard-call "
+              "tip").split()
 
     def prepare(self):
         for id in self.panels:

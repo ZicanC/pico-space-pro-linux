@@ -19,6 +19,7 @@ WORDS = {"ni": "你呢尼泥逆拟妮腻倪匿", "hao": "好号豪毫耗浩郝",
          "nimen": ["你们"], "zhong": "中种重", "wen": "文问闻", "zhongwen": ["中文"], "a": "啊阿", "o": "哦",
          "zao": "早造遭糟枣澡灶", "zaoshang": ["早上"], "shang": "上商伤", "zaoshanghao": ["早上好"],
          "shi": "是时十事实使世市式师" + "".join(chr(0x4e00 + 7 * i) for i in range(110)),
+         "chang": ["长" * 50, "常" * 50, "场" * 50],
          "yi": ["一", "以", "一心一意", "一个", "一定", "以后", "一会儿", "一样", "意大利", "已经"] + ["一%s" % c for c in "些切直般起旦律向"]}
 MARKS = {"comma": "，", "period": "。", "question": "？", "exclam": "！", "colon": "：", "semicolon": "；", "parenleft": "（",
          "parenright": "）", "backslash": "、", "less": "《", "greater": "》", "bracketleft": "【", "bracketright": "】",
@@ -176,10 +177,10 @@ def say(line):
 
 def main():
     log("start")
-    if trouble("no"):
-        sys.exit(3)
     while trouble("slow"):
         time.sleep(0.01)
+    if trouble("no"):
+        sys.exit(3)
     p = Pinyin()
     say('{"ready":true}')
     for line in iter(sys.stdin.readline, ""):

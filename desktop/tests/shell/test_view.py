@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSL-1.0
 """The whole desktop on an ordinary screen (src/psl-spaced/view.h): a real compositor, psl-spaced, psl-shell, psl-desktopctl
 and an application, without a headset, a runtime and a recording. A mouse and a keyboard do what somebody does who works on
-the desktop in the debugging mode of the simulator. About two minutes.
+the desktop in the debugging mode of the simulator. Four or five minutes.
 
     python3 -B test_view.py [-v] [name of a test]
 
@@ -9,7 +9,7 @@ The package psl-desktop has to be installed, and sway, foot, dbus. PSL_SPACED an
 installed ones. PSL_VIEW_SHOTS: a folder for pictures of what can be seen after each test. When something goes wrong, the end
 of what the programs have said is printed, and the folder they have worked in stays (PSL_VIEW_KEEP=1: always).
 """
-import json, math, os, re, shutil, signal, socket, struct, subprocess, sys, tempfile, time, unittest
+import contextlib, json, math, os, re, shutil, signal, socket, struct, subprocess, sys, tempfile, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakespaced import decode, encode
@@ -159,7 +159,11 @@ class Client:
     def __init__(self):
         self.s = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.s.settimeout(15)
-        self.s.connect(os.environ["XDG_RUNTIME_DIR"] + "/psl-desktop/shell.sock")
+        try:
+            self.s.connect(os.environ["XDG_RUNTIME_DIR"] + "/psl-desktop/shell.sock")
+        except OSError:
+            self.s.close()
+            raise
         self.say("hello", ("version", 1))
         self.hello = self.hear("hello")
 
@@ -195,7 +199,7 @@ def ctl(*argv):
     return subprocess.run(["psl-spacectl", *map(str, argv)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
 
 
-def until(test, what, seconds=15):
+def until(test, what, seconds=15, every=0.03):
     end = time.monotonic() + seconds
     while True:
         got = test()
@@ -203,7 +207,7 @@ def until(test, what, seconds=15):
             return got
         if time.monotonic() > end:
             raise AssertionError("waited %g s for %s" % (seconds, what))
-        time.sleep(0.03)
+        time.sleep(every)
 
 
 def frames():
@@ -216,6 +220,15 @@ def drawn():
     """One more picture is made from now on: what has just changed is in it, and in the files (8.9)"""
     n = frames()
     until(lambda: frames() > n, "a picture")
+
+
+def surroundings():
+    """What psl-spaced says about what is around the user. Without a program that asks: some look again and again, to miss nothing."""
+    with socket.socket(socket.AF_UNIX) as s:
+        s.connect(os.environ["XDG_RUNTIME_DIR"] + "/psl-desktop/control.sock")
+        s.sendall(b"status\n")
+        status = b"".join(iter(lambda: s.recv(65536), b"")).decode()
+    return dict(p.split("=") for p in re.search(r"^surroundings (.*)$", status, re.M)[1].split())
 
 
 def nodes():
@@ -348,10 +361,20 @@ class Session(unittest.TestCase):
 
     # what there is
 
-    @staticmethod
-    def reaped():
+    def ours(self, command):
+        """The programs of this session with this in their command line. Another one on the same machine has another home."""
+        def mine(pid):
+            try:
+                with open("/proc/%s/environ" % pid, "rb") as f:
+                    return ("HOME=" + self.rig.path("home")).encode() in f.read().split(b"\0")
+            except OSError:
+                return False
+        found = subprocess.run(["pgrep", "-f", command], stdout=subprocess.PIPE, text=True).stdout
+        return [pid for pid in found.split() if mine(pid)]
+
+    def reaped(self):
         """Nothing is left of a window that was there, or the next one would get another name."""
-        until(lambda: subprocess.run(["pgrep", "-f", "psl-desktopctl reap"], stdout=subprocess.DEVNULL).returncode, "the end of the last one")
+        until(lambda: not self.ours("psl-desktopctl reap"), "the end of the last one")
         time.sleep(0.3)
 
     def app(self):
@@ -368,10 +391,9 @@ class Session(unittest.TestCase):
         for panel in ("library", "control", "tasks", "notes"):
             if seen(panel):
                 self.click(panel, "close")
-        if seen("keyboard"):
-            time.sleep(0.5)  # it goes by itself when the application has just begun: probe.py says that it takes no text
-        if seen("keyboard"):
-            self.click("keyboard", "hide")
+        if seen("keyboard"):  # it goes by itself when the application has just begun: probe.py says that it takes no text
+            ctl("shell", "close keyboard")
+            until(lambda: not seen("keyboard"), "the end of the keyboard")
         until(lambda: seen(BAR), "the bar")
         until(lambda: seen(APP) and seen(APP)["a"] == 1 and all(n["a"] in (0, 1) for n in nodes().values()), "all of it")
         return where(APP)
@@ -397,6 +419,31 @@ class Session(unittest.TestCase):
         got = [b""]
         until(lambda: time.sleep(0.1) or got.append(self.picture()) or got[-1] == got[-2], "the picture to stand still", 60)
         return got[-1]
+
+    def computed(self, scenery, shows=None):
+        """The picture of it is there. The threads that compute it stand back behind everything else that runs (6.6): that takes long
+        when the machine is busy, but it goes on. shows: until then so much is seen of the one before it"""
+        def used():
+            """Their time so far"""
+            ticks, tasks = 0, "/proc/%d/task" % self.rig.running["spaced"].pid
+            for t in os.listdir(tasks):
+                with contextlib.suppress(OSError), open("%s/%s/stat" % (tasks, t)) as f:  # it may just have ended
+                    stat = f.read().rsplit(")", 1)[1].split()
+                    ticks += int(stat[11]) if stat[16] == "10" else 0
+            return ticks
+        until(lambda: surroundings()["scenery"] == scenery, scenery)
+        before, since = -1, 0
+        while True:
+            now = used()
+            if now > before:
+                before, since = now, time.monotonic()
+            self.assertLess(time.monotonic() - since, 30, "nobody computes it")
+            for _ in range(50):
+                state = surroundings()
+                if state["ready"] == "1":
+                    return
+                self.assertIn(shows, (None, float(state["seen"])))
+                time.sleep(0.005)  # what comes next begins at once
 
     def events(self, start=0):
         """What the rules have made of it"""
@@ -509,6 +556,127 @@ class Desktop(Session):
             got = {e["button"] for e in told(self.rig, n) if e["type"] == "mouse" and e["button"] in (0, 2, 64, 65)}
             self.assertEqual(got, {button})
 
+    def test_23a_the_wheel_when_pictures_take_long(self):
+        """No step of it is lost. A pull takes three of them: the hand closes, begins to move, goes the way. Before that something else may
+        still be lit, and the other hand comes a moment after the button has gone down (5.6)."""
+        x, y, w, h = self.app()
+        spaced = self.rig.running["spaced"]
+        self.addCleanup(spaced.send_signal, signal.SIGCONT)
+        self.addCleanup(self.mouse.button, LEFT, False)
+
+        def slowly(n):
+            for _ in range(n):
+                spaced.send_signal(signal.SIGSTOP)
+                time.sleep(0.15)
+                spaced.send_signal(signal.SIGCONT)
+                time.sleep(0.005)
+        n = len(self.events())
+        for _ in range(4):
+            self.point(BAR, "move")
+            self.go(x - w / 5, y + h / 5)
+            for _ in range(2):
+                self.mouse.wheel(-1)
+                slowly(7)
+        until(lambda: self.scrolled(n)[1] > 7.5 * 60, "all of it")
+        time.sleep(0.4)
+        self.assertNear(self.scrolled(n), (0, 8 * 60), 8, "all steps of the wheel and nothing else")
+        n = len(told(self.rig))
+        zoom = lambda: [e["button"] for e in told(self.rig, n) if e["type"] == "mouse" and e["button"] >= 64]
+        self.mouse.button(LEFT, True)
+        time.sleep(0.03)
+        self.mouse.wheel(1)
+        time.sleep(0.03)  # it has seen that before a picture takes long; more than one, and the other hand would be too late (5.6)
+        slowly(1)
+        until(zoom, "the zoom")
+        self.mouse.button(LEFT, False)
+        time.sleep(0.4)
+        self.assertEqual(zoom(), [80] * 3)  # the terminal makes three steps of each
+
+    def test_23b_the_mouse_goes_on_right_after_the_wheel(self):
+        """The wheel is for what the mouse was at, although it has left that before there is a picture (8.7)."""
+        x, y, w, h = self.app()
+        spaced = self.rig.running["spaced"]
+        self.addCleanup(spaced.send_signal, signal.SIGCONT)
+        self.addCleanup(self.mouse.button, LEFT, False)
+        text, bar, nothing = (x - w / 5, y + h / 5), where(BAR, "move")[:2], (30, 60)
+
+        def between_two_pictures(begin, *does, rest=0.4):
+            """The mouse has been at begin for a while. A number is a step of the wheel, a pair a place, None the button."""
+            self.go(*begin)
+            time.sleep(rest)
+            n = len(self.events())
+            spaced.send_signal(signal.SIGSTOP)
+            for what in does:
+                if what is None:
+                    self.mouse.button(LEFT, True)
+                elif isinstance(what, int):
+                    self.mouse.wheel(what)
+                else:
+                    self.go(*what)
+            spaced.send_signal(signal.SIGCONT)
+            return n
+        for steps, *does in ((1, text, -1, bar), (1, bar, text, -1, bar), (2, text, -1, bar, text, -1, bar), (1, text, -1, nothing)):
+            n = between_two_pictures(*does)
+            until(lambda: self.scrolled(n)[1] > (steps - 0.5) * 60, "the wheel")
+            time.sleep(0.4)
+            self.assertNear(self.scrolled(n), (0, steps * 60), 8, "all steps of the wheel and nothing else")
+            self.assertIn(" head=0.0,0.0 ", ctl("view"), "it was not for where the mouse is now")
+        for begun in (False, True):  # the other hand comes before what is held is pulled (5.6)
+            self.go(*text)
+            time.sleep(0.4)
+            if begun:
+                self.mouse.button(LEFT, True)
+                time.sleep(0.05)
+            n = between_two_pictures(text, *(() if begun else (None,)), 1, (x, y), rest=0.15)  # half a second after the first one it is too late
+            until(lambda: self.last("zoom").get("phase") == "move", "the other hand")
+            time.sleep(0.4)
+            self.mouse.button(LEFT, False)
+            until(lambda: self.last("zoom").get("phase") == "end", "the end")
+            self.assertEqual([e["do"] for e in self.events(n) if e["type"] == "pointer" and e["do"] != "move"], ["larger"])
+
+    def test_23c_the_wheel_turns_back(self):
+        """While what it has pulled is still held: that goes back as far, to the place where it was if need be."""
+        x, y, w, h = self.app()
+        self.go(x - w / 5, y + h / 5)
+        for steps in (-1, 1), (-2, 3, -1), (3, -5), (1, -1, -1):
+            time.sleep(0.4)
+            n = len(self.events())
+            for step in steps:
+                self.mouse.wheel(step)
+                time.sleep(0.06)  # less than the rest that ends it
+            time.sleep(0.6)
+            self.assertNear(self.scrolled(n), (0, -60 * sum(steps)), 8, "as far as the wheel has gone, %s" % (steps,))
+
+    def test_23d_the_wheel_while_something_is_moved(self):
+        """What is held stays under the mouse and is let go with the button, however slow the pictures are and however much the wheel turns
+        meanwhile (8.7)."""
+        self.app()
+        spaced = self.rig.running["spaced"]
+        self.addCleanup(spaced.send_signal, signal.SIGCONT)
+        self.addCleanup(self.mouse.button, LEFT, False)
+        before = seen(APP)["p"]
+        for way in 1, -1:
+            n = len(self.events())
+            x, y = self.point(BAR, "move")
+            self.mouse.button(LEFT, True)
+            time.sleep(0.2)
+            for i in range(20):
+                spaced.send_signal(signal.SIGSTOP)
+                for k in range(6):
+                    x += 2 * way
+                    self.go(x, y)
+                    self.mouse.wheel(-1 if k % 2 else 1)
+                time.sleep(0.08)
+                spaced.send_signal(signal.SIGCONT)
+                time.sleep(0.005)
+            self.mouse.button(LEFT, False)
+            begin = time.monotonic()
+            until(lambda: [e for e in self.events(n) if e["type"] == "move" and e["phase"] == "end"], "the end")
+            self.assertLess(time.monotonic() - begin, 0.8, "s until it is let go")
+            time.sleep(0.3)
+            self.assertNear(where(BAR, "move")[:2], (x, y), 16, "the bar under the mouse")
+        self.assertNear(before, seen(APP)["p"], 0.05, "back at its place")
+
     def test_24_hold_and_pull_marks_text(self):
         x, y, w, h = self.app()
         size = seen(APP)
@@ -571,8 +739,10 @@ class Desktop(Session):
             self.shot("menu")
             self.click("menu", "item:2")
             until(lambda: bool(seen("dock")) == there, "the focus view" if not there else "its end")
+        ctl("view", "look", 0, -10)  # it has come down with the window and has stayed there (3.8): the last row is below the picture
         self.click("keyboard", "hide")
         until(lambda: not seen("keyboard"), "the end of the keyboard")
+        ctl("view", "look", 0, 0)
 
     def test_27a_the_menu_of_the_bar_above_the_keyboard(self):
         """Every line of it can be clicked"""
@@ -634,6 +804,60 @@ class Desktop(Session):
             self.assertNotIn("b64+", got, "not back")
             click = next(e for e in told(self.rig, n) if e["type"] == "mouse" and e["button"] == 0)
             self.assertNear((click["x"], click["y"]), (size["w"] / 4, size["h"] / 4), 3, "click")
+
+    def test_28b_what_is_no_step_for_what_is_held(self):
+        """The wheel that a finger turns by mistake in a click, and that of a trackpad that runs on from before the button went down (8.7)"""
+        x, y, w, h = self.app()
+        before = seen(APP)["p"]
+        nothing = lambda n: self.assertFalse([e for e in self.events(n) if e["type"] in ("move", "zoom")])
+
+        def menu(n):
+            until(lambda: seen("menu"), "the menu of the bar")
+            time.sleep(0.3)
+            nothing(n)
+            self.go(x - w / 4, y - h / 4)
+            time.sleep(0.4)
+            self.press()
+            until(lambda: not seen("menu"), "the end of the menu")
+
+        n = len(self.events())
+        self.go(x - w / 4, y - h / 4)
+        time.sleep(0.4)
+        self.mouse.button(LEFT, True)
+        time.sleep(0.02)
+        self.mouse.wheel(1)
+        self.go(x - w / 4 + 1, y - h / 4)
+        time.sleep(0.02)
+        self.mouse.button(LEFT, False)
+        until(lambda: [e for e in self.events(n) if e["type"] == "click"], "the click into the window")
+        time.sleep(0.5)
+        nothing(n)
+        self.assertNear(self.scrolled(n), (0, 0), 0.001, "and it has scrolled nothing")
+        for seconds in 0.05, 0.25:  # of the bar as well: that is its menu (9.6)
+            n = len(self.events())
+            self.mouse.wheel(-1)
+            self.go(*where(BAR, "move")[:2])
+            time.sleep(0.02)
+            self.mouse.button(LEFT, True)
+            for _ in range(2):
+                time.sleep(seconds / 2)
+                self.mouse.wheel(-1)
+            self.mouse.button(LEFT, False)
+            menu(n)
+        time.sleep(0.4)
+        n = len(self.events())  # it runs on for longer, and all of that waits for the end of a long pinch: it has not stood still
+        self.mouse.button(RIGHT, True)
+        time.sleep(0.05)
+        self.mouse.button(RIGHT, False)
+        self.mouse.wheel(-1)
+        self.go(*where(BAR, "move")[:2])
+        self.mouse.button(LEFT, True)
+        for _ in range(9):
+            time.sleep(0.05)
+            self.mouse.wheel(-1)
+        self.mouse.button(LEFT, False)
+        menu(n)
+        self.assertEqual(seen(APP)["p"], before)
 
     def test_29_the_mouse_goes_on_after_a_right_click(self):
         """The right button is a pinch of nearly a second. The mouse and its other button do not wait for that."""
@@ -707,22 +931,130 @@ class Desktop(Session):
         self.assertAlmostEqual(math.dist(before["p"], head), math.dist(after["p"], head), delta=0.02)
         self.assertNear(before["p"], after["p"], 0.03, "back at its place")
 
-    def test_31_the_wheel_brings_a_window_near(self):
+    def test_30a_what_is_at_the_sides_of_the_icon(self):
+        """9.6: nothing, until somebody looks there. Then a red cross at the left and a dark line at the right, on light ground"""
         self.app()
-        head, before = (0, 1.6, 0), seen(APP)
-        for steps, way in ((-3, -0.3), (3, 0.3)):
-            far = math.dist(seen(APP)["p"], head)
+        x, y, w, _ = where(BAR, "move")
+        dp = w / 96
+        self.go(x, y - 200)
+        rest = self.still()
+        self.point(BAR, "move")
+        looked = self.still()
+        for side in -1, 1:
+            at = x + side * 60 * dp
+            room, disc = (self.colour(p, at, y - 9 * dp, r=1) for p in (rest, looked))
+            self.assertGreater(min(disc), max(room) + 20, side)
+            for c in self.pixels(rest, at, y):
+                self.assertNear(c, room, 12, "there was only the room")
+            sign = self.pixels(looked, at, y)  # its lines are thin
+            red, dark = max(r - max(g, b) for r, g, b in sign), min(max(c) for c in sign)
+            self.assertTrue(red > 40 if side < 0 else red < 20 and dark < min(disc) - 25, (side, red, dark, disc))
+
+    def held_off(self, *steps, rest=0.3):
+        """The bar of the window is held and the wheel turns. How far that goes away, and what the rules have made of it"""
+        head, n = (0, 1.6, 0), len(self.events())
+        far = math.dist(seen(APP)["p"], head)
+        self.point(BAR, "move")
+        self.mouse.button(LEFT, True)
+        time.sleep(0.3)
+        for step in steps:
+            self.mouse.wheel(step)
+            time.sleep(min(rest, 0.05))
+        time.sleep(rest)
+        self.mouse.button(LEFT, False)
+        until(lambda: [e for e in self.events(n) if e["type"] == "up"], "the end")
+        return math.dist(seen(APP)["p"], head) - far, [e["type"] for e in self.events(n) if e["type"] in ("click", "move")]
+
+    def test_31_the_wheel_brings_a_window_near(self):
+        """By as much as it has turned, also when that is only one step, and when the button comes up at once (8.7)"""
+        self.app()
+        before = seen(APP)
+        for rest in 0.3, 0:
+            for steps in (-1, -1, -1), (1, 1, 1), (-1,), (1,), (2, -1), (-3, 2):
+                way, does = self.held_off(*steps, rest=rest)
+                self.assertAlmostEqual(way, 0.094 * sum(steps), delta=0.03, msg="%s, %s" % (steps, rest))  # the bar goes 0.1 m
+                self.assertNotIn("click", does, "%s, %s" % (steps, rest))
+        self.assertNear(before["p"], seen(APP)["p"], 0.05, "back at its place")
+
+    def test_31b_no_nearer_than_that(self):
+        """There a window stays under the mouse, and what the wheel has turned beyond that is forgotten (3.2, 8.7)."""
+        self.app()
+        head, before = (0, 1.6, 0), seen(APP)["p"]
+        away = lambda: math.dist(seen(APP)["p"], head)
+        self.addCleanup(self.mouse.button, LEFT, False)
+        x, y = self.point(BAR, "move")
+        self.mouse.button(LEFT, True)
+        time.sleep(0.2)
+        for _ in range(24):
+            self.mouse.wheel(-1)
+            time.sleep(0.03)
+        self.mouse.wheel(-200)  # a wheel that spins
+        time.sleep(0.5)
+        near = away()
+        self.assertAlmostEqual(near, 0.4, delta=0.03)
+        self.assertNear(where(BAR, "move")[:2], (x, y), 4, "the bar under the mouse")
+        for step in range(1, 4):
+            self.mouse.wheel(1)
+            time.sleep(0.5)
+            self.assertAlmostEqual(away() - near, 0.094 * step, delta=0.03, msg="step %d back" % step)
+        self.mouse.wheel(round((math.dist(before, head) - away()) / 0.094))
+        time.sleep(0.8)
+        self.mouse.button(LEFT, False)
+        until(lambda: self.last("move").get("phase") == "end", "the end")
+        self.assertNear(before, seen(APP)["p"], 0.08, "back at its place")
+
+    def test_31c_the_wheel_is_the_stick_of_a_controller(self):
+        """It pushes for as long as it turns (3.2, 8.7), up and down but not to a side, and in a click it does not count."""
+        x, y, w, h = self.app()
+        away = lambda: math.dist(seen(APP)["p"], (0, 1.6, 0))
+        self.stands_for("controller")
+        self.addCleanup(self.stands_for, "hand")
+        self.addCleanup(self.mouse.button, LEFT, False)
+        for up in 1, -1:
+            far = away()
             self.point(BAR, "move")
             self.mouse.button(LEFT, True)
-            time.sleep(0.2)
-            for _ in range(3):
-                self.mouse.wheel(steps // 3)
-                time.sleep(0.05)
             time.sleep(0.3)
+            for _ in range(8):
+                self.mouse.wheel(up)
+                time.sleep(0.02)
+                self.mouse.wheel(0, 1)  # fingers do not go straight
+                time.sleep(0.02)
+            time.sleep(0.4)
             self.mouse.button(LEFT, False)
             until(lambda: self.last("move").get("phase") == "end", "the end")
-            self.assertAlmostEqual(math.dist(seen(APP)["p"], head) - far, way, delta=0.08)
-        self.assertNear(before["p"], seen(APP)["p"], 0.05, "back at its place")
+            self.assertGreater((away() - far) * up, 0.3)
+            time.sleep(0.3)
+        far = away()
+        self.point(BAR, "move")
+        self.mouse.button(LEFT, True)
+        time.sleep(0.3)
+        self.mouse.wheel(1)
+        for _ in range(20):  # and with these it does not go on
+            time.sleep(0.04)
+            self.mouse.wheel(0, 1)
+        self.mouse.button(LEFT, False)
+        until(lambda: self.last("move").get("phase") == "end", "the end")
+        way = away() - far
+        self.assertTrue(0.1 < way < 1, way)
+        time.sleep(0.3)
+        stands, n = seen(APP)["p"], len(self.events())
+        self.point(BAR, "move")
+        self.mouse.button(LEFT, True)
+        time.sleep(0.02)
+        self.mouse.wheel(1)
+        time.sleep(0.02)
+        self.mouse.button(LEFT, False)
+        until(lambda: seen("menu"), "the menu of the bar")
+        self.assertFalse([e for e in self.events(n) if e["type"] == "move"])
+        self.assertEqual(seen(APP)["p"], stands)
+        self.stands_for("hand")
+        self.go(x - w / 4, y - h / 4)
+        time.sleep(0.4)
+        self.press()
+        until(lambda: not seen("menu"), "the end of the menu")
+        ctl("shell", "close-window")  # it opens again at its place
+        until(lambda: APP not in nodes(), "the end of the window")
 
     def test_31a_the_wheel_right_after_the_button(self):
         """The other hand pinches as well: larger and smaller, which is the wheel with Ctrl (5.6)"""
@@ -754,6 +1086,19 @@ class Desktop(Session):
                 until(lambda: seen("keyboard") and seen("keyboard")["a"] == 1, "the keyboard")
         ctl("shell", "keyboard")
         until(lambda: not seen("keyboard"), "the end of the keyboard")
+        for steps, words in ((2, -1), ["larger", "larger", "smaller"]), ((-2, 1), ["smaller", "smaller", "larger"]), ((1, -1), ["larger", "smaller"]):
+            start = len(self.events())  # it turns back as well, and the button comes up at once: every step counts (8.7)
+            self.go(x - w / 5, y + h / 5)
+            time.sleep(0.4)
+            self.mouse.button(LEFT, True)
+            time.sleep(0.15)
+            does = lambda: [e["do"] for e in self.events(start) if e["type"] == "pointer" and e["do"] != "move"]
+            self.mouse.wheel(steps[0])
+            until(lambda: does() == words[:abs(steps[0])], "the first steps")
+            self.mouse.wheel(steps[1])
+            self.mouse.button(LEFT, False)
+            until(lambda: [e for e in self.events(start) if e["type"] == "zoom" and e["phase"] == "end"], "the end")
+            self.assertEqual(does(), words)
         n = len(told(self.rig))
         self.click(APP)  # and a click is a click again
         until(lambda: self.clicks(n), "the click")
@@ -784,6 +1129,35 @@ class Desktop(Session):
         until(lambda: not seen(APP), "the window to go")
         self.click("dock", "app:" + APP)
         until(lambda: seen(APP), "the window to come back")
+
+    def test_33a_the_dock_is_moved(self):
+        """9.2: by the round grip below it, and by what is empty of its plate"""
+        self.app()
+        before = seen("dock")
+        for region, beside, dx in ("grip", 0, 120), ("plate", -0.46, -120):
+            x, y, w, _ = where("dock", region)
+            self.drag(x + beside * w, y, x + beside * w + dx, y)
+            self.assertNear(where("dock", region)[:2], (x + dx, y), 16, region + " under the mouse")
+            self.assertEqual((self.last("up").get("object"), self.last("up").get("region")), ("dock", region))
+        self.assertNear(before["p"], seen("dock")["p"], 0.05, "back at its place")  # it turns towards the user on its way
+
+    def test_33b_a_menu_while_the_button_is_held(self):
+        """3.6, 4.4: it is there before the button is let go, and stays then. The same icon once more only closes it."""
+        self.app()
+        self.point("dock", "app:" + APP)
+        self.mouse.button(LEFT, True)
+        until(lambda: seen("menu"), "the menu")
+        self.mouse.button(LEFT, False)
+        time.sleep(0.5)
+        self.assertTrue(seen("menu"))
+        self.press()
+        until(lambda: not seen("menu"), "its end")
+        time.sleep(0.5)
+        self.assertFalse(seen("menu"))
+        self.press(seconds=1)
+        until(lambda: seen("menu"), "the menu, now that it is closed")
+        self.click("menu", "item:0")
+        until(lambda: not seen("menu"), "its end")
 
     def test_34_pulled_as_soon_as_the_mouse_is_there(self):
         """Pressed at once, pulled at once, and let go while the mouse still moves"""
@@ -923,13 +1297,12 @@ class Desktop(Session):
             self.go(W / 2 + 30 * i, H / 2)
             time.sleep(0.02)
         self.mouse.button(MIDDLE, False)
-        time.sleep(0.1)
+        self.still()
         self.assertGreater(where(APP)[0], x + 200)  # the head has turned to the left
         self.assertTrue(ctl("recenter").startswith("OK"))
-        time.sleep(0.3)
-        self.assertNear(where(APP)[:1], (x,), 2, "in front of the user again")
+        until(lambda: abs(where(APP)[0] - x) <= 2, "the window in front of the user again")
         ctl("view", "look", 0, 0)
-        time.sleep(0.1)
+        drawn()
         ctl("recenter")
 
     def test_44_the_wheel_turns_the_head(self):
@@ -1007,6 +1380,8 @@ class Desktop(Session):
 
     def test_50_psl_spaced_starts_again(self):
         self.app()
+        ctl("shell", "keyboard")
+        keys = until(lambda: seen("keyboard"), "the keyboard")
         before = seen(APP)
         self.rig.kill("spaced")
         self.rig.start("spaced", SPACED)
@@ -1014,6 +1389,10 @@ class Desktop(Session):
         self.assertNear(before["p"] + before["q"], after["p"] + after["q"], 0.002, "the place of the window")
         until(lambda: seen("dock"), "the dock")
         until(lambda: seen(BAR), "the bar")
+        after = until(lambda: seen("keyboard"), "the keyboard")
+        self.assertNear(keys["p"] + keys["q"], after["p"] + after["q"], 0.002, "it is below the bar, though that came after it")
+        ctl("shell", "keyboard")
+        until(lambda: not seen("keyboard"), "the keyboard to go")
 
     def test_50a_psl_spaced_ends_in_the_middle_of_a_zoom(self):
         """Ctrl is down then, and an application keeps it when nobody releases it: every scrolling would be a zoom."""
@@ -1125,36 +1504,55 @@ class Desktop(Session):
         return got
 
     def test_55_a_panel_comes_and_goes_bit_by_bit(self):
-        self.app()
+        x, y, w, h = self.app()
+        at = x - 0.46 * w, y - 0.44 * h  # beside the library, or behind it
+        ctl("room", "on")
+        until(lambda: nodes()[APP]["a"] == 0, "the room")
+        room = self.colour(self.picture(), *at)
+        ctl("room", "off")
+        until(lambda: seen(APP) and seen(APP)["a"] == 1, "the window")
         self.click("dock", "library")
         coming = self.watch("library")
         self.assertEqual(coming[-1], 1)
         self.assertEqual(coming, sorted(coming), "more and more of it")
         self.assertTrue([a for a in coming if 0.05 < a < 0.95], "nothing in between: %s" % coming)
-        until(lambda: seen(APP)["a"] == 1, "the window")
-        x, y, w, h = where(APP)
-        shaded = self.colour(self.picture(), x - 0.47 * w, y - 0.45 * h)  # beside the library, or behind it
+        until(lambda: seen(APP)["a"] == 0.5, "the window behind it")
+        now = nodes()
+        self.assertEqual([now[id]["a"] for id in (BAR, "dock", "library")], [0.5, 0.5, 1])
+        through = self.colour(self.still(), *at)
+        self.assertNear(through, blend(FIELDS[0], room, 0.5), 3, "the room is seen through the window")
         self.click("library", "close")
         until(lambda: not seen("library"), "the library to go")
-        time.sleep(0.8)
-        self.assertNear(self.colour(self.picture(), x - 0.47 * w, y - 0.45 * h), FIELDS[0], 3, "the window is bright again")
-        self.assertLess(max(shaded), 0.6 * max(FIELDS[0]), "the window behind the library is dark")
+        going = self.watch(APP)
+        self.assertEqual(going[-1], 1)
+        self.assertEqual(going, sorted(going), "more and more of the window")
+        self.assertLess(going[0], 0.55, "it waits until the library has gone")
+        self.assertNear(self.colour(self.still(), *at), FIELDS[0], 3, "nothing is seen through it any more")
 
     def test_56_a_window_that_closes_fades(self):
-        x, y, w, h = self.app()
-        at = x - w / 4, y - h / 4
-        self.go(20, 20)
-        ctl("shell", "close-window")
-        got, gone = [], None
-        until(lambda: APP not in nodes() or got.append(self.colour(self.picture(), *at)), "the window to close")
-        while gone is None or time.monotonic() < gone + 0.7:  # what is left of it takes 0.3 s
-            gone = gone or time.monotonic()
-            got.append(self.colour(self.picture(), *at))
-
-        def like(a, b):
-            return max(abs(i - j) for i, j in zip(a, b)) < 12
-        self.assertFalse(like(got[-1], FIELDS[0]), "it is still there")
-        self.assertTrue([c for c in got if not like(c, got[-1]) and not like(c, FIELDS[0])], "nothing in between: %s" % got)
+        def much(c, behind):
+            """How much of the window is in this colour. None: it is no mixture of it and of what is behind it"""
+            k = sum((a - b) / (w - b) for a, w, b in zip(light(c), light(FIELDS[0]), light(behind))) / 3
+            return k if max(abs(a - b) for a, b in zip(c, blend(FIELDS[0], behind, k))) < 1.5 else None
+        seen_so_far = []
+        for _ in range(6):  # what is left of it takes 0.3 s: a busy machine may make no picture in that time
+            x, y, w, h = self.app()
+            at = x - w / 4, y - h / 4
+            self.go(20, 20)
+            ctl("shell", "close-window")
+            got, gone = [], None
+            until(lambda: APP not in nodes() or got.append(self.colour(self.picture(), *at)), "the window to close")
+            while gone is None or time.monotonic() < gone + 0.7:
+                gone = gone or time.monotonic()
+                got.append(self.colour(self.picture(), *at))
+            self.assertGreater(max(abs(a - b) for a, b in zip(got[-1], FIELDS[0])), 12, "it is still there")
+            left = [much(c, got[-1]) for c in got]
+            self.assertNotIn(None, left, got)
+            self.assertEqual(left, sorted(left, reverse=True), "less and less of it")
+            if [k for k in left if 0.02 < k < 0.98]:
+                return
+            seen_so_far.append(left)
+        self.fail("nothing in between: %s" % seen_so_far)
 
     def test_57_without_animations(self):
         self.app()
@@ -1162,8 +1560,10 @@ class Desktop(Session):
         try:
             self.click("dock", "library")
             self.assertEqual(set(self.watch("library")) - {0}, {1})
+            self.assertEqual([seen(id)["a"] for id in (APP, BAR, "dock")], [0.5] * 3)
             self.click("library", "close")
             self.assertEqual(set(self.watch("library", gone=True)) - {1}, {0})
+            self.assertEqual([seen(id)["a"] for id in (APP, BAR, "dock")], [1] * 3)
         finally:
             ctl("shell", "set motion 1")
 
@@ -1174,6 +1574,7 @@ class Desktop(Session):
         ctl("shell", "set environment", name)
         ctl("shell", "set immersion", v)
         until(lambda: "immersion=%.3f " % v in ctl("status"), "the immersion")
+        self.computed(name)
 
     def test_58_the_surroundings(self):
         """As far open as the immersion says, soft at the edge, the room beyond it. They stay where they are when the head turns."""
@@ -1210,7 +1611,7 @@ class Desktop(Session):
         for at in looks:
             room[at] = look(at)
         self.scenery("night", 1)
-        until(lambda: max(self.colour(self.picture(), 1500, 100)) < 0.6 * max(self.colour(room[0, 0], 1500, 100)), "the night", 60)
+        until(lambda: max(self.colour(self.picture(), 1500, 100)) < 0.6 * max(self.colour(room[0, 0], 1500, 100)), "the night")
         for at in looks:
             night[at] = look(at)
             self.assertGreater(sum(self.colour(night[at], *p) != self.colour(room[at], *p) for p in spots), len(spots) / 2)
@@ -1284,21 +1685,33 @@ class Desktop(Session):
                 self.assertNear(self.colour(picture, *b, 2048, 20), self.colour(screen, *a, W, 14), 3, "behind it all, at %g %g" % (x, y))
             return screen, picture
 
-        def left_out(*names):
-            """They are on the screen, but not in the picture"""
+        def left_out(**names):
+            """They are on the screen, so much is seen of each, but they are not in the picture"""
             until(lambda: all(map(seen, names)), "all of " + " ".join(names))
             screen, picture = compare(APP, "glass")
-            for name in names:
-                a, b = both(spot(name))
-                self.assertNear(self.colour(screen, *a), pink, 3, name)
-                self.assertGreater(max(abs(i - j) for i, j in zip(self.colour(picture, *b, 2048), pink)), 100, name)
-            return screen
+            for name, much in names.items():
+                a, b = both(spot(name, *(0.15, 0.85) if name == "knob" else ()))  # the dot may lie on the middle of it
+                behind = self.colour(picture, *b, 2048)
+                self.assertNear(self.colour(screen, *a), blend(pink, behind, much), 3, name)
+                self.assertGreater(max(abs(i - j) for i, j in zip(behind, pink)), 100, name)
 
         def edge(picture):
             """Where the window begins on the left, from its brightness: what is beside it is black. And where it should."""
             (x0, y0), (x1, y1), (x, y) = (both(spot(APP, *at))[1] for at in ((0, 0.1), (0, 0.2), (0.2, 0.15)))
             row = picture[3 * 2048 * int(y):][:3 * int(x)]
             return int(x) - sum(light(row[::3])) / light(row[-3:])[0], x0 + (int(y) + 0.5 - y0) * (x1 - x0) / (y1 - y0)
+
+        def corner(picture):
+            """How far it is from the corner of a rectangle to the window with its round one, in dp"""
+            n = seen(APP)
+            (x0, y0), (x1, y1) = (both(spot(APP, d / 2 ** 0.5 / n["w"], d / 2 ** 0.5 / n["h"]))[1] for d in (0, 40))
+
+            def shine(d):
+                x, y = x0 + (x1 - x0) * d / 40 - 0.5, y0 + (y1 - y0) * d / 40 - 0.5
+                at = 3 * (2048 * int(y) + int(x))
+                up, down = ((1 - x % 1) * a + x % 1 * b for a, b in (light(picture[k:k + 4:3]) for k in (at, at + 3 * 2048)))
+                return (1 - y % 1) * up + y % 1 * down
+            return next(d / 5 for d in range(200) if shine(d / 5) > shine(40) / 2)
 
         ctl("view", "look", 10, -8)
         client.say("immersion", ("value", 0.5))
@@ -1308,7 +1721,7 @@ class Desktop(Session):
         until(lambda: self.colour(self.picture(), 60, 60) == (0, 0, 0), "the dark")
         _, picture = compare(APP)
         self.assertAlmostEqual(*edge(picture), delta=0.3)
-        self.assertEqual(self.colour(picture, *both(spot(APP, 0.002, 0.004))[1], 2048), (0, 0, 0), "the corner is not round")
+        self.assertAlmostEqual(corner(picture), 32 * (2 ** 0.5 - 1), delta=1)  # 8.4: a radius of 32 dp
         # Something that is on its way to another place is where it is drawn, not yet where the rules have it already
         begin = edge(picture)[1]
         client.say("set", ("window_size", "small"))
@@ -1317,7 +1730,7 @@ class Desktop(Session):
         self.assertGreater(end - begin, 30)
         self.assertLess(got - begin, 0.2 * (end - begin))
         client.say("set", ("window_size", "large"))
-        # Behind this panel the windows are further away, and dark
+        # Behind this panel the windows are further away, and one can see through them
         client.show("glass", "library", 500, 300, (40, 30, 100, 128))
         until(lambda: seen("glass"), "the panel")
         _, picture = compare(APP, "glass")
@@ -1326,25 +1739,30 @@ class Desktop(Session):
         # What only helps to point is left out
         client.say("set", ("environment", "clouds"))
         client.say("immersion", ("value", 0.45))
-        until(lambda: max(self.colour(self.picture(), 60, 60)) > 0, "the clouds", 60)
-        for name, kind, w, h in ("told", "toast", 40, 24), ("dot", "cursor", 16, 16), ("knob", "corner", 32, 32), ("hand", "palm", 96, 72):
+        self.computed("clouds")
+        until(lambda: max(self.colour(self.picture(), 60, 60)) > 0, "the clouds")
+        for name, kind, w, h in ("told", "toast", 40, 24), ("dot", "cursor", 16, 16), ("knob", "corner", 40, 40), ("hand", "palm", 96, 72):
             client.show(name, kind, w, h, (255, 0, 255, 255))
         self.addCleanup(ctl, "view", "type", "hand")
         self.addCleanup(ctl, "view", "palm", "off")
         ctl("view", "palm", "on")  # the eyes look at it then
-        left_out("told", "hand")
+        left_out(told=1, hand=1)
         ctl("view", "palm", "off")
         ctl("view", "type", "controller")
         self.go(*where(APP, "@3")[:2])
-        screen = left_out("told", "dot", "knob")
-        client.say("set", ("motion", 0))  # then it is their pictures that are dark
+        left_out(told=1, dot=1, knob=0.5)  # the drop at the corner belongs to the window
+        client.say("set", ("motion", 0))
         time.sleep(0.2)
         compare(APP, "glass")
         client.say("set", ("motion", 1))
         if SHOTS:
             shutil.copy(path, os.path.join(SHOTS, "photo.ppm"))
-        # A window that is held can be seen through
-        bright, corner = self.colour(screen, *both(spot(APP, 0.1, 0.2))[0]), where(APP, "@3")[:2]
+        # One can also see through a window that is held
+        client.say("hide", ("id", "glass"))
+        until(lambda: seen(APP)["a"] == 1, "all of the window")
+        bright, corner = self.colour(self.still(), *both(spot(APP, 0.1, 0.2))[0]), where(APP, "@3")[:2]
+        self.go(*corner)
+        time.sleep(0.2)
         self.addCleanup(self.mouse.button, LEFT, False)
         self.mouse.button(LEFT, True)
         time.sleep(0.2)
@@ -1477,6 +1895,54 @@ class Desktop(Session):
         there = 1024 + 1024 * (at[0] - W / 2) / SIZE, 768 + 1024 * (at[1] / SIZE - UP)
         self.assertEqual(self.colour(self.photo(path), *there, 2048), (0, 0, 0))
 
+    def test_59d_beside_a_panel(self):
+        """The first pinch there only closes it: neither the application nor psl-shell hears of it (3.4). Any other click in a window
+        is told to psl-shell as well (8.3), and a panel is gone at once when it asks for that (8.2)."""
+        x, y, w, h = self.app()
+        size = seen(APP)
+        client, n = self.stand_in(), len(told(self.rig))
+
+        def click(fx, fy):
+            self.go(x + (fx - 0.5) * w, y + (fy - 0.5) * h)
+            time.sleep(0.25)
+            self.press()
+
+        def tapped(fx, fy):
+            got = client.hear("tap")
+            self.assertEqual(got["id"], APP)
+            self.assertNear((float(got["x"]), float(got["y"])), (fx * size["w"], fy * size["h"]), 3, "where")
+        click(0.25, 0.7)
+        tapped(0.25, 0.7)
+        until(lambda: self.buttons(n) == ["b0+", "b0-"], "the click")
+        for fx, fy, why in (0.04, 0.12, "window"), (None, None, "outside"):
+            client.show("keys", "keyboard", 900, 360, (30, 30, 30, 255))
+            until(lambda: seen("keys") and seen("keys")["a"] == 1, "the keyboard")
+            client.show("glass", "library", 500, 300, (40, 30, 100, 128))
+            self.assertEqual([client.hear("shown") for _ in range(2)], [{"id": "keys", "on": "0", "why": "replaced"},
+                                                                       {"id": "glass", "on": "1", "why": "asked"}])
+            drawn()
+            self.assertEqual(nodes()["keys"]["a"], 0, "a part of the keyboard is still there")
+            until(lambda: seen("glass")["a"] == 1, "the panel")
+            n = len(told(self.rig))
+            if fx:
+                click(fx, fy)
+            else:  # the wall
+                self.go(W * 0.03, H * 0.3)
+                time.sleep(0.25)
+                self.press()
+            self.assertEqual(client.hear("shown"), {"id": "glass", "on": "0", "why": why})
+            until(lambda: seen(APP)["a"] == 1, "all of the window")
+            click(0.33, 0.8)
+            tapped(0.33, 0.8)
+            until(lambda: self.buttons(n) == ["b0+", "b0-"], "one click")
+            self.assertNear(self.clicks(n)[0][1:], (0.33 * size["w"], 0.8 * size["h"]), 3, "the second one")
+        client.show("keys", "keyboard", 900, 360, (30, 30, 30, 255))
+        until(lambda: seen("keys") and seen("keys")["a"] == 1, "the keyboard")
+        client.say("hide", ("id", "keys"), ("now", 1))
+        until(lambda: not seen("keys"), "its end")
+        drawn()
+        self.assertEqual(nodes()["keys"]["a"], 0, "a part of it is still there")
+
     def test_60_the_window_closes(self):
         self.app()
         self.click(BAR, "close")
@@ -1524,7 +1990,7 @@ class Groups(Session):
         for id, n in nodes().items():
             if n["kind"] == "bar" and n["visible"]:
                 width = next(r[4] for r in n["regions"] if r[0] == "move")
-                found[id[4:]] = (width - 72) / 24
+                found[id[4:]] = (width - 68) / 28
         return found
 
     def shot(self, name):
@@ -1534,7 +2000,7 @@ class Groups(Session):
             ctl("dump", "view", os.path.join(SHOTS, "group-%s.ppm" % name))
 
     def menu(self, lines):
-        until(lambda: (seen("menu") or {"h": 0})["h"] == 56 * lines + 16, "a menu with %d lines" % lines)
+        until(lambda: (seen("menu") or {"h": 0})["h"] == 48 * lines + 16, "a menu with %d lines" % lines)
 
     def choose(self, bar, lines, item):
         self.click("bar:" + bar, "move")
@@ -1546,10 +2012,10 @@ class Groups(Session):
         return [(e["with"], e["on"]) for e in self.events(start) if e["type"] == "join"]
 
     def lit(self, id):
-        """Its pill has the blue edge"""
+        """Its icon has the blue edge"""
         x, y, w, _ = where("bar:" + id, "move")
         picture = self.picture()
-        row = [picture[3 * (round(y) * W + round(x - i * w / 96)):][:3] for i in range(26, 36)]
+        row = [picture[3 * (round(y) * W + round(x - i * w / 96)):][:3] for i in range(20, 25)]
         return bool([c for c in row if c[2] > c[0] + 80])
 
     def test_10_pulled_together(self):
@@ -1649,6 +2115,44 @@ class Groups(Session):
         self.click("dialog", "button:1")
         until(lambda: not self.windows(), "the end of all three")
 
+    stand_in = Desktop.stand_in
+
+    def test_30_what_gives_the_focus(self):
+        """psl-shell hears whether that is a pinch into the window, at its bar or at a corner (8.3). The keyboard does not come by itself
+        then (9.8)."""
+        self.open("one", "two", "three")
+        for id, dx, dy in ("three", 0, -480), ("two", 480, 0):
+            x, y, _, _ = where("bar:" + id, "move")
+            self.drag(x, y, x + dx, y + dy)
+        self.still()
+        client = self.stand_in()
+
+        def focus(id):
+            while True:
+                got = client.hear("window")
+                if (got["id"], got["focus"]) == (id, "1"):
+                    return got.get("pinched")
+        self.assertIsNone(focus("two"))
+        client.show("bar", "bar", 300, 104, (90, 90, 90, 255))
+        client.say("regions", ("id", "bar"), ("r", "move:move:102,24,96,56"))
+        client.say("attach", ("id", "bar"), ("parent", "one"), ("x", 0), ("y", 0), ("align", "below"), ("lift", 0))
+        until(lambda: seen("bar"), "the bar")
+        x, y, w, _ = where("one")
+        for x, y in (x - w / 4, y), where("one", "@2")[:2], where("bar", "move")[:2]:
+            self.go(x, y)
+            time.sleep(0.25)
+            self.press()
+            self.assertEqual(focus("one"), "1", (x, y))
+            client.say("win", ("id", "two"), ("do", "raise"))
+            self.assertIsNone(focus("two"))
+        client.say("win", ("id", "three"), ("do", "join"), ("with", "one"))  # one bar for both (3.13)
+        until(lambda: self.groups() == {"one": {0: "one", 1: "three"}}, "two together")
+        self.still()
+        self.go(*where("bar", "move")[:2])
+        time.sleep(0.25)
+        self.press()
+        self.assertEqual(focus("one"), "1")
+
 
 class FirstUse(Session):
     """The first use, the calibration and the lessons (6.10). The eyes are 3.6 degrees off, as they may be when nobody has
@@ -1667,6 +2171,7 @@ class FirstUse(Session):
             if self.buttons():
                 for region in "en", "go", "other", "other", "other", "go":  # with the head, and without practising
                     self.tap(region)
+                until(lambda: seen("library"), "the home page")
         self.desktop()
 
     def buttons(self):
@@ -1795,7 +2300,7 @@ class FirstUse(Session):
         until(lambda: self.card(todo, done), "the next step")
 
     def test_40_the_lessons(self):
-        """All six, as somebody does it who does what the card says"""
+        """All seven, as somebody does it who does what the card says"""
         ctl("shell", "set pointing eyes")
         ctl("view", "eyes")
         ctl("view", "look", 0, 0)
@@ -1822,6 +2327,10 @@ class FirstUse(Session):
         self.lesson(self.drag, x, y, x - 120, y - 80)
         self.lesson(self.click, BAR, "close")
         self.assertTrue(seen("lesson"))
+        until(lambda: seen("keyboard"), "the keyboard")
+        self.shot("-typing")
+        self.lesson(lambda: [self.click("keyboard", "key:" + key) for key in "hi"])
+        until(lambda: not seen("keyboard"), "the keyboard to go")
         ctl("key", "crown", "down")
         until(lambda: not seen("lesson"), "the end of the lessons")
         ctl("key", "crown", "up")

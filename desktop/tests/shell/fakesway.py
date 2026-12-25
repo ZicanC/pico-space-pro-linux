@@ -6,13 +6,16 @@ import contextlib, json, re, socket, struct, threading
 class FakeSway(threading.Thread):
     """So much of sway's IPC that windows have names and can be closed: one window in every workspace desk-<id>, and perhaps a
     dialog in front of it."""
-    REST = {"x": 2 ** 20, "y": 0, "width": 4320, "height": 2160}  # the display without windows, to the right of all the others
+    REST = {"x": 0, "y": 2 ** 20, "width": 4320, "height": 2160}  # the display without windows, below all the others
 
     def __init__(self, path):
         super().__init__(daemon=True)
         self.cons, self.dialogs, self.commands, self.listeners, self.next = {}, {}, [], [], 10
         self.mode, self.at = "psl-shell", ""  # the binding mode; the workspace with the keyboard, "": the one without windows
-        self.pointer = 0  # how far to the right the mouse is
+        self.bound = {}  # (binding mode, key) -> what was bound to it while sway runs
+        self.pointer = 0  # how far down the mouse is
+        self.behind = ""  # the window that has the keyboard although its dialog is there
+        self.stubborn = False  # no window closes when it is asked to
         self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.server.bind(path)
         self.server.listen(8)
@@ -55,8 +58,11 @@ class FakeSway(threading.Thread):
         focus = re.match(r"\[con_id=(\d+)\] focus", text)
         mode = re.match(r"mode (\S+)$", text)
         rest = re.match(r'workspace "rest"$', text)
-        cursor = re.match(r"seat \* cursor set (\d+) 1$", text)
-        if kill:
+        cursor = re.match(r"seat \* cursor set 1 (\d+)$", text)
+        bind = re.match(r"(un)?bindsym (?:--\S+ )*(\S+)(?: (exec .+))?$", text)
+        if kill and self.stubborn:
+            pass
+        elif kill:
             self.cons = {k: c for k, c in self.cons.items() if c["id"] != int(kill.group(1))}
             self.event("close")
         elif focus:
@@ -66,7 +72,11 @@ class FakeSway(threading.Thread):
         elif rest:
             self.focus("")
         elif cursor:
-            self.pointer = self.left() + int(cursor.group(1))
+            self.pointer = self.top() + int(cursor.group(1))
+        elif bind and bind.group(1):
+            self.bound.pop((self.mode, bind.group(2)), None)
+        elif bind:
+            self.bound[self.mode, bind.group(2)] = bind.group(3)
 
     def binding(self, mode):
         """The binding mode is another one now, whoever wanted that."""
@@ -81,6 +91,7 @@ class FakeSway(threading.Thread):
 
     def reload(self):
         """sway reads its configuration again: the binding mode is the usual one, then exec_always runs."""
+        self.bound.clear()
         self.tell(0, {"change": "reload", "current": None})
         self.binding("default")
         self.binding("psl-shell")
@@ -114,11 +125,30 @@ class FakeSway(threading.Thread):
 
     def dialog(self, id):
         """The window opens one, which gets the keyboard, or its dialog closes."""
-        if self.dialogs.pop(id, None):
-            self.event("close")
+        gone, self.behind = self.dialogs.pop(id, None), ""
+        if gone:
+            self.event("focus", self.cons[id])
+            self.event("close", gone)
         else:
             self.dialogs[id] = self.con(self.cons[id]["app_id"], "A dialog")
-            self.event("new")
+            self.event("new", self.dialogs[id])
+            self.event("focus", self.dialogs[id])
+
+    def hang_up(self):
+        """It has ended, and there is another one."""
+        for conn in self.listeners:
+            conn.shutdown(socket.SHUT_RDWR)
+        self.listeners = []
+
+    def go_behind(self, id):
+        """The window gets the keyboard, and its dialog stays."""
+        self.behind = id
+        self.event("focus", self.cons[id])
+
+    def go_back(self, id):
+        """The dialog has it again."""
+        self.behind = ""
+        self.event("focus", self.dialogs[id])
 
     def title(self, id, title):
         self.cons[id]["name"] = title
@@ -126,24 +156,24 @@ class FakeSway(threading.Thread):
 
     @staticmethod
     def display(con):
-        """Each window has one, thousands of pixels from the next."""
-        return {"x": 32768 + 8192 * con["id"], "y": 0, "width": 1280, "height": 800}
+        """Each window has one, thousands of pixels above the next (10.3)."""
+        return {"x": 0, "y": 32768 + 8192 * con["id"], "width": 1280, "height": 800}
 
-    def left(self):
+    def top(self):
         """Where the first display begins. The mouse is put so many pixels from there."""
-        return min([self.display(c)["x"] for c in list(self.cons.values())] + [self.REST["x"]])
+        return min([self.display(c)["y"] for c in list(self.cons.values())] + [self.REST["y"]])
 
     def under(self):
         """The window whose display the mouse is on, "": it is on the one without windows."""
         places = [("", self.REST)] + [(id, self.display(c)) for id, c in list(self.cons.items())]
-        return next((id for id, d in places if 0 <= self.pointer - d["x"] < d["width"]), None)
+        return next((id for id, d in places if 0 <= self.pointer - d["y"] < d["height"]), None)
 
     def tree(self):
         rest = {"type": "output", "name": "DP-1", "id": 2, "rect": self.REST, "current_workspace": "rest", "nodes": [
             {"type": "workspace", "name": "rest", "id": 3, "nodes": [], "floating_nodes": [], "focus": []}]}
-        return {"type": "root", "name": "root", "id": 1, "rect": {"x": self.left(), "y": 0}, "nodes": [rest] + [
+        return {"type": "root", "name": "root", "id": 1, "rect": {"x": 0, "y": self.top()}, "nodes": [rest] + [
             {"type": "output", "name": "HEADLESS-%d" % c["id"], "id": 1000 + c["id"], "rect": self.display(c), "nodes": [
                 {"type": "workspace", "name": "desk-" + id, "id": 2000 + c["id"], "nodes": [dict(c, focused=id == self.at)],
                  "floating_nodes": [d for i, d in self.dialogs.items() if i == id],
-                 "focus": [self.dialogs.get(id, c)["id"], c["id"]]}]}
+                 "focus": [self.dialogs.get(id if id != self.behind else "", c)["id"], c["id"]]}]}
             for id, c in list(self.cons.items())]}

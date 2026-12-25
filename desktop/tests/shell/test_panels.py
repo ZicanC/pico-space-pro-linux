@@ -5,7 +5,8 @@ psl-spaced, small scripts for psl-spacectl, psl-desktopctl and the mixer, a thre
 
     PSL_SHELL=/path/to/psl-shell PSL_SHELL_DATA=.../src/psl-shell python3 -B test_panels.py [-v] [name of a test]
 
-PSL_SHELL_PICTURES=DIR keeps pictures of some panels. Contract: desktop/docs/05-shell.md 3.4, 6.6, 6.7, 7, 8.8, 9.3 to 9.5, 10.1.
+PSL_SHELL_PICTURES=DIR keeps pictures of some panels. Contract: desktop/docs/05-shell.md 3.4, 4.4, 6.6, 6.7, 7, 8.8, 9.1, 9.3 to
+9.5, 9.7, 10.1.
 """
 import os, random, re, shutil, signal, struct, subprocess, sys, tempfile, threading, time, unittest, zlib
 
@@ -16,6 +17,7 @@ from fakesway import FakeSway
 EXE = os.environ.get("PSL_SHELL") or shutil.which("psl-shell") or "/usr/lib/psl-desktop/psl-shell"
 PICTURES = os.environ.get("PSL_SHELL_PICTURES")
 ACCENT, TILE, TILE_HOT = (0x1F, 0x5F, 0xBF), (0x2A, 0x3B, 0x38), (0x3D, 0x52, 0x4E)
+DANGER, YELLOW, RED = (0xC4, 0x39, 0x2C), (0xE0, 0xA0, 0x30), (0xFF, 0x8A, 0x7E)
 
 WPCTL = """#!/bin/sh
 d=$(dirname "$0")
@@ -176,6 +178,70 @@ class Case(unittest.TestCase):
         k = (int(y * self.s.panels[id].scale) * w + int(x * self.s.panels[id].scale)) * 4
         return px[k + 2], px[k + 1], px[k]
 
+    def seen(self, id, x, y):
+        """How much of what is behind the panel is covered at a point (dp), and how light the panel is there: both from 0 to 1"""
+        w, _, px = self.s.pixels(id)
+        k = (int(y * self.s.panels[id].scale) * w + int(x * self.s.panels[id].scale)) * 4
+        return px[k + 3] / 255, max(px[k:k + 3]) / max(px[k + 3], 1)
+
+    def part(self, id, region):
+        """The picture of this region, when nothing is looked at"""
+        self.s.look()
+        self.s.pump(0.3)
+        r, k, (w, _, px) = self.s.wait_region(id, region), self.s.panels[id].scale, self.s.pixels(id)
+        return b"".join(px[int(y * w + r.x * k) * 4:int(y * w + (r.x + r.w) * k) * 4] for y in range(int(r.y * k), int((r.y + r.h) * k)))
+
+    def letters(self, id, x0, x1, y, least=150):
+        """Where every letter and every sign of a line is (dp), from left to right: (left, right, top, bottom). y is its middle."""
+        (w, _, px), k = self.s.pixels(id), self.s.panels[id].scale
+        mid, found, before = int(k * y), [], False
+        for x in range(int(k * x0), int(k * x1)):
+            light = [y for y in range(int(mid - 15 * k), int(mid + 15 * k)) if min(px[(y * w + x) * 4:(y * w + x) * 4 + 3]) > least]
+            if light and not before:
+                found.append([x, x, light[0], light[-1]])
+            elif light:
+                found[-1] = [found[-1][0], x, min(found[-1][2], light[0]), max(found[-1][3], light[-1])]
+            before = bool(light)
+        return [(left / k, (right + 1) / k, top / k, (bottom + 1) / k) for left, right, top, bottom in found]
+
+    def lines_of_letters(self, id, x0, x1, y0, y1, least=120):
+        """Where the lines of a text are (dp), from the top: (top, bottom). The dot of an i alone is none."""
+        (w, _, px), k = self.s.pixels(id), self.s.panels[id].scale
+        found = []
+        for y in range(int(k * y0), int(k * y1)):
+            if any(min(px[at:at + 3]) > least for at in range((y * w + int(k * x0)) * 4, (y * w + int(k * x1)) * 4, 4)):
+                goes_on = bool(found) and y / k - found[-1][1] < 3
+                found[len(found) - goes_on:] = [(found[-1][0] if goes_on else y / k, (y + 1) / k)]
+        return found
+
+    def disc_to_close(self, id, x, y, h=56):
+        """A pale disc with a dark cross, wherever nothing is behind it. It has no name (9.3)."""
+        r = self.s.wait_region(id, "close")
+        self.assertEqual((r.kind, r.mid, r.w, r.h), ("button", (x, y), 64, h))
+        for look, least, most in ((), 0.5, 0.7), ((id, "close"), 0.9, 1):
+            self.s.look(*look)
+            self.s.pump(0.8)
+            covered, light = self.seen(id, x + 17, y)
+            self.assertTrue(least < covered <= most and light > 0.85, "%s: %.2f, %.2f" % (look, covered, light))
+            covered, light = self.seen(id, x, y)
+            self.assertTrue(covered > 0.95 and light < 0.2, "the cross, %s: %.2f, %.2f" % (look, covered, light))
+            self.assertEqual([self.seen(id, x + dx, y)[0] for dx in (-26, 26)], [0, 0], "it is 48 wide")
+            self.assertFalse(self.s.shown("tip"))
+
+    def lower_buttons(self, id, x, y):
+        """Below a panel, 80 from each other: the house, which has no ground before it is looked at, and the disc that closes it (9.3)."""
+        self.disc_to_close(id, x, y + 80)
+        r = self.s.panels[id].regions["home"]
+        self.assertEqual((r.kind, r.mid, r.w, r.h), ("button", (x, y), 64, 56))
+        for look, least, most in ((), 0, 0.35), ((id, "home"), 0.95, 1):
+            self.s.look(*look)
+            self.s.pump(0.8)
+            covered = self.seen(id, x + 18, y)[0]
+            self.assertTrue(least <= covered <= most, "beside the house, %s: %.2f" % (look, covered))
+            self.assertFalse(self.s.shown("tip"))
+        self.assertEqual(self.color(id, x + 17, y), TILE_HOT)
+        self.s.look()
+
     def edge(self, id, region):
         """The ground of a button, away from its icon, text and ring."""
         r = self.s.wait_region(id, region)
@@ -329,10 +395,23 @@ class Control(Machine):
                          {"notes", "settings", "power", "wifi", "recenter", "room", "dnd", "bluetooth", "screenshot", "pointing",
                           "window_size", "environment", "keyboard", "pinch", "language", "spaces", "lock", "eyes", "lessons", "home",
                           "close"})
-        for name, x, y in ("home", 370, 484), ("close", 370, 548):
-            r = self.s.panels["control"].regions[name]
-            self.assertEqual((r.mid, r.w, r.h), ((x, y), 64, 56))
         self.keep("control", "control")
+        self.lower_buttons("control", 370, 484)
+
+    def test_names(self):
+        """What comes up beside a button is its name, however things stand (9.7)."""
+        def name(region):
+            self.s.look()
+            self.s.wait_hidden("tip")
+            self.s.look("control", region)
+            self.s.wait_shown("tip")
+            self.s.pump(0.2)
+            return self.s.pixels("tip")
+        for region in "dnd", "pointing", "window_size":
+            before, how = name(region), self.part("control", region)
+            self.s.click("control", region)
+            self.assertNotEqual(self.part("control", region), how, region)
+            self.assertEqual(name(region), before, region)
 
     def test_highlights(self):
         self.look_and_press("control", [n for n, r in self.s.panels["control"].regions.items() if r.kind != "area"])
@@ -353,8 +432,9 @@ class Control(Machine):
             self.s.wait_hidden("control")
         self.open("control")
         self.s.click("control", "power")
-        self.s.wait_shown("power")
+        power = self.s.wait_shown("power")
         self.s.wait_hidden("control")
+        self.disc_to_close("power", power.w / 2, power.h - 28)
 
     def test_wifi(self):
         self.wait_ground("control", "wifi", ACCENT)
@@ -501,6 +581,23 @@ class Control(Machine):
             self.s.action("volume_up")
         self.s.wait(lambda: self.lines("wpctl")[-1:] == ["100"], text="the highest volume")
 
+    def test_the_slider_of_the_volume_keys(self):
+        """It works like the one in the control centre: the value goes on from where it is, also when it was held first."""
+        volume = lambda value: self.s.wait(lambda: self.lines("wpctl")[-1:] == [value], text="volume " + value)
+        self.s.click("control", "close")
+        self.s.wait_hidden("control")
+        self.s.action("volume_up")
+        volume("45")
+        r = self.s.wait_region("volume", "volume")
+        range = r.w - r.h
+        self.s.drag("volume", "volume", [(0.2 * range, 0), (0.4 * range, 0)])
+        volume("85")
+        for dx, phase in (40, "begin"), (40 - 0.3 * range, "move"), (40 - 0.6 * range, "end"):
+            self.s.send("drag", ("id", "volume"), ("region", "volume"), ("phase", phase), ("x", r.mid[0] + dx), ("y", r.mid[1]),
+                        ("dx", dx), ("dy", 0.0), ("held", 1))
+        volume("25")
+        self.assertNotIn("100", self.lines("wpctl"))
+
     def test_what_does_not_exist(self):
         self.message("bluetooth")
 
@@ -633,18 +730,16 @@ class Scenery(Machine):
         self.s.cmd("set environment clouds")
         self.told("clouds", "0.5")
         r = self.s.wait_region("control", "environment")
-        where = ("id", "control"), ("region", "environment"), ("x", r.mid[0]), ("y", r.mid[1])
-        self.s.look("control", "environment")
-        self.s.send("down", *where)
-        self.s.send("long", *where)
-        self.s.pump(0.3)
-        self.assertFalse(self.s.shown("menu"), "not before the pinch is over: its end would choose something")
-        self.s.send("up", *where, ("long", 1))
+        self.s.hold("control", "environment", let_go=False)
         menu = self.s.wait_shown("menu")
         self.assertEqual((menu.parent, menu.at[0], menu.at[2]), ("control", r.mid[0], "below"))
         self.assertGreaterEqual(menu.at[1], r.y + r.h)
         self.assertEqual(self.rows(), [(i == 1, False) for i in range(5)])
         self.keep("menu", "menu-scenery")
+        self.s.let_go()
+        self.s.pump(0.3)
+        self.assertTrue(self.s.shown("menu"), "the end of the pinch that has opened it does nothing")
+        self.told("clouds", "0.5")
         self.s.click("menu", "item:2")
         self.s.wait_hidden("menu")
         self.told("night", "0.5")
@@ -656,6 +751,25 @@ class Scenery(Machine):
         self.wait_ground("control", "environment", TILE)
         self.s.hold("control", "environment")
         self.assertEqual(self.rows(), [(i == 4, False) for i in range(5)])
+        # The same tile once more: that only closes the menu, however long it is held. The next pinch does what it always does.
+        self.s.click("control", "environment")
+        self.s.pump(0.3)
+        self.assertFalse(self.s.shown("menu"))
+        self.told("none", "0")
+        self.s.hold("control", "environment")
+        self.s.wait_shown("menu")
+        self.s.hold("control", "environment")
+        self.s.pump(0.3)
+        self.assertFalse(self.s.shown("menu"))
+        self.told("none", "0")
+        self.pinch("night", "0.5", ACCENT)
+        # Another one closes the menu and does what it does.
+        self.s.hold("control", "environment")
+        self.s.wait_shown("menu")
+        self.s.log.clear()
+        self.s.click("control", "recenter")
+        self.did("do", name="recenter")
+        self.assertFalse(self.s.shown("menu"))
 
     def test_it_cannot_be_drawn(self):
         """The tile is faint and says why. A scenery that is chosen all the same does not make the room dark."""
@@ -691,6 +805,193 @@ class Scenery(Machine):
         self.s.again()
         self.s.wait_shown("control")
         self.wait_ground("control", "environment", ACCENT)
+
+
+class Line(Machine):
+    """The line at the top of the library: the date, the time, WLAN and the battery, with a button on each side (9.1)."""
+
+    def row(self, side):
+        """What is drawn from the middle of it to one side: where the line ends, and where the button there begins and ends"""
+        w, _, px = self.s.pixels("library")
+        there = [px[(176 * w + (564 + x if side > 0 else 563 - x)) * 4 + 3] > 128 for x in range(300)]
+        end = there.index(False)
+        begin = there.index(True, end)
+        return end, begin, there.index(False, begin)
+
+    def test_room_for_the_date(self):
+        """The buttons stand 134 from the middle, or 8 beside the line when that needs more."""
+        p = self.s.panels["library"]
+        middle = lambda name: (p.regions[name].mid[0] - 564, p.regions[name].mid[1])
+        self.keep("library", "library-line")
+        for all in True, False:
+            if not all:
+                for what in "class/power_supply", "class/net/wlan0":
+                    shutil.rmtree(self.path("root/sys/" + what))
+                self.look_again()
+                self.s.wait(lambda: middle("notes")[0] == 134, text="the usual place, not %r" % (middle("notes"),))
+            out = middle("notes")[0]
+            self.assertEqual((middle("tasks"), middle("status"), middle("notes")), ((-out, 176), (0, 176), (out, 176)))
+            r = p.regions["status"]
+            self.assertEqual((r.w, r.h), (2 * out - 56, 56), "up to where the buttons begin")
+            self.s.look()
+            self.s.pump(0.3)
+            for side in 1, -1:
+                end, begin, over = self.row(side)
+                self.assertEqual((begin, over), (out - 24, out + 24), "the whole button is there and nowhere else")
+                if all:
+                    self.assertGreater(out, 134)
+                    self.assertTrue(8 <= begin - end < 9.5, "%d to %d" % (end, begin))
+                else:
+                    self.assertGreater(begin - end, 8)
+        self.disc_to_close("library", 564, 772, 64)
+
+    def test_page_dots(self):
+        """One for each page, also when there is only one (9.1)."""
+        def dots():
+            """How many of them there are, at a height of 700"""
+            self.s.look()
+            self.s.pump(0.6)
+            w, _, px = self.s.pixels("library")
+            light = [min(px[(700 * w + x) * 4:][:3]) > 90 for x in range(400, 728)]
+            return sum(b and not a for a, b in zip(light, light[1:]))
+        self.assertEqual(dots(), 1)
+        for i in range(13):
+            self.write("data/applications/more-%d.desktop" % i, "[Desktop Entry]\nType=Application\nName=More\nExec=true\n")
+        self.s.wait_region("library", "next")
+        self.assertEqual(dots(), 2)
+
+
+class LineWords(Machine):
+    """The same line is on the dock: there the words are 15, on the library 13, with the signs in proportion (9.1, 9.2)."""
+    scale = 2
+
+    def parts(self, id):
+        """How wide and how high every letter and every sign in it is, from left to right"""
+        r = self.s.wait_region(id, "status")
+        return [(right - left, bottom - top) for left, right, top, bottom in self.letters(id, r.x, r.x + r.w, r.mid[1])]
+
+    def test_size(self):
+        self.s.wait_shown("dock")
+        self.s.look()
+        self.s.pump(0.3)
+        day, dock = self.parts("library"), self.parts("dock")
+        # At the end of the one are the time (five letters), WLAN, the battery (two parts) and "76"; the other has WLAN last.
+        clock, wifi, battery, number = day[-10:-5], day[-5], day[-4], day[-2:]
+        clock15, battery15, wifi15 = dock[:5], dock[5], dock[-1]
+        height = lambda letters: max(h for _, h in letters)
+        self.assertTrue(10.8 <= height(clock15) <= 11.8, "15 on the dock: %s" % dock)
+        self.assertTrue(9.3 <= height(clock) <= 10.2, "13 on the library: %s" % day)
+        self.assertAlmostEqual(height(number), height(clock), delta=0.5, msg="the number is as large as the time")
+        for sign, sign15 in (wifi, wifi15), (battery, battery15):
+            for i in range(2):
+                self.assertAlmostEqual(sign[i], sign15[i] * 13 / 15, delta=0.8, msg="%s is %s on the dock" % (sign, sign15))
+
+
+class LowBattery(Machine):
+    """It is said when the battery gets low, at 20 and at 10 percent (9.7)."""
+    battery = 24
+    scale = 2  # the lines of the sign are wide enough then to have its colour
+
+    def setUp(self):
+        super().setUp()
+        self.open("control")
+
+    def falls_to(self, percent, charging="Discharging"):
+        """The battery has so much left, and that is in the control centre. Returns how many messages have come of it."""
+        before, said = self.picture("control"), len(self.s.sent("show", id="toast"))
+        self.battery, self.charging = percent, charging
+        self.machine()
+        self.look_again()
+        self.new_picture("control", before)
+        self.s.pump(0.3)
+        return len(self.s.sent("show", id="toast")) - said
+
+    def colours(self):
+        w, h, px = self.s.pixels("toast")
+        return {(px[i + 2], px[i + 1], px[i]) for i in range(0, 4 * w * h, 4)}
+
+    def test_two_messages(self):
+        self.assertEqual([self.falls_to(n) for n in (22, 21)], [0, 0])
+        self.assertEqual(self.falls_to(20), 1)
+        self.s.wait_shown("toast")
+        self.assertTrue(YELLOW in self.colours() and RED not in self.colours(), "a yellow sign")
+        self.keep("toast", "toast-battery")
+        first, begin = self.s.pixels("toast"), time.monotonic()
+        self.s.wait_hidden("toast")
+        self.assertTrue(2.2 < time.monotonic() - begin < 4)
+        self.assertEqual([self.falls_to(n) for n in (19, 15, 11)], [0, 0, 0])
+        self.assertEqual(self.falls_to(10), 1)
+        self.s.wait_shown("toast")
+        self.assertTrue(RED in self.colours() and YELLOW not in self.colours(), "a red one")
+        self.keep("toast", "toast-battery-red")
+        self.assertNotEqual(self.s.pixels("toast"), first)
+        self.assertEqual(self.falls_to(3), 0)
+
+    def test_the_number(self):
+        """In the capsule it is red from 15 percent on, as long as the battery is not charged (9.7)."""
+        def red():
+            seen = self.part("dock", "status")
+            return bytes(reversed(RED)) in {seen[i:i + 3] for i in range(0, len(seen), 4)}
+        for percent, charging, want in (16, "Discharging", False), (15, "Discharging", True), (15, "Charging", False), (3, "Discharging", True):
+            self.falls_to(percent, charging)
+            self.assertEqual(red(), want, "%d percent, %s" % (percent, charging))
+
+    def test_charging(self):
+        """Not while it is charged; that it is not charged any more counts like falling; and not twice within ten minutes."""
+        self.assertEqual([self.falls_to(n, "Charging") for n in (19, 20, 18)], [0, 0, 0])
+        self.assertEqual(self.falls_to(17), 1)
+        self.assertEqual([self.falls_to(50, "Charging"), self.falls_to(40), self.falls_to(20)], [0, 0, 0], "it has just been said")
+        self.assertEqual(self.falls_to(9), 1, "but not this")
+        self.assertEqual([self.falls_to(9, "Charging"), self.falls_to(8)], [0, 0])
+
+    def test_at_the_beginning(self):
+        """What is so already when the shell starts is not said: the number is red."""
+        self.battery = 9
+        self.machine()
+        self.s.stop()
+        self.s = Shell(EXE, env=self.env)
+        self.s.wait_shown(self.begins)
+        self.open("control")
+        self.s.pump(0.5)
+        self.assertEqual((len(self.s.sent("show", id="toast")), self.falls_to(8)), (0, 0))
+
+    def unseen(self, percent):
+        """The battery has so much left, and nothing is said about it."""
+        said = len(self.s.sent("show", id="toast"))
+        self.battery = percent
+        self.machine()
+        self.look_again()
+        self.s.pump(0.5)
+        self.assertEqual(len(self.s.sent("show", id="toast")), said)
+
+    def waits(self, away, back):
+        """It falls to 20 while nobody can see a message. That comes afterwards, but only when it is still so."""
+        for charge, then in (30, 0), (19, 1):
+            away()
+            self.unseen(20)
+            self.unseen(charge)
+            said = len(self.s.sent("show", id="toast"))
+            back()
+            self.s.pump(0.5)
+            self.assertEqual(len(self.s.sent("show", id="toast")) - said, then, "%d percent" % charge)
+
+    def test_nobody_wears_it(self):
+        self.s.wear(1)
+        self.waits(lambda: self.s.wear(0), lambda: self.s.wear(1))
+
+    def test_locked(self):
+        self.s.stop()
+        os.makedirs(self.path("config/psl-desktop"))
+        shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tour.pin"), self.path("config/psl-desktop/pin"))
+        self.s = Shell(EXE, env=dict(self.env, XDG_CONFIG_HOME=self.path("config")))
+
+        def unlock():
+            self.s.wait_shown("pin")
+            for digit in "2580":
+                self.s.click("pin", "key:" + digit)
+            self.s.wait(lambda: self.s.mode == "open", text="it is open")
+        unlock()
+        self.waits(lambda: (self.s.cmd("lock"), self.s.wait_shown("pin")), unlock)
 
 
 class Safety(Machine):
@@ -749,8 +1050,10 @@ class Snapshots(Machine):
         self.assertEqual(png_read(self.files()[0]), (3, 2, [bytes(range(10, 19)), bytes(range(19, 28))]))
         self.assertRegex(self.lines("psl-spacectl")[0], r"^dump mail /\S+\.ppm$")
         for i in range(2, 5):  # some of them in the same second
+            before = self.picture("toast")
             self.s.action("screenshot")
-            self.s.wait(lambda: len(self.files()) == i, text="%d pictures" % i)
+            self.new_picture("toast", before)  # the file is there a moment before psl-shell knows of it, and takes the next one
+            self.assertEqual(len(self.files()), i)
         self.assertFalse(os.path.exists(self.lines("psl-spacectl")[0].split()[-1]))
 
     def test_nothing_to_take(self):
@@ -792,7 +1095,8 @@ class Snapshots(Machine):
             self.assertEqual(png_read(new), (2, 1, [bytes(range(6))]))
 
     def test_the_whole_view(self):
-        """Chosen from the menu it is taken at once, when the control centre is really gone, and is what is taken from now on"""
+        """Chosen from the menu it is taken at once, when the control centre is gone and the windows are as always, and is what is
+        taken from now on"""
         self.s.window("mail")
         self.open("control")
         self.s.hold("control", "screenshot")
@@ -805,7 +1109,7 @@ class Snapshots(Machine):
         self.s.click("menu", "item:1")
         self.s.wait_hidden("control")
         self.view(1)
-        self.assertGreater(self.s.when["picture", None] - self.s.when["hide", "control"], 0.4)
+        self.assertGreater(self.s.when["picture", None] - self.s.when["hide", "control"], 0.99)
         self.s.wait_shown("toast")
         self.saved("picture=view")
         self.s.pump(1)
@@ -816,7 +1120,7 @@ class Snapshots(Machine):
         self.s.click("control", "screenshot")
         self.s.wait_hidden("control")
         self.view(2)
-        self.assertGreater(self.s.when["picture", None] - self.s.when["hide", "control"], 0.4)
+        self.assertGreater(self.s.when["picture", None] - self.s.when["hide", "control"], 0.99)
         self.open("control")
         self.s.hold("control", "screenshot")
         self.assertEqual(Scenery.rows(self), [(False, False), (True, False)])
@@ -833,12 +1137,12 @@ class Snapshots(Machine):
         update, self.s._update = self.s._update, lambda why: None
         self.s.click("control", "screenshot")
         self.did("hide", id="control")
-        self.s.pump(0.8)
+        self.s.pump(1.4)
         self.assertEqual(self.s.sent("picture"), [])
         self.s._update, gone = update, time.monotonic()
         update("asked")
         self.view(1)
-        self.assertGreater(self.s.when["picture", None] - gone, 0.4)
+        self.assertGreater(self.s.when["picture", None] - gone, 0.99)
 
     def test_a_large_view(self):
         """The panels do not have to wait until all of it is in the PNG. The thread that writes it, and those of libraries, do
@@ -1067,8 +1371,12 @@ class Tasks(Case):
         regions = self.s.panels["tasks"].regions
         self.assertEqual({n: r.kind for n, r in regions.items() if r.kind != "button"}, {"plate": "area"})
         a, b, c = (regions["win:" + i] for i in ("term", "mail", "editor"))
-        self.assertEqual((a.y, a.x + 216, a.x), (b.y, b.x, c.x))
-        self.assertEqual((a.w, a.h, regions["close:term"].w), (160, 72, 48))
+        self.assertEqual((a.x, a.y, a.w, a.h), (56, regions["plate"].y + 72, 172, 72))
+        self.assertEqual((b.x, b.y, c.x, c.y), (a.x + 228, a.y, a.x, a.y + 80))
+        x = regions["close:term"]
+        self.assertEqual((x.x, x.y, x.w, x.h), (a.x + 172, a.y, 48, 72))
+        plate, all = regions["plate"], regions["close_all"]
+        self.assertEqual((plate.x, plate.w, all.mid, all.w, all.h), (44, 472, (280 + 184, plate.y + 36), 56, 56))
         self.s.window("term", focus=0, visible=0, min=1)
         self.s.window("editor", focus=1)
         self.cards(["editor", "term", "mail"])
@@ -1080,11 +1388,69 @@ class Tasks(Case):
         self.s.hold("tasks", "win:mail")
         self.assertEqual(self.did("win", id="mail", do="raise")["from"], "tasks")
 
+    def test_only_the_name(self):
+        """On a card are the icon and the name of the application, whether the window is minimised or not. What stands in its title
+        comes up beside it (9.4)."""
+        self.windows("editor", "mail")
+        self.open("tasks")
+        card = lambda: self.part("tasks", "win:mail") + self.part("tasks", "close:mail")
+        before = card()
+        self.s.look("tasks", "win:mail")
+        short = self.s.wait_shown("tip").w
+        self.sway.title("mail", "The title of mail, and that is a longer one")
+        self.s.wait(lambda: self.s.shown("tip") and self.s.panels["tip"].w > short, text="the new title")
+        self.assertEqual(card(), before)
+        self.sway.title("mail", "i" * 99)  # it is cut, and as far from the edges as every other name
+        self.s.look("tasks", "win:mail")
+        self.s.wait(lambda: self.s.shown("tip") and self.s.panels["tip"].w == 364, text="as wide as it gets")
+        self.s.pump(0.3)
+        line = self.letters("tip", 0, 364, 16)
+        self.assertTrue(13 <= line[0][0] < 17 and 13 <= 364 - line[-1][1] < 19, (line[0], line[-1]))
+        commits = self.s.panels["tasks"].commits
+        self.s.window("mail", focus=0, visible=0, min=1)
+        self.s.wait(lambda: self.s.panels["tasks"].commits > commits, text="it is drawn anew")
+        self.assertEqual((self.buttons("tasks", "win:"), card()), (["win:mail", "win:editor"], before))
+
+    def test_long_names(self):
+        """The icon is 56 wide. A name has two lines beside it and is cut then, before the cross begins (9.4)."""
+        self.write("data/applications/wordy.desktop", "[Desktop Entry]\nType=Application\nName=%s\nExec=true\n" % ("Many words in one name " * 4))
+        self.s.wait(lambda: "app:wordy" in self.s.panels["library"].regions, text="the new application")
+        self.windows("mail", "wordy")
+        self.open("tasks")
+        self.s.look()
+        self.s.pump(0.3)
+        for id, lines in ("mail", 1), ("wordy", 2):
+            r = self.s.panels["tasks"].regions["win:" + id]
+            ground = [self.color("tasks", r.x + x, r.mid[1]) == TILE for x in range(3, 73)]
+            self.assertEqual((ground.index(False) + 3, len(ground) - ground[::-1].index(False) + 3), (8, 64), "the icon of " + id)
+            found = self.lines_of_letters("tasks", r.x + 74, r.x + 220, r.y, r.y + r.h)
+            self.assertEqual(len(found), lines, "%s: %s" % (id, found))
+            middle = (found[0][0] + found[-1][1]) / 2
+            self.assertAlmostEqual(middle, r.mid[1], delta=3, msg="in the middle of the card")
+            self.assertEqual(self.lines_of_letters("tasks", r.x + 174, r.x + 220, r.y, r.y + r.h), [], "where the cross comes")
+
+    def test_cross(self):
+        """It is there only when that part of the card is looked at which closes the window (9.4)."""
+        self.windows("editor", "mail")
+        self.open("tasks")
+        r = self.s.panels["tasks"].regions["close:mail"]
+        for look, ground, cross in ((), TILE, False), (("tasks", "win:mail"), TILE_HOT, False), (("tasks", "close:mail"), DANGER, True), \
+                (("tasks", "close:editor"), TILE, False):
+            self.s.look(*look)
+            self.s.pump(0.3)
+            self.assertEqual(self.color("tasks", r.mid[0] - 14, r.mid[1]), ground, look)
+            self.assertEqual(self.color("tasks", *r.mid) != ground, cross, look)
+
+    def test_lower_buttons(self):
+        for ids in (), ("editor", "mail", "term"):
+            self.windows(*ids) if ids else None
+            self.open("tasks")
+            plate = self.s.panels["tasks"].regions["plate"]
+            self.lower_buttons("tasks", 280, plate.y + plate.h + 44)
+
     def draw_anew(self):
-        for title in "Another title", "The title of editor":
-            commits = self.s.panels["tasks"].commits
-            self.sway.title("editor", title)
-            self.s.wait(lambda: self.s.panels["tasks"].commits > commits, text="the cards with " + title)
+        for away in 1, 0:  # it is not to be seen on the cards
+            self.s.window("editor", visible=1 - away, min=away)
 
     def test_highlights(self):
         self.windows("editor", "mail", "term")
@@ -1131,6 +1497,8 @@ class Tasks(Case):
         self.s.click("tasks", "close_all")
         self.s.wait_shown("dialog")
         self.keep("dialog", "tasks-close-all")
+        a, b = (self.s.panels["dialog"].regions["button:%d" % i] for i in range(2))
+        self.assertEqual((a.h, b.h, a.x + a.w + 8, a.y), (48, 48, b.x, b.y))
         self.s.click("dialog", "button:0")
         self.s.wait_hidden("dialog")
         self.s.pump(0.3)
@@ -1194,6 +1562,20 @@ class Tasks(Case):
         self.s.pump(0.3)
         self.assertIn("win:" + ids[0], self.buttons("tasks"))
 
+    def test_when_a_name_comes(self):
+        """A button has been looked at for half a second then (3.6)."""
+        self.windows("editor", "mail")
+        self.open("tasks")
+        took = []
+        for region in ("close:mail", "close:editor", "close_all") * 2:
+            self.s.look("tasks", region)
+            begin = time.monotonic()
+            self.s.wait_shown("tip")
+            took.append(time.monotonic() - begin)
+            self.s.look()
+            self.s.wait_hidden("tip")
+        self.assertTrue(0.45 < min(took) < 0.8, "%s: one of them has not had to wait for anything else" % took)
+
     def test_name_of_the_next_button(self):
         """Two buttons with the same name: it moves on to the one that is looked at now."""
         def under(region):
@@ -1255,7 +1637,8 @@ class Tasks(Case):
 
 
 @unittest.skipUnless(shutil.which("dbus-daemon") and shutil.which("gdbus"), "needs dbus-daemon and gdbus")
-class Notes(Case):
+class Notified(Case):
+    """What the tests of the notifications have in common"""
     has_bus = True
 
     def setUp(self):
@@ -1271,6 +1654,28 @@ class Notes(Case):
             return "true" in done.stdout
         self.s.wait(ask, text="psl-shell has the name")
 
+
+class NotesWords(Notified):
+    scale = 2
+
+    def test_dot(self):
+        """Before the time is a dot, in the middle between the title and the time, in both languages (9.5)."""
+        self.bus.notify("H")
+        self.open("notes")
+        self.s.look()
+        for language in "en", "zh":
+            before = self.picture("notes")
+            self.s.cmd("set language " + language)
+            self.new_picture("notes", before)
+            self.s.pump(0.3)
+            r = self.s.wait_region("notes", "note:1")
+            title, dot, when = self.letters("notes", r.x + 60, r.x + r.w - 12, r.mid[1], 110)[:3]
+            self.assertLess(dot[1] - dot[0], 3, language)
+            left, right = dot[0] - title[1], when[0] - dot[1]
+            self.assertTrue(min(left, right) > 4.5 and abs(left - right) < 1.5, "%s: %s and %s dp" % (language, left, right))
+
+
+class Notes(Notified):
     def cards(self):
         """The numbers of the cards that can be clicked, from the top"""
         return [int(n[5:]) for n in self.buttons("notes", "note:")]
@@ -1387,15 +1792,23 @@ class Notes(Case):
         self.s.wait(lambda: self.s.panels["popup"].h == 88, text="the second one")
 
     def test_unread(self):
-        """The bell in the control centre has a number until the panel has been opened."""
+        """The bell in the control centre has a number until the panel has been opened, those of the library and of the dock a
+        red dot (9.1, 9.2)."""
+        bells = [(id, self.s.wait_region(id, "notes").mid, out) for id, out in (("library", 17), ("dock", 13))]
+
+        def red():
+            return [id for id, (x, y), out in bells if self.color(id, x + out, y - out) == DANGER]
         self.open("control")
         self.s.pump(0.2)
         plain = self.color("control", 496 + 16 - 7, 56 - 16)
+        self.assertEqual(red(), [])
         self.bus.notify("One")
-        self.s.wait(lambda: self.color("control", 496 + 16 - 7, 56 - 16) == (0xC4, 0x39, 0x2C), text="the number")
+        self.s.wait(lambda: self.color("control", 496 + 16 - 7, 56 - 16) == DANGER, text="the number")
+        self.s.wait(lambda: red() == ["library", "dock"], text="the dots")
         self.s.click("control", "notes")
         self.s.wait_shown("notes")
         self.s.wait(lambda: self.color("control", 496 + 16 - 7, 56 - 16) == plain, text="no number")
+        self.s.wait(lambda: not red(), text="no dots")
         self.bus.notify("Another one, seen at once")
         self.s.pump(0.3)
         self.assertEqual(self.color("control", 496 + 16 - 7, 56 - 16), plain)
@@ -1518,33 +1931,255 @@ class Notes(Case):
         self.open("notes")
         self.look_and_press("notes", self.buttons("notes"))
 
+    def test_cards(self):
+        """400 x 80 and 5 apart, higher with more text or with buttons (9.5)."""
+        box = lambda name: tuple(getattr(self.s.panels["notes"].regions[name], k) for k in ("x", "y", "w", "h"))
+        a, b, c, d = (self.bus.notify(*what) for what in (("A title",), ("A title", "and one line"), ("A title", "1\n2\n3\n4\n5"), ("", "Only a line")))
+        self.open("notes")
+        self.wait_cards([d, c, b, a])
+        plate = self.s.panels["notes"].regions["plate"]
+        self.assertEqual((plate.x, plate.w, self.s.panels["notes"].w), (0, 424, 424))
+        top, high = plate.y + 72, box("note:%d" % c)[3]
+        self.assertTrue(80 < high < 120, high)
+        self.assertEqual([box("note:%d" % i) for i in (d, c, b, a)],
+                         [(12, top, 400, 80), (12, top + 85, 400, high), (12, top + 90 + high, 400, 80), (12, top + 175 + high, 400, 80)])
+        self.assertEqual(plate.y + plate.h, top + 255 + high + 12)
+        self.lower_buttons("notes", 212, plate.y + plate.h + 44)
+        for i in b, c, d:
+            self.bus.call("CloseNotification", i)
+        e = self.bus.notify("A question", "Which one?", actions=("a", "One", "b", "Two"))
+        self.wait_cards([e, a])
+        (x, y, w, h), one, two = box("note:%d" % e), box("act:%d:0" % e), box("act:%d:1" % e)
+        self.assertEqual((h, one[1], one[3], two[1], two[3], two[0] - one[0] - one[2]), (80, y + 80, 48, y + 80, 48, 8))
+        self.assertGreater(box("note:%d" % a)[1], y + 80 + 48 + 5)
+
+    def test_one_line(self):
+        """The title and since when it is there are on one line: a long title is cut, and that is seen all the same. The name of the
+        application is not on the card (9.5)."""
+        def card(*what, **more):
+            id = self.bus.notify(*what, **more)
+            self.wait_cards([id])
+            found = self.part("notes", "note:%d" % id), self.s.panels["notes"].regions["note:%d" % id].h
+            self.bus.call("CloseNotification", id)
+            self.wait_cards([])
+            return found
+
+        def end(picture):
+            """How bright the last letter of the first line is, where it ends at the right edge of the text"""
+            return max(max(picture[4 * (y * 400 + x):][:3]) for y in range(17, 40) for x in range(376, 386))
+        self.open("notes")
+        icon = self.path("one.png")
+        png_write(icon, 8, 8, (10, 200, 30))
+        some = card("A title", "a body", app="one", icon=icon)
+        self.assertEqual(card("A title", "a body", app="another", icon=icon), some)
+        long, more = (card("A title that is much too long for one line" + " and even longer" * n, "a body", icon=icon) for n in (0, 1))
+        self.assertEqual((long, long[1]), (more, some[1]))
+        self.assertLess(end(some[0]), 100, "nothing is there")
+        self.assertTrue(180 < end(long[0]) < 220, "%d: not the grey letters of the time" % end(long[0]))
+
+    def test_a_long_body(self):
+        """Up to three lines of it are on the card, which is as high as that takes, but not less than 80 (9.5)."""
+        self.open("notes")
+        lines, heights = [], []
+        for words in 3, 7, 60, 120:
+            id = self.bus.notify("A title", "and words " * words)
+            self.wait_cards([id])
+            self.s.look()
+            self.s.pump(0.3)
+            r = self.s.panels["notes"].regions["note:%d" % id]
+            lines.append(len(self.lines_of_letters("notes", r.x + 60, r.x + r.w - 10, r.y, r.y + r.h)))
+            heights.append(r.h)
+            self.bus.call("CloseNotification", id)
+            self.wait_cards([])
+        self.assertEqual((lines, heights[0], heights[3]), ([2, 3, 4, 4], 80, heights[2]), "with the title")
+        self.assertTrue(80 < heights[1] < heights[2], heights)
+
+    def test_how_long_ago(self):
+        """It is written anew when the next minute begins, also while the panel is closed, and nothing else is drawn (9.5)."""
+        self.bus.notify("A title")
+        self.open("notes")
+        self.s.look()
+        closed = Shell(EXE, env=self.env)  # one more, in which nobody opens it
+        self.addCleanup(closed.stop)
+        closed.wait_shown("library")
+        closed.cmd("notify A title")
+        both = self.s, closed
+        if time.localtime().tm_sec > 50:
+            self.s.pump(61 - time.localtime().tm_sec)
+        for s in both:
+            s.pump(0.5)
+        minute, before = time.localtime().tm_min, [s.panels["notes"].commits for s in both]
+        while time.localtime().tm_sec < 58:
+            for s in both:
+                s.pump(0.25)
+        self.assertEqual((time.localtime().tm_min, [s.panels["notes"].commits for s in both]), (minute, before))
+        for s, commits in zip(both, before):
+            s.wait(lambda: s.panels["notes"].commits > commits, 5, "it is drawn anew")
+        self.assertEqual(time.localtime().tm_min, (minute + 1) % 60)
+        self.assertFalse(closed.shown("notes"))
+        self.s.click("notes", "close")
+        self.s.wait_hidden("notes")
+
+    def test_drawn_before_it_opens(self):
+        """The panel comes up as it was drawn last, so that is what it shows when it is open, the dot of an unread one as well."""
+        self.bus.notify("A title", "with a body")
+        self.s.wait_shown("popup")
+        self.s.pump(0.3)
+        self.assertFalse(self.s.shown("notes"))
+        before = self.s.pixels("notes")
+        self.open("notes")
+        self.s.look()
+        self.s.pump(0.3)
+        self.assertEqual(self.s.pixels("notes"), before)
+
+    def asks(self):
+        """The bin has become the question"""
+        return "clear" in self.s.panels["notes"].regions and self.s.panels["notes"].regions["clear"].w > 56
+
     def test_clear(self):
+        """The bin asks, and waits as long as it takes. The second click clears the panel and closes it (9.5)."""
         ids = [self.bus.notify("Number %d" % i) for i in range(4)]
         self.open("notes")
-        asks = lambda: self.s.panels["notes"].regions["clear"].w > 56
+        r = self.s.panels["notes"].regions["clear"]
+        self.assertEqual((r.mid, r.w, r.h), ((384, self.s.panels["notes"].regions["plate"].y + 36), 56, 56))
         self.s.click("notes", "clear")
-        self.s.wait(asks, text="the question")
+        self.s.wait(self.asks, text="the question")
+        self.s.look()
         self.keep("notes", "notes-clear")
-        self.s.wait(lambda: not asks(), text="it has forgotten the click")
-        self.s.click("notes", "clear")
-        self.s.wait(asks, text="the question again")
+        self.s.pump(6)
+        self.assertTrue(self.asks())
+        self.assertEqual(self.edge("notes", "clear"), TILE)
         self.assertEqual(len(self.cards()), 4)
         self.s.click("notes", "clear")
         for id in ids:
             self.closed(id, 2)
         self.wait_cards([])
-        self.s.wait(lambda: "clear" not in self.s.panels["notes"].regions, text="nothing to clear")
+        self.s.wait_hidden("notes")
+        self.open("notes")
+        self.assertNotIn("clear", self.s.panels["notes"].regions, "nothing to clear")
         self.keep("notes", "notes-empty")
+        plate = self.s.panels["notes"].regions["plate"]
+        self.assertEqual(self.color("notes", 384 - 17, plate.y + 36), self.color("notes", 384 - 17, plate.y + 36 - 8), "a faint disc")
+        self.assertNotIn(self.color("notes", 384 - 17, plate.y + 36), (TILE, TILE_HOT))
+        self.lower_buttons("notes", 212, plate.y + plate.h + 44)
+
+    def test_something_else_than_to_clear(self):
+        """The question is over when the user does something else, or when there is nothing left (9.5)."""
+        ids = [self.bus.notify("Number %d" % i, "with a body", actions=("no", "No"), hints="{'resident': <true>}") for i in range(9)]
+        self.open("notes")
+        self.s.wait(lambda: "list" in self.s.panels["notes"].regions, text="more than fits")
+
+        def ask():
+            self.s.click("notes", "clear")
+            self.s.wait(self.asks, text="the question")
+        for what in (lambda: self.s.click("notes", "act:%d:0" % ids[-1]), lambda: self.s.click("notes", "note:%d" % ids[-1]),
+                     lambda: self.scroll("notes", "list", -40), lambda: self.s.hold("notes", "note:%d" % ids[-2])):
+            ask()
+            what()
+            self.s.wait(lambda: not self.asks(), text="it is over")
+        self.s.wait_shown("menu")
+        self.s.hide("menu", "outside")
+        for leave in (lambda: self.s.click("notes", "close"), lambda: self.s.hide("notes", "home"), lambda: self.s.cmd("open control")):
+            self.open("notes")
+            ask()
+            leave()
+            self.s.wait_hidden("notes")
+            self.open("notes")
+            self.assertFalse(self.asks())
+        ask()
+        self.s.look("notes", "note:%d" % ids[-1])
+        self.bus.notify("One more")
+        self.s.pump(0.3)
+        self.assertTrue(self.asks(), "nobody has done anything")
+        self.s.cmd("notify the last one")
+        for i in range(1, 11):
+            self.bus.call("CloseNotification", i)
+        self.s.wait(lambda: len(self.cards()) == 1, text="one is left")
+        self.assertTrue(self.asks())
+        self.bus.call("CloseNotification", 11)
+        self.s.wait(lambda: "clear" not in self.s.panels["notes"].regions, text="nothing to clear")
+        self.bus.notify("A new one")
+        self.s.wait_region("notes", "clear")
+        self.assertFalse(self.asks())
 
     def test_delete(self):
-        a, b = self.bus.notify("a"), self.bus.notify("b")
+        """A card that is held has a menu, where the hand is and while it is still closed (4.4, 9.5)."""
+        a, b = self.bus.notify("a"), self.bus.notify("b", actions=("yes", "Yes"))
         self.open("notes")
-        self.s.hold("notes", "note:%d" % a)
+        r = self.s.panels["notes"].regions["note:%d" % a]
+        self.s.hold("notes", "note:%d" % a, let_go=False)
         menu = self.s.wait_shown("menu")
-        self.assertEqual(menu.parent, "notes")
-        self.s.click("menu", "item:0")
+        self.assertEqual((menu.parent, menu.at[0], menu.at[1]), ("notes", *r.mid))
+        self.assertEqual((menu.w, [n for n in menu.regions if menu.regions[n].kind == "button"]), (240, ["item:1"]))
+        self.keep("menu", "menu-notes")
+        self.s.let_go()
+        self.s.pump(0.3)
+        self.assertTrue(self.s.shown("menu"))
+        self.assertEqual(self.cards(), [b, a])
+        # The same card once more: that only closes the menu.
+        self.s.click("notes", "note:%d" % a)
+        self.s.pump(0.3)
+        self.assertEqual((self.s.shown("menu"), self.s.shown("notes"), self.cards()), (False, True, [b, a]))
+        self.s.hold("notes", "note:%d" % a)
+        self.s.wait_shown("menu")
+        self.s.click("menu", "item:1")
         self.closed(a, 2)
         self.wait_cards([b])
+        self.assertTrue(self.s.shown("notes"))
+        self.s.hold("notes", "act:%d:0" % b)  # no menu: a click that took a little longer
+        self.closed(b, 2)
+        self.assertEqual(self.bus.signals("ActionInvoked"), [(b, "yes")])
+
+    def test_buttons_side_by_side(self):
+        """Two in a row, or three when there are three; fewer when what is written on one of them needs more room (9.5)."""
+        self.open("notes")
+        for words, places in ((("Open",), [(24, 0, 184)]),
+                              (("Yes", "No"), [(24, 0, 184), (216, 0, 184)]),
+                              (("Yes", "No", "Later"), [(24, 0, 120), (152, 0, 120), (280, 0, 120)]),
+                              (("Yes", "No", "Remind me later"), [(24, 0, 184), (216, 0, 184), (24, 56, 184)]),
+                              (("Yes", "Show it in the folder where it is"), [(24, 0, 376), (24, 56, 376)])):
+            id = self.bus.notify("A question", "Which one?", actions=[x for i, word in enumerate(words) for x in (str(i), word)])
+            self.wait_cards([id])
+            there = [self.s.panels["notes"].regions["act:%d:%d" % (id, i)] for i in range(len(words))]
+            self.assertEqual([(r.x, r.y - there[0].y, r.w) for r in there], places, words)
+            self.bus.call("CloseNotification", id)
+            self.wait_cards([])
+
+    def test_buttons_at_the_edge(self):
+        """Of buttons that are partly out of view the rest is still seen, but cannot be clicked."""
+        for i in range(6):
+            self.bus.notify("Number %d" % i, actions=("a", "One", "b", "Two"))
+        self.open("notes")
+        view = self.s.wait_region("notes", "list")
+        self.s.look()
+        self.s.pump(0.3)
+        regions = self.s.panels["notes"].regions
+        card = regions["note:3"]  # the fourth one: each is 80 and its buttons high, and 5 apart from the next
+        self.assertEqual((card.y, view.y + view.h - card.y - 80), (view.y + 3 * 145, 33))
+        self.assertTrue("act:4:0" in regions and "act:3:0" not in regions)
+        self.assertEqual(self.color("notes", card.x + 12 + 40, card.y + 80 + 24), TILE)
+
+    def test_pull_the_card_with_the_menu(self):
+        """The card whose menu is open is pinched and pulled: the menu is gone, and the list goes with the hand as always (3.6).
+        As long as the pinch lasts that has opened the menu, the list stays where it is."""
+        ids = [self.bus.notify("Number %d" % i, "with a body") for i in range(14)][::-1]
+        self.open("notes")
+        self.s.wait(lambda: "list" in self.s.panels["notes"].regions, text="more than fits")
+        card = "note:%d" % ids[4]
+        top = lambda: self.s.panels["notes"].regions[card].y
+        y, middle = top(), self.s.panels["notes"].regions[card].mid
+        say = lambda phase, dy: self.s.send("drag", ("id", "notes"), ("region", card), ("phase", phase), ("x", middle[0]), ("y", middle[1] + dy),
+                                            ("dx", 0.0), ("dy", float(dy)), ("held", 1))
+        self.s.hold("notes", card, let_go=False)
+        self.s.wait_shown("menu")
+        for phase, dy in ("begin", 0), ("move", -60), ("end", -60):
+            say(phase, dy)
+        self.s.let_go()
+        self.s.pump(0.3)
+        self.assertEqual((self.s.shown("menu"), top()), (True, y))
+        self.scroll("notes", card, -60, 10)
+        self.assertFalse(self.s.shown("menu"))
+        self.assertLess(top(), y - 55)
 
     def test_ways_out(self):
         self.open("notes")
@@ -1583,6 +2218,45 @@ class Notes(Case):
         self.s.wait_hidden("notes")
         self.s.wait(lambda: self.cards()[1:3] == ids[:2], text="it begins at the top the next time")
 
+    def test_what_is_being_read_stays(self):
+        """At the top of the list a new card is seen. Further down everything stays where it is when a card above comes, is
+        replaced, loses its buttons or goes, also while a hand pulls the list."""
+        for i in range(14):
+            self.bus.notify("Number %d" % i, "with a body")
+        self.open("notes")
+        self.s.wait(lambda: "list" in self.s.panels["notes"].regions, text="more than fits")
+        self.wait_cards([self.bus.notify("A new one", "at the top")] + self.cards()[:-1])
+        for _ in range(2):
+            self.scroll("notes", "list", -100, 10)
+        commits = 0
+        while commits != self.s.panels["notes"].commits:  # it glides on, for longer when the machine is busy
+            commits = self.s.panels["notes"].commits
+            self.s.pump(1)
+        card = "note:%d" % self.cards()[2]
+        r = self.s.panels["notes"].regions[card]
+
+        def stays(what, do, y=r.y):
+            commits = self.s.panels["notes"].commits
+            done = do()
+            self.s.wait(lambda: self.s.panels["notes"].commits > commits, text="drawn anew: " + what)
+            self.s.pump(0.2)
+            self.assertAlmostEqual(self.s.panels["notes"].regions[card].y, y, delta=0.02, msg=what)
+            return done
+        download = stays("a new one", lambda: self.bus.notify("Download", "0 %"))
+        for i in range(1, 4):
+            stays("it goes on", lambda: self.bus.notify("Download", "%d %%" % (30 * i), replaces=download))
+        stays("with buttons", lambda: self.bus.notify("Download", "It is there", replaces=download, actions=("a", "Open", "b", "Folder")))
+        stays("taken back", lambda: self.bus.call("CloseNotification", download))
+        stays("without its buttons", lambda: self.closed(self.bus.notify("Short", actions=("a", "A"), timeout=1), 1))
+        _, where = self.s._press("notes", card)
+        pull = lambda phase, dy: self.s.send("drag", *where, ("phase", phase), ("dx", 0.0), ("dy", float(dy)), ("held", 0))
+        stays("pinched", lambda: pull("begin", 0))
+        stays("pulled", lambda: pull("move", -20), r.y - 20)
+        stays("one comes meanwhile", lambda: self.bus.notify("While it is pulled"), r.y - 20)
+        stays("pulled on", lambda: pull("move", -40), r.y - 40)
+        stays("let go", lambda: pull("end", -40), r.y - 40)
+        self.s.send("up", *where, ("long", 0))
+
     def test_a_look_at_the_room(self):
         """It is out of sight for a while, and then as it was (8.3)."""
         ids = [self.bus.notify("Number %d" % i, "with a body") for i in range(14)]
@@ -1594,15 +2268,15 @@ class Notes(Case):
         before = self.s.pixels("notes")[2]
         shown = self.cards()
         self.s.click("notes", "clear")
-        asks = lambda: self.s.panels["notes"].regions["clear"].w > 56
-        self.s.wait(asks, text="the question")
+        self.s.wait(self.asks, text="the question")
         self.s.look_at_the_room(True)
         self.s.wait_hidden("notes")
         self.s.look_at_the_room(False)
         self.s.wait_shown("notes")
         self.s.pump(0.3)
-        self.assertEqual((self.cards(), asks()), (shown, True))
-        self.s.wait(lambda: not asks(), text="it has forgotten the click")
+        self.assertEqual((self.cards(), self.asks()), (shown, True))
+        self.scroll("notes", "list", 0)
+        self.assertFalse(self.asks())
         self.s.look()
         self.s.wait(lambda: alike(self.s.pixels("notes")[2], before), text="the same cards, those that are new marked as before")
 
@@ -1615,6 +2289,7 @@ class Notes(Case):
         self.s.click("notes", "clear")
         self.s.click("notes", "clear")
         self.wait_cards([])
+        self.s.wait_hidden("notes")
         self.s.wait(lambda: len(self.bus.signals("NotificationClosed")) == 104, text="104 signals")
 
     def test_pictures(self):

@@ -8,7 +8,7 @@ that psl-shell --shots draws of the same states.
 PSL_SHELL_PICTURES=DIR: when the pad does not say what it should, that is where a picture of it goes.
 Contract: desktop/docs/05-shell.md 6.8, 6.9, 9.3, 9.12, 10.1. The whole desktop, locked: test_locked.py.
 """
-import contextlib, ctypes, glob, os, shutil, signal, stat, struct, subprocess, sys, tempfile, time, unittest, zlib
+import contextlib, ctypes, glob, os, re, shutil, signal, stat, struct, subprocess, sys, tempfile, time, unittest, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_keyboard
@@ -478,16 +478,20 @@ class Tries(Case):
         self.lock()
 
     def waits(self, digits=OTHER):
-        """After these: how long it takes until a digit counts"""
+        """After these: how long it takes until a digit counts, at least and at most: it has begun between two looks"""
+        looks = [time.monotonic()]
+
+        def wrong():
+            looks.append(time.monotonic())
+            return self.says("wrong", False)
         self.type(digits)
-        self.s.wait(lambda: self.says("wrong", False), text="it is wrong")
-        begin = time.monotonic()
+        self.s.wait(wrong, text="it is wrong")
         self.ready(40)
-        return time.monotonic() - begin
+        return time.monotonic() - looks[-1], time.monotonic() - looks[-2]
 
     def assertWaits(self, got, want):
         want = max(want, SHAKE)
-        self.assertTrue(want - 0.1 < got < 1.5 * want + 0.35, "%.2f s, not %.2f" % (got, want))
+        self.assertTrue(got[0] < 1.5 * want + 0.35 and got[1] > want - 0.1, "%.2f to %.2f s, not %.2f" % (*got, want))
 
     def test_first_ones(self):
         self.start(0)
@@ -699,15 +703,19 @@ class Locked(Case):
     """What goes on while it is locked."""
 
     def test_commands(self):
-        """Hardly any does something."""
+        """Hardly any does something: not what the keys are bound to, and not what else 8.5 knows."""
         self.lock()
         self.s.pump(0.2)
         self.s.log.clear()
-        for text in ("open library", "toggle control", "open notes", "launch psl-settings", "set dnd 1", "set lock_after 3600", "keyboard",
-                     "type 12", "space next", "screenshot", "pin set", "pin remove", "pin " + PIN, "pin set " + PIN, "lock", "close pin"):
+        refused = ["%s %s" % (verb, panel) for verb in ("open", "toggle", "close") for panel in ("library", "control", "tasks", "notes", "spaces")]
+        refused += ["close pin", "close keyboard", "close-panel", "launch psl-settings", "dock", "keyboard", "notify 12", "set dnd 1", "set lock_after 3600",
+                    "minimise", "close-window", "only", "screenshot", "screenshot window", "screenshot view", "typing", "typing en", "type 12",
+                    "space next", "space 1", "pin set", "pin remove", "pin " + PIN, "pin set " + PIN, "setup", "eyes", "lessons"]
+        for text in refused + ["lock"]:
             self.s.cmd(text)
         self.s.pump(0.3)
         self.assertEqual([m for m in self.s.log if m[0] not in ("panel",)], [])
+        self.assertEqual(re.findall(r"not while it is locked, or during the first use: (.*)", self.s.output()), [t.split()[0] for t in refused])
         self.assertEqual(self.in_view(), ["pin"])
         self.assertTrue(self.says(""))
         self.s.cmd("power")
@@ -722,7 +730,7 @@ class Locked(Case):
         self.lock()
         self.s.action("pointing")
         self.s.pump(0.3)
-        self.assertFalse(self.s.shown("toast"))
+        self.assertNotIn("toast", [p.id for p in self.s.panels.values() if p.wanted], "nor when it is opened a moment later")
         self.assertEqual(self.s.settings["pointing"], "head", "it was done all the same")
         self.s.send("safety", ("on", 1))
         self.s.wait_shown("toast")
@@ -744,6 +752,27 @@ class Locked(Case):
         self.s.wait(lambda: os.path.isdir(folder) and [n for n in os.listdir(folder) if n.endswith(".png")], text="the file")
         self.s.pump(0.5)
         self.assertEqual(self.in_view(), ["pin"])
+
+    def test_picture_of_the_pad(self):
+        """It is locked, or the first use begins, while the control centre goes out of the way of the picture: there is none."""
+        for command, panel in ("lock", "pin"), ("setup", "setup"):
+            with self.subTest(command):
+                self.s.cmd("set picture view")
+                self.s.cmd("open control")
+                self.s.click("control", "screenshot")
+                self.s.wait_hidden("control")
+                self.s.cmd(command)
+                self.s.wait_shown(panel)
+                self.s.pump(1.3)
+                self.assertEqual(self.s.sent("picture"), [])
+                self.assertEqual(self.in_view(), [panel])
+                if command == "lock":
+                    self.type(PIN)
+                else:
+                    self.s.click("setup", "cancel")
+                self.opened()
+        self.s.cmd("screenshot view")  # the next one is not in the way of anything
+        self.s.wait(lambda: self.s.sent("picture"), text="psl-shell asks for it")
 
     def test_window(self):
         """One that comes up meanwhile"""
@@ -1278,7 +1307,7 @@ class Sway(Case):
         self.mouse_over("app")
 
     def mouse_over(self, id):
-        self.sway.pointer = self.sway.display(self.sway.cons[id])["x"] + 640
+        self.sway.pointer = self.sway.display(self.sway.cons[id])["y"] + 400
         self.assertEqual(self.sway.under(), id)
 
     def rests(self):
@@ -1392,6 +1421,27 @@ class Sway(Case):
         self.assertTrue(self.locked)
         self.type(PIN)
         self.opened()
+
+    def test_escape(self):
+        """It closes a panel (10.4). While it is locked nothing is said about that, for it would be said in the other binding
+        mode: not when the panel goes, and not by another psl-shell either. When it is opened the key is given back."""
+        self.s.cmd("open control")
+        self.s.wait(lambda: self.sway.bound, text="it closes the panel")
+        self.lock()
+        self.rests()
+        self.sway.binding("default")
+        self.rests()
+        self.again()
+        self.s.wait(lambda: self.locked, text="it is still locked")
+        self.s.pump(0.5)
+        self.rests()
+        since = self.sway.commands[self.sway.commands.index(self.SHUT):]
+        self.assertEqual([c for c in since if "psl-shell" in c], [])
+        self.assertLessEqual(set(self.sway.bound), {("psl-shell", "Escape")})
+        self.type(PIN)
+        self.opened()
+        self.works()
+        self.s.wait(lambda: not self.sway.bound, text="it belongs to the window")
 
     def test_new_pin(self):
         """The same while one is chosen on the desktop."""
@@ -1549,6 +1599,22 @@ class Real(test_keyboard.Case, Pad):
         self.hit("x")
         self.typed("x")
 
+    def test_makes_room(self):
+        """A new PIN is begun, and then the user asks for something else: the pad goes and nothing is kept (3.7)"""
+        self.s.cmd("pin set")
+        self.s.wait_shown("pin")
+        self.hit(*PIN)
+        self.wait_says("new")
+        self.hit("0", "2")
+        self.s.action("control")
+        self.s.wait_shown("control")
+        self.assertFalse(self.s.shown("pin"))
+        self.s.wait(lambda: not self.comp.grab, text="the keys go to the window again")
+        self.assertTrue(right(PIN, self.hash()))
+        self.s.cmd("pin set")
+        self.s.wait_shown("pin")
+        self.wait_says("present")
+
     def test_text_field(self):
         """An application asks for the keyboard on the screen while it is locked. What was being typed stays where it was."""
         self.comp.enter("text")
@@ -1581,7 +1647,7 @@ class RealTaken(Real):
         self.opened()
 
     test_digits = test_number_pad = test_with_ctrl = test_out_of_sight = test_psl_spaced_away = test_new_pin = None
-    test_first_use_begins = test_text_field = None
+    test_first_use_begins = test_text_field = test_makes_room = None
 
 
 class WhileNaming(Naming, Pad, test_keyboard.WithKeyboard):

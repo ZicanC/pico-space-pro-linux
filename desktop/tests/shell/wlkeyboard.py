@@ -3,12 +3,12 @@
 has to be compiled. Only what is needed here."""
 import os, socket, struct, time
 
-KEYS = {"esc": 1, "minus": 12, "equal": 13, "backspace": 14, "tab": 15, "enter": 28, "ctrl": 29, "shift": 42, "comma": 51,
-        "dot": 52, "space": 57, "super": 125, "home": 102, "up": 103, "pageup": 104, "left": 105, "right": 106, "end": 107,
-        "down": 108, "pagedown": 109, "delete": 111, "print": 99, "crown": 172,
+KEYS = {"esc": 1, "minus": 12, "equal": 13, "backspace": 14, "tab": 15, "enter": 28, "ctrl": 29, "semicolon": 39, "shift": 42, "comma": 51,
+        "dot": 52, "slash": 53, "alt": 56, "space": 57, "f2": 60, "f9": 67, "keypad8": 72, "super": 125, "home": 102, "up": 103, "pageup": 104, "left": 105, "right": 106,
+        "end": 107, "down": 108, "pagedown": 109, "delete": 111, "print": 99, "crown": 172,
         **{c: 16 + i for i, c in enumerate("qwertyuiop")}, **{c: 30 + i for i, c in enumerate("asdfghjkl")},
         **{c: 44 + i for i, c in enumerate("zxcvbnm")}, **{c: 2 + i for i, c in enumerate("1234567890")}}
-MODIFIERS = {"shift": 1, "ctrl": 4, "super": 64}
+MODIFIERS = {"shift": 1, "ctrl": 4, "alt": 8, "super": 64}
 KEYMAP = b"""xkb_keymap {
 	xkb_keycodes { include "evdev" };
 	xkb_types { include "complete" };

@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: BSL-1.0
-"""psl-shell: the bars under the windows, menus, questions, the power panel, messages, volume, the dots and the palm
-button. fakespaced.py stands in for psl-spaced, small scripts for systemctl and the mixer, threads for logind and sway.
+"""psl-shell: the bars under the windows, menus, questions, the power panel, messages, volume, the drop at a corner, the dot and
+the palm button. fakespaced.py stands in for psl-spaced, small scripts for systemctl and the mixer, threads for logind and sway.
 
     PSL_SHELL=/path/to/psl-shell PSL_SHELL_DATA=.../src/psl-shell python3 -B test_bars.py [-v] [name of a test]
 
 Nothing is shut down: PSL_SHELL_SYSTEMCTL names the script. Contract: desktop/docs/05-shell.md 3.2, 3.6, 3.7, 3.13, 5.4, 9.6,
 9.7.
 """
-import json, os, random, select, shutil, socket, struct, subprocess, sys, tempfile, threading, time, unittest
+import fcntl, json, os, random, select, shutil, socket, struct, subprocess, sys, tempfile, termios, threading, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fakespaced import Shell, png_read
+from fakespaced import Patience, Shell, png_read
 
 EXE = os.environ.get("PSL_SHELL") or shutil.which("psl-shell") or "/usr/lib/psl-desktop/psl-shell"
 KNOB_ENOUGH = 118  # dp: let go here or further out, and it happens
 RING = (0x3D, 0x86, 0xF5)  # around what is looked at, and around what can be joined
-# Of the bar with so many icons (9.6): where the pill is taken hold of, from and to, and the middles of the two dots
-PLACES = {1: (102, 198, 86, 214), 2: (90, 210, 74, 226), 3: (78, 222, 62, 238)}
+# Of the bar with so many icons (9.6): where they are taken hold of, from and to, and the middles of the two discs
+PLACES = {1: (102, 198, 90, 210), 2: (88, 212, 76, 224), 3: (74, 226, 62, 238)}
+MID = 52  # the height of all these middles
+MENU = (150, 107, "below", 20)  # where the menu of a bar hangs
+ROW = 48  # of a menu
 
 SYSTEMCTL = """#!/bin/sh
 echo "$*" >> "$(dirname "$0")/systemctl.log"
@@ -244,13 +247,18 @@ class Case(unittest.TestCase):
             return int(f.read().split("\nvoluntary_ctxt_switches:")[1].split()[0])
 
     def settled(self, id):
-        """The picture of a panel once it does not change any more."""
-        last, since = None, time.monotonic()
-        while time.monotonic() - since < 0.3:
+        """The picture of a panel once it does not change any more. Only the time counts in which psl-shell waits for something
+        to happen: when the machine is busy it may just not have come to it."""
+        def waits():
+            with open("/proc/%d/stat" % self.s.proc.pid) as f:
+                return f.read().rsplit(")", 1)[1].split()[0] == "S"
+        patience, quiet, last = Patience(20), 0.0, None
+        while quiet < 0.3:
+            self.assertFalse(patience.over(), "it goes on changing")
             self.s.pump(0.02)
             now = self.s.pixels(id)[2]
-            if now != last:
-                last, since = now, time.monotonic()
+            quiet = 0.0 if now != last else quiet + 0.02 if waits() else quiet
+            last = now
         return last
 
     def color(self, id, x, y):
@@ -259,8 +267,24 @@ class Case(unittest.TestCase):
         k = (int(y * self.s.panels[id].scale) * w + int(x * self.s.panels[id].scale)) * 4
         return px[k + 2], px[k + 1], px[k], px[k + 3]
 
+    def extent(self, id):
+        """Where something is drawn on a panel: left, upper, right, lower edge in dp; None: nowhere"""
+        w, h, px = self.s.pixels(id)
+        seen = [(i % w, i // w) for i, a in enumerate(px[3::4]) if a > 12]
+        k = self.s.panels[id].scale
+        return (min(x for x, _ in seen) / k, min(y for _, y in seen) / k, (max(x for x, _ in seen) + 1) / k,
+                (max(y for _, y in seen) + 1) / k) if seen else None
+
+    def discs(self, bar, n=1):
+        """How wide the two discs of a bar with so many icons are, close and minimise, when nothing moves any more. 0: not there"""
+        self.settled(bar.id)
+        k = bar.scale
+        return tuple(round(sum(self.color(bar.id, x + i / k, MID)[3] > 40 for i in range(-24 * k, 24 * k)) / k) for x in PLACES[n][2:])
+
     def menu_of(self, bar):
         """Opens the menu of a bar."""
+        if self.s.shown("menu"):  # with the same icon the first pinch would only close it (3.6)
+            self.s.hide("menu", "outside")
         before = len(self.s.sent("show", id="menu"))
         self.s.click(bar.id, "move")
         self.s.wait(lambda: len(self.s.sent("show", id="menu")) > before and self.s.shown("menu") and
@@ -276,10 +300,10 @@ class Case(unittest.TestCase):
     def lines_of(self, bar):
         """Opens the menu of a bar; returns how many lines it has."""
         m = self.menu_of(bar)
-        self.assertEqual((m.kind, m.at), ("menu", (150, 80, "below", 20)))
-        self.assertTrue(200 <= m.w <= 480)
-        n = len([r for r in m.regions.values() if r.kind == "button" and r.h == 56])
-        self.assertEqual(m.h, n * 56 + 16)
+        self.assertEqual((m.kind, m.at), ("menu", MENU))
+        self.assertTrue(160 <= m.w <= 480)
+        n = len([r for r in m.regions.values() if r.kind == "button" and r.h == ROW])
+        self.assertEqual(m.h, n * ROW + 16)
         return n
 
     def go_on(self, bar, n):
@@ -289,9 +313,9 @@ class Case(unittest.TestCase):
         self.s.click("menu", "item:%d" % n)
         self.s.wait(lambda: len(self.s.sent("show", id="menu")) > shows and self.s.shown("menu"), text="the second menu")
         m = self.s.panels["menu"]
-        self.assertEqual((m.parent, m.at), (bar.id, (150, 80, "below", 20)))
-        self.assertTrue(200 <= m.w <= 480)
-        return round((m.h - 16) / 56)
+        self.assertEqual((m.parent, m.at), (bar.id, MENU))
+        self.assertTrue(160 <= m.w <= 480)
+        return round((m.h - 16) / ROW)
 
     def tap(self, id, region):
         """A click while psl-spaced is busy: what psl-shell sends then is only read later."""
@@ -314,12 +338,30 @@ class Bars(Case):
     def test_come_and_go(self):
         a, b = self.bar("term"), self.bar("editor")
         self.assertEqual((a.id, a.w, a.h, a.at), ("bar:term", 300, 104, (0, 0, "below", 0)))
-        self.assertEqual({r.name: (r.kind, r.x, r.y, r.w, r.h) for r in a.regions.values()},
-                         {"move": ("move", 102, 24, 96, 56), "close": ("button", 0, 24, 102, 56), "min": ("button", 198, 24, 102, 56)})
+        self.assertEqual([(r.name, r.kind, r.x, r.y, r.w, r.h) for r in a.regions.values()],
+                         [("bar", "area", 0, 0, 300, 104), ("move", "move", 102, 0, 96, 104), ("close", "button", 0, 24, 102, 56),
+                          ("min", "button", 198, 24, 102, 56)], "in this order: what is above the first one comes after it")
         self.s.gone("term")
         self.s.wait(lambda: a.id not in self.s.panels, text="the bar is dropped")
         self.assertTrue(b.shown)
         self.assertNotEqual(self.bar("term"), a)
+
+    def test_psl_spaced_hangs_and_ends(self):
+        """It takes nothing any more, so messages have to wait. The one after it hears none of them: it is told everything from the
+        beginning."""
+        self.bar("term")
+        for i in range(2000):  # each says two things, and there is room for about 1400 of them on the way
+            self.s.send("cmd", ("text", "set motion %d" % (i % 2)))
+        there = lambda what: struct.unpack("i", fcntl.ioctl(self.s.sock, what, bytes(4)))[0]
+        patience = Patience(20)
+        while there(termios.TIOCOUTQ) and not patience.over():  # it has not read all of that yet
+            time.sleep(0.02)
+        self.assertLess(there(termios.FIONREAD), 4000 * 40, "there is no more room")
+        self.s.log.clear()
+        self.s.again()
+        self.s.wait_shown("bar:term")
+        self.assertEqual(self.s.log[0][0], "hello")
+        self.assertEqual(len(self.s.sent("set")), 1)
 
     def test_minimise_and_back(self):
         b = self.bar("term")
@@ -358,13 +400,13 @@ class Bars(Case):
     def test_grows_when_looked_at(self):
         b = self.bar("term")
         quiet = self.settled(b.id)
-        edge = (86 - 18, 52)  # of a dot of 40, outside of one of 28
+        edge = (90 - 18, MID)  # of a disc of 40, outside of one of 28
         self.assertEqual(self.color(b.id, *edge)[3], 0)
         commits = b.commits
         self.s.look(b.id, "close")
         self.settled(b.id)
-        self.assertEqual(self.color(b.id, *edge)[3], 255)
-        self.assertLessEqual(b.commits - commits, 6, "a few steps, not a film")
+        self.assertEqual(self.color(b.id, *edge), RING + (255,))
+        self.assertLessEqual(b.commits - commits, 10, "a few steps, not a film")
         self.s.look(b.id, "move")
         self.settled(b.id)
         self.s.look(b.id, "min")
@@ -380,19 +422,115 @@ class Bars(Case):
         plain = self.settled(b.id)
         self.s.window("term", locked=1)
         self.assertNotEqual(self.settled(b.id), plain)
-        r, g, blue, a = self.color(b.id, 150 + 28 - 8, 52 + 16)
+        r, g, blue, a = self.color(b.id, 165 + 7, 67)  # beside the sign in it
         self.assertTrue(blue > 2 * r and a == 255, "the badge is in the accent colour")
+        self.assertEqual(self.extent(b.id)[:2], (150 - 21, MID - 21), "it is within the lower right part of the icon")
+        self.assertLessEqual(max(self.extent(b.id)[2] - 150, self.extent(b.id)[3] - MID), 26)
         self.s.window("term", locked=0)
         self.assertAlike(self.settled(b.id), plain)
 
-    def test_names(self):
+    def test_no_names(self):
+        """Nothing comes up at a bar, however long it is looked at, neither of one window nor of a group (9.6)."""
+        b, _ = self.bar("term"), self.bar("editor")
+        for others in [], ["editor"]:
+            self.s.group("term", *others)
+            for region in "bar", "close", "min", "move":
+                self.s.look(b.id, region)
+                self.s.pump(0.8)
+        self.assertEqual(self.s.sent("show", id="tip"), [])
+        self.s.look("dock", "spaces")
+        self.s.wait_shown("tip")
+
+
+class Look(Case):
+    """How the bar looks while nobody looks there, and when somebody does (9.6)"""
+    scale = 2
+
+    def test_only_the_icon(self):
+        """Nobody looks: there is the round icon, 40 dp, without any ground. Its edge is light inside and dark outside, so that one of
+        them can be seen whatever is behind it."""
         b = self.bar("term")
-        for region in "close", "min", "move":
-            self.s.look(b.id, region)
-            tip = self.s.wait_shown("tip")
-            self.assertEqual(tip.parent, b.id)
-            self.s.look()
-            self.s.wait_hidden("tip")
+        self.settled(b.id)
+        self.assertEqual(self.extent(b.id), (150 - 21, MID - 21, 150 + 21, MID + 21))
+        self.assertGreater(min(self.color(b.id, 150 - 19.4, MID)[:3]), 180, "the light edge")
+        dark = self.color(b.id, 150 - 20.6, MID)
+        self.assertTrue(max(dark[:3]) < 60 < dark[3], ("the dark one", dark))
+
+    def test_discs(self):
+        """Any part of the bar will do, and both come out: 28 dp, 60 beside the middle, light and see-through, with their signs. The one
+        that is looked at becomes white and 40 dp wide."""
+        b = self.bar("term")
+        for region, want in ("bar", (28, 28)), ("move", (28, 28)), ("close", (40, 28)), ("min", (28, 40)), (None, (0, 0)):
+            self.s.look(b.id, region) if region else self.s.look()
+            self.assertEqual(self.discs(b), want, region)
+            for i, (part, x) in enumerate((("close", 90), ("min", 210))):
+                if not region:
+                    continue
+                r, g, blue, a = self.color(b.id, x, MID)
+                self.assertGreater(a, 250, "the sign of " + part)
+                self.assertTrue(r > 2 * g and r > 2 * blue if part == "close" else max(r, g, blue) < 60, (part, r, g, blue))
+                ground = self.color(b.id, x, MID - want[i] / 2 + 5)
+                self.assertTrue(ground[3] == 255 and min(ground) > 235 if want[i] == 40 else 110 < ground[3] < 150, (region, part, ground))
+        self.s.look(b.id, "bar")
+        self.settled(b.id)
+        self.assertNotIn(RING, {self.color(b.id, x / 2, MID)[:3] for x in range(600)}, "nothing of it has the ring: a pinch does nothing")
+
+    def test_icon_grows(self):
+        """To 1.1 of its size, with a ring around it"""
+        b = self.bar("term")
+        self.s.look(b.id, "bar")
+        self.settled(b.id)
+        self.assertEqual(self.color(b.id, 150 - 23, MID)[3], 0)
+        self.s.look(b.id, "move")
+        self.settled(b.id)
+        self.assertEqual(self.color(b.id, 150 - 23, MID), RING + (255,))
+        self.assertGreater(min(self.color(b.id, 150 - 1.1 * 18.9, MID)[:3]), 150, "its edge is further out")
+
+    def test_quick_to_come_quicker_to_go(self):
+        """0.13 s and 0.05 s; the one that is looked at has its size after 0.16 s"""
+        b = self.bar("term")
+        self.settled(b.id)
+        took = {"bar": [], "close": [], None: []}
+        for _ in range(4):  # the machine may be busy now and then
+            for region, times in took.items():
+                began = time.monotonic()
+                self.s.look(b.id, region) if region else self.s.look()
+                self.settled(b.id)
+                times.append(self.s.when["commit", b.id] - began)
+        for times, least, most in zip(took.values(), (0.09, 0.12, 0.03), (0.19, 0.22, 0.09)):
+            self.assertTrue(least < min(times) < most, took)
+
+    def test_moved(self):
+        """While the window is moved or gets another size there is only the icon: psl-spaced says that nothing is looked at (4.3)."""
+        b = self.bar("term")
+        quiet = self.settled(b.id)
+        self.s.look(b.id, "move")
+        where = (("id", b.id), ("region", "move"), ("x", 150.0), ("y", 52.0), ("by", "eyes"))
+        self.s.send("down", *where)
+        self.assertEqual(self.discs(b), (28, 28), "it is not moved yet")
+        self.s.look()
+        self.assertAlike(self.settled(b.id), quiet)
+        self.s.look(b.id, "move")
+        self.s.send("up", *where, ("long", 0))
+        self.assertEqual(self.discs(b), (28, 28), "let go: what is looked at counts again")
+
+
+class Still(Case):
+    """With the setting that nothing moves"""
+
+    def prepare(self, env):
+        os.makedirs(os.path.join(self.dir, "psl-desktop"))
+        self.write("psl-desktop/shell.conf", "motion=0\n")
+        env["XDG_CONFIG_HOME"] = self.dir
+
+    def test_at_once(self):
+        b = self.bar("term")
+        self.settled(b.id)
+        for region, want in ("bar", (28, 28)), ("close", (40, 28)), ("move", (28, 28)), (None, (0, 0)):
+            commits = b.commits
+            self.s.look(b.id, region) if region else self.s.look()
+            self.assertEqual(self.discs(b), want)
+            self.assertEqual(b.commits - commits, 1, region)
 
 
 class Menus(Case):
@@ -412,9 +550,62 @@ class Menus(Case):
         self.choose(b, 0)
         self.s.wait_shown("keyboard")
         self.assertEqual(self.menu_of(b).at[1:3], (24, "above"), "the keyboard would hide its lines")
+        self.s.hide("menu", "outside")
         self.choose(b, 0)
         self.s.wait_hidden("keyboard")
-        self.assertEqual(self.menu_of(b).at[1:3], (80, "below"))
+        self.assertEqual(self.menu_of(b).at[1:3], (107, "below"))
+
+    def test_size(self):
+        """Of words only, which begin 24 dp from the edge in every line; as wide as the longest one, but not less than 160 (9.7)"""
+        b = self.bar("term")
+        m = self.menu_of(b)
+        self.assertEqual(m.h, 6 * 48 + 16)
+        self.assertEqual([(r.name, r.x, r.y, r.w, r.h) for r in m.regions.values() if r.kind == "button"],
+                         [("item:%d" % i, 8, 8 + 48 * i, m.w - 16, 48) for i in range(6)])
+        self.settled("menu")
+        ends = []
+        for i in range(6):
+            ink = [x for x in range(4, int(m.w) - 4) if any(self.color("menu", x, 8 + 48 * i + y)[0] > 120 for y in range(12, 36))]
+            self.assertTrue(23 <= ink[0] <= 28, (i, ink[0]))
+            ends.append(ink[-1])
+        self.assertTrue(m.w > 160 and m.w - 24 - 4 <= max(ends) <= m.w - 24, (m.w, ends))
+        self.s.look("menu", "item:2")
+        self.settled("menu")
+        self.assertEqual(self.color("menu", 10, 8 + 2 * 48 + 24), RING + (255,))
+        ground, others = (self.color("menu", 18, 8 + i * 48 + 24) for i in (2, 3))
+        self.assertGreater(min(ground[:3]), max(others[:3]) + 20, "the line that is looked at has a lighter ground")
+        self.bar("x")
+        self.go_on(b, 3)
+        self.assertEqual(self.s.panels["menu"].w, 160)
+
+    def test_same_icon_again(self):
+        """The pinch that opens a menu closes it the next time and does nothing else, and opens it the time after that (3.6). The
+        same when a line of it has led to another menu"""
+        a, b = self.bar("term"), self.bar("editor")
+        for open in self.menu_of, lambda b: self.go_on(b, 3), lambda b: self.go_on(b, 4):
+            for _ in range(2):
+                open(b)
+                shows = len(self.s.sent("show", id="menu"))
+                self.s.click(b.id, "move")
+                self.s.pump(0.3)
+                self.assertFalse(self.s.shown("menu"))
+                self.assertEqual(len(self.s.sent("show", id="menu")), shows)
+        self.menu_of(b)
+        self.s.hide("menu", "outside")  # a pinch where nothing is; the next one is a new one
+        self.menu_of(b)
+        self.menu_of(a)  # the icon of another bar opens its own menu with the same pinch
+        self.assertEqual(self.s.sent("win"), [])
+
+    def test_other_button(self):
+        """While a menu is open every other button does what it does with the first pinch (3.6)."""
+        a, b = self.bar("term"), self.bar("editor")
+        self.menu_of(b)
+        self.s.click(b.id, "min")
+        self.did("editor", "min")
+        self.menu_of(a)
+        self.s.click("dock", "tasks")
+        self.s.wait_shown("tasks")
+        self.assertFalse(self.s.shown("menu"))
 
     def test_ways_to_close(self):
         b = self.bar("term")
@@ -423,6 +614,11 @@ class Menus(Case):
             self.s.hide("menu", why)
             self.s.pump(0.1)
             self.assertFalse(self.s.shown("menu"))
+        self.menu_of(b)
+        self.s.send("action", ("name", "control"), ("by", "key"))  # a panel that a key has opened closes it, too
+        self.s.wait_shown("control")
+        self.assertFalse(self.s.shown("menu"))
+        self.s.hide("control", "outside")
         self.menu_of(b)
         self.s.window("term", visible=0, min=1)  # the bar goes away and the menu with it
         self.s.wait_hidden("menu")
@@ -438,13 +634,13 @@ class Menus(Case):
     def test_no_names_on_top_of_it(self):
         """The name of a button beside the menu would hide some of its lines. It comes when the menu has gone"""
         b = self.bar("term")
-        for panel, region in (b.id, "close"), ("dock", "spaces"):
+        for region in "library", "spaces":
             self.menu_of(b)
-            self.s.look(panel, region)
+            self.s.look("dock", region)
             self.s.pump(1)
             self.assertFalse(self.s.shown("tip"), region)
             self.s.hide("menu", "outside")
-            self.assertEqual(self.s.wait_shown("tip").parent, panel)
+            self.assertEqual(self.s.wait_shown("tip").parent, "dock")
             self.s.look()
             self.s.wait_hidden("tip")
 
@@ -459,7 +655,7 @@ class Menus(Case):
     def test_chosen_once(self):
         b = self.bar("term")
         self.menu_of(b)
-        where = (("id", "menu"), ("region", "item:1"), ("x", 100.0), ("y", 92.0), ("by", "eyes"))
+        where = (("id", "menu"), ("region", "item:1"), ("x", 100.0), ("y", 80.0), ("by", "eyes"))
         for _ in range(3):
             self.s.send("click", *where)
         self.s.wait_hidden("menu")
@@ -504,12 +700,12 @@ class Together(Case):
     def icons(self, bar, n):
         """The colours of its icons in their order: high up in each of them, where neither the letter nor the next icon is"""
         self.settled(bar.id)
-        return [self.color(bar.id, 150 + 24 * i - 12 * (n - 1), 37)[:3] for i in range(n)]
+        return [self.color(bar.id, 150 + 28 * i - 14 * (n - 1), 37)[:3] for i in range(n)]
 
     def laid_out(self, bar, n):
         """Everything is where it belongs with so many icons."""
         left, right, _, _ = PLACES[n]
-        want = {"move": ("move", left, 24, right - left, 56), "close": ("button", 0, 24, left, 56),
+        want = {"bar": ("area", 0, 0, 300, 104), "move": ("move", left, 0, right - left, 104), "close": ("button", 0, 24, left, 56),
                 "min": ("button", right, 24, 300 - right, 56)}
         self.s.wait(lambda: {r.name: (r.kind, r.x, r.y, r.w, r.h) for r in bar.regions.values()} == want, text="a bar with %d icons" % n)
 
@@ -535,11 +731,14 @@ class Groups(Together):
             self.assertEqual(self.icons(a, len(order)), [own[id] for id in order], (others, stacked))
             self.assertEqual(self.in_view(), seen)
             self.assertLessEqual(a.commits - commits, 1, "in one step")
-            for i in range(1, len(order)):  # a thin line of the pill between two icons, on the left of the upper one
-                x = 150 + 24 * i - 12 * (len(order) - 1) - 19
-                self.assertAlike(self.color(a.id, x, 52), self.color(a.id, 150 - 12 * (len(order) - 1) - 24, 52))
-            for x in PLACES[len(order)][2:]:  # the dots are there, and no longer where they were
-                self.assertEqual([self.color(a.id, x + d, 52)[3] > 0 for d in (-16, -13, 13, 16)], [False, True, True, False])
+            half = 21 + 14 * (len(order) - 1)
+            self.assertEqual(self.extent(a.id), (150 - half, MID - 21, 150 + half, MID + 21), "only the icons, each on the one before")
+            for i in range(1, len(order)):  # a light edge between two icons, on the left of the upper one
+                self.assertGreater(min(self.color(a.id, 150 + 28 * i - 14 * (len(order) - 1) - 19.5, MID)[:3]), 180)
+            self.s.look(a.id, "bar")
+            self.assertEqual(self.discs(a, len(order)), (28, 28), "the discs give way")
+            self.s.look()
+            self.settled(a.id)
             for id in others:  # nobody sees these now; they are ready for the moment in which the group falls apart
                 self.laid_out(bars[id], 1)
         self.s.group("a")
@@ -582,12 +781,12 @@ class Groups(Together):
         self.did("c", "join")
 
     def test_looked_at(self):
-        """The dots and the pill grow at their new places, and nothing of it is left over."""
+        """The discs and the icons grow at their new places, and nothing of it is left over."""
         self.windows("abc")
         for n, others in (2, "b"), (3, "bc"):
             self.s.group("a", *others)
             quiet = self.settled("bar:a")
-            for region, x in ("close", PLACES[n][2] - 18), ("min", PLACES[n][3] + 17), ("move", 150 - 35 - 12 * (n - 1)):
+            for region, x in ("close", PLACES[n][2] - 18), ("min", PLACES[n][3] + 17), ("move", 150 - 1.1 * (21 + 14 * (n - 1))):
                 self.assertEqual(self.color("bar:a", x, 52)[3], 0, (n, region))
                 self.s.look("bar:a", region)
                 self.settled("bar:a")
@@ -595,29 +794,14 @@ class Groups(Together):
                 self.s.look()
                 self.assertAlike(self.settled("bar:a"), quiet, (n, region))
 
-    def test_names(self):
-        """The names of all windows, however long they are; and that all of them are closed"""
-        self.windows(["a", "b" * 31, "c" * 31])
-        move, close = [], []
-        for others in [], ["b" * 31], ["b" * 31, "c" * 31]:
+    def test_grows_while_looked_at(self):
+        """The group changes while somebody looks at its bar: the discs are at their new places at once."""
+        a = self.windows("abc")["a"]
+        self.s.look("bar:a", "bar")
+        for others in "b", "bc", "":
             self.s.group("a", *others)
-            for region, widths in ("move", move), ("close", close):
-                self.s.look("bar:a", region)
-                widths.append(self.s.wait_shown("tip").w)
-                self.s.look()
-                self.s.wait_hidden("tip")
-        self.assertEqual(move, sorted(set(move)))
-        self.assertLessEqual(move[-1], 360)
-        self.assertTrue(close[0] < close[1] == close[2], close)
-        for region, widths in ("move", move), ("close", close):  # what is looked at gets another name, and another place
-            self.s.look("bar:a", region)
-            tip = self.s.wait_shown("tip")
-            for others, w in ([], widths[0]), (["b" * 31], widths[1]):
-                self.s.group("a", *others)
-                self.s.wait(lambda: tip.shown and tip.w == w and tip.at[0] == self.s.panels["bar:a"].regions[region].mid[0],
-                            text="the name of %s for a and %s" % (region, others))
-            self.s.look()
-            self.s.wait_hidden("tip")
+            self.laid_out(a, 1 + len(others))
+            self.assertEqual(self.discs(a, 1 + len(others)), (28, 28), others)
 
     def test_minimise_and_back(self):
         """One message is enough, all of them go and come back together."""
@@ -714,7 +898,7 @@ class Groups(Together):
         self.menu_of(self.bar_of["a"])
         self.tap("menu", "item:3")
         self.tap("menu", "item:3")
-        self.s.wait(lambda: self.s.panels["menu"].h == 5 * 56 + 16 and self.s.shown("menu"), text="the second menu")
+        self.s.wait(lambda: self.s.panels["menu"].h == 5 * ROW + 16 and self.s.shown("menu"), text="the second menu")
         self.s.pump(0.2)
         self.assertEqual(self.s.sent("win"), [])
         self.s.click("menu", "item:3")
@@ -828,9 +1012,13 @@ class Groups(Together):
     def test_pulled_together(self):
         """While a window is held beside the bar of another one, both show that they can be joined; until they cannot."""
         bars = self.windows("abc")
-        edge, icon = (119, 52), (150, 37)  # outside of the pill, inside of its ring
-        self.s.look("bar:a", "move")
-        self.s.send("down", ("id", "bar:a"), ("region", "move"), ("x", 150.0), ("y", 52.0), ("by", "eyes"))
+        edge, icon = (150 - 22, MID), (150, 37)  # outside of the icon, inside of its ring
+
+        def hold():
+            self.s.look("bar:a", "move")
+            self.s.send("down", ("id", "bar:a"), ("region", "move"), ("x", 150.0), ("y", 52.0), ("by", "eyes"))
+            self.s.look()  # it is moved (4.3)
+        hold()
         before = {id: self.settled(b.id) for id, b in bars.items()}
         own = {id: self.color("bar:" + id, *icon) for id in "abc"}
 
@@ -855,8 +1043,7 @@ class Groups(Together):
         self.s.again()
         self.s.wait_shown("bar:b")
         nothing("b")
-        self.s.look("bar:a", "move")
-        self.s.send("down", ("id", "bar:a"), ("region", "move"), ("x", 150.0), ("y", 52.0), ("by", "eyes"))
+        hold()
         nothing("a")
         ready("b")
         self.s.gone("a")
@@ -920,7 +1107,7 @@ class Closing(Together):
         self.sway.commands.clear()
 
     def test_two(self):
-        """The dot closes all windows of the group, and so does the menu. Two of them without a question"""
+        """The disc closes all windows of the group, and so does the menu. Two of them without a question"""
         for item in None, 6:  # keyboard, focus view, join, stack, split, space, close
             self.windows("abc")
             self.s.group("a", "b")
@@ -975,40 +1162,39 @@ class Closing(Together):
         self.laid_out(self.bar_of["a"], 2)
 
     def test_titles(self):
-        """What is chosen is what was read. A tip has room for 63 bytes, so that of c just fits."""
+        """What is chosen is what was read. The title of c just fits into its line, that of d is cut where the line ends."""
+        def wide(line):  # how far its words go
+            y = 8 + ROW * line
+            return max(x for x in range(8, 472) if any(self.color("menu", x, y + k)[0] > 120 for k in range(12, 36)))
         self.windows("abcdefghi")
         for item, lines, first in (3, 8, "i"), (2, 7, "h"):
             self.assertEqual(self.go_on(self.bar_of["a"], item), lines)
             self.assertEqual(self.s.panels["menu"].w, 480)
+            self.settled("menu")
+            c, d = (wide(lines + ord("a") - ord(id)) for id in "cd")
+            self.assertTrue(24 + 16 * 20 < c < 24 + 16 * 21 and 440 < d <= 456, (c, d))
             self.s.click("menu", "item:0")
             self.did(first, "join")
         self.s.wait(lambda: self.in_view() == "abcdefg", text="one bar for the three")
-        tips = {}
-        for id in self.in_view():
-            self.s.look("bar:" + id, "move")
-            self.assertLessEqual(self.s.wait_shown("tip").w, 360)
-            tips[id] = self.settled("tip")
-            self.s.look()
-            self.s.wait_hidden("tip")
-        self.assertNotEqual(tips["c"], tips["d"], "what is cut ends with dots")
         for word in "WARNING", "CRITICAL", "Invalid":
             self.assertNotIn(word, self.s.output())
 
 
 class Marks(unittest.TestCase):
-    """The lessons show where the pill is, or the dot that closes (6.10). Offline, by the pictures that psl-shell makes of
-    itself: it marks the one, then the other, then nothing."""
+    """The lessons show where the icon is, or the disc that closes (6.10): the ring is on it. While the disc has not come out it is on
+    the icon, for there one has to look first. Offline, by the pictures that psl-shell makes of itself."""
 
     def test_marks(self):
         dir = tempfile.mkdtemp(prefix="test-marks-")
         self.addCleanup(shutil.rmtree, dir)
         env = dict(os.environ, LC_ALL="C.UTF-8", HOME=dir)
         subprocess.run([EXE, "--shots", dir, "bars"], env=env, check=True, stdout=subprocess.DEVNULL)
-        for name, marked in ("", None), ("-mark-move", "move"), ("-mark-close", "close"), ("-two", None):
+        for name, marked in ("", ""), ("-looked-at", ""), ("-mark-move", "icon"), ("-mark-close", "icon"), \
+                ("-mark-close-move", "icon disc"), ("-two", ""):
             w, h, rows = png_read(os.path.join(dir, "bar:browser%s.png" % name))
             self.assertEqual((w, h), (600, 208))
-            for part, x in ("move", 119), ("close", 86 - 13):  # in the ring around it, 4 dp wide
-                self.assertEqual(tuple(rows[104][8 * x:8 * x + 4]) == RING + (255,), part == marked, (name, part))
+            for part, x in ("icon", 150 - 22), ("disc", 90 - 12):  # in the ring around it, 4 dp wide
+                self.assertEqual(tuple(rows[104][8 * x:8 * x + 4]) == RING + (255,), part in marked, (name, part))
 
 
 class Dialogs(Case):
@@ -1039,7 +1225,9 @@ class Dialogs(Case):
     def test_in_a_row(self):
         d = self.ask("w0", "w1", "w2")
         self.assertEqual(len(self.buttons()), 2)
-        self.assertTrue(all(r.h == 56 and r.y + r.h == d.h - 32 for r in self.buttons()))
+        self.assertTrue(all(r.h == 48 and r.y + r.h == d.h - 32 for r in self.buttons()))
+        left, right = sorted(self.buttons(), key=lambda r: r.x)
+        self.assertEqual((left.x, right.x - left.x - left.w, right.x + right.w), (32, 8, 480 - 32))
         self.s.click("dialog", "button:0")
         self.s.wait_hidden("dialog", 1)
         began = time.monotonic()
@@ -1051,6 +1239,24 @@ class Dialogs(Case):
         self.s.wait(lambda: "dialog" not in self.s.panels, text="the last one is answered")
         self.assertEqual(len(self.s.sent("show", id="dialog")), 3)
         self.assertEqual([p.poll() for p in self.sway.windows.values()], [None] * 14, "nobody was ended")
+
+    def test_comes_first(self):
+        """Behind a question nobody could reach what opens: it does not open until there is an answer (3.7)"""
+        self.bar("w0")
+        self.s.pump(0.5)  # when psl-shell has begun without a window, the library has opened by itself
+        self.s.cmd("close library")
+        self.s.wait_hidden("library")
+        self.ask("w0")
+        for text in "open library", "toggle notes", "toggle control":
+            self.s.cmd(text)
+        self.s.action("control")
+        self.s.pump(0.5)
+        self.assertEqual([p for p in ("library", "control", "tasks", "notes", "spaces") if self.s.shown(p)], [])
+        self.assertTrue(self.s.shown("dialog"))
+        self.s.click("dialog", "button:0")
+        self.s.wait_hidden("dialog")
+        self.s.action("control")
+        self.s.wait_shown("control")
 
     def test_confirmed_late(self):
         """That the first question is hidden may be confirmed when the second one is there already."""
@@ -1066,7 +1272,7 @@ class Dialogs(Case):
     def test_end_it(self):
         self.ask("w3", "w4")
         self.s.click("dialog", "button:1")
-        self.assertEqual(self.sway.windows["w3"].wait(5), -9)
+        self.assertEqual(self.sway.windows["w3"].wait(60), -9)
         self.next(2)
         self.assertIsNone(self.sway.windows["w4"].poll())
 
@@ -1106,11 +1312,13 @@ class Power(Case):
         return p
 
     def test_both_ends(self):
+        done = []
         for region, dx, verb in ("knob", KNOB_ENOUGH, "poweroff"), ("knob", -KNOB_ENOUGH, "reboot"), ("off", -400, "reboot"), ("restart", 400, "poweroff"):
             self.open()
             self.s.drag("power", region, [(dx / 3, 0), (dx, 5)])
             self.s.wait_hidden("power")
-            self.s.wait(lambda: self.lines("systemctl")[-1:] == [verb], text=verb)
+            done.append(verb)  # the same one twice in a row: all of them are looked at, not only the last
+            self.s.wait(lambda: self.lines("systemctl") == done, text=" ".join(done))
             self.s.wait_shown("toast")
         self.assertEqual(len(self.lines("systemctl")), 4)
 
@@ -1129,6 +1337,18 @@ class Power(Case):
         self.s.click("power", "close")
         self.s.wait_hidden("power")
         self.assertEqual(self.lines("systemctl"), [])
+
+    def test_held_first(self):
+        """The hand has come some way before the drag begins (8.3): the knob goes on from the middle, and as far as always."""
+        self.open()
+        for dx, done in (KNOB_ENOUGH - 1, []), (KNOB_ENOUGH, ["poweroff"]):
+            _, where = self.s._press("power", "knob")
+            self.s.send("long", *where)
+            for phase, x in ("begin", 50), ("move", 50 + dx), ("end", 50 + dx):
+                self.s.send("drag", *where, ("phase", phase), ("dx", float(x)), ("dy", 0.0), ("held", 1))
+            self.s.send("up", *where, ("long", 0))
+            self.s.wait(lambda: self.lines("systemctl"), text="it is done") if done else self.s.pump(0.5)
+            self.assertEqual((self.s.shown("power"), self.lines("systemctl")), (not done, done))
 
     def test_says_what_will_happen(self):
         self.open()
@@ -1150,13 +1370,13 @@ class Power(Case):
         self.assertEqual(self.lines("systemctl"), [])
 
     def test_refused(self):
-        for text in "Call to PowerOff failed: Interactive authentication required.\n", "Something else.\n", "":
+        for n, text in enumerate(("Call to PowerOff failed: Interactive authentication required.\n", "Something else.\n", ""), 1):
             self.write("refuse", text)
             self.open()
             self.s.drag("power", "knob", [(130, 0)])
+            self.s.wait(lambda: self.lines("systemctl") == ["poweroff"] * n, text="it is asked for once more")
             self.s.wait_shown("toast")
             self.s.wait(lambda: (text.strip() or "failed") in self.s.output(), text="the reason is in the log")
-        self.assertEqual(self.lines("systemctl"), ["poweroff"] * 3)
 
     def test_goes_away_by_itself(self):
         self.s.action("power")
@@ -1176,6 +1396,23 @@ class Power(Case):
         time.sleep(0.1)
         self.s.pump(0.5)
         self.assertTrue(self.s.shown("power"))
+
+    def test_makes_room(self):
+        """The panel does not stand in front of what the user asks for: it goes, and what was open behind it stays (3.7)"""
+        self.open()
+        self.s.action("control")
+        self.s.wait_shown("control")
+        self.assertFalse(self.s.shown("power"))
+        self.open()  # by the power key, in front of the control centre
+        self.assertTrue(self.s.shown("control"))
+        self.s.action("control")
+        self.s.wait_hidden("power")
+        self.s.pump(0.5)
+        self.assertTrue(self.s.shown("control"))
+        self.s.action("control")
+        self.s.wait_hidden("control")
+        self.s.wait(lambda: "power" not in self.s.panels, text="it is dropped")
+        self.assertEqual(self.lines("systemctl"), [])
 
     def test_home_closes_it(self):
         self.open()
@@ -1228,6 +1465,10 @@ class Messages(Case):
         self.assertNotEqual(self.s.pixels("toast")[2], first)
         self.s.wait(lambda: "toast" not in self.s.panels, 3, "the message is gone")
         self.assertLessEqual(len(self.s.sent("panel", id="toast")), 2, "one for each size")
+        self.s.cmd("launch " + "x" * 150)  # there is none of that name
+        t = self.s.wait_shown("toast")
+        self.assertEqual(t.w, 320, "it is not wider")
+        self.assertTrue(46 < t.h <= 80, "but has two lines: %s" % t.h)
 
     def test_immersion(self):
         self.s.send("immersion", ("value", 0.3), ("phase", "move"))
@@ -1303,8 +1544,32 @@ class NoSound(Case):
 class Placed(Case):
     """What psl-spaced shows by itself: psl-shell only draws it."""
 
+    def test_drop(self):
+        """At the corner of a window: a drop for the lower right one, with the tip at the corner. The other corners get the same one,
+        turned, so there is nothing in it that is only right for this one. Held it is a little smaller, and see-through."""
+        self.s.wait(lambda: "corner" in self.s.panels and self.s.panels["corner"].commits, text="the drop")
+        self.settled("corner")
+        self.assertEqual(self.color("corner", 20, 20), (0xF1, 0xF3, 0xF2, 255))
+        x0, y0, x1, y1 = self.extent("corner")
+        self.assertTrue(2 <= x0 == y0 <= 4 and 33 <= x1 == y1 <= 34, (x0, y0, x1, y1))
+        for x, y in (30, 20), (20, 30), (27, 27), (6, 6):
+            self.assertEqual(self.color("corner", x, y)[3], 255, (x, y))
+        for x, y in (30, 30), (30, 10), (10, 30), (4, 16), (16, 4), (1, 1):  # beside the round end, beside the tip
+            self.assertEqual(self.color("corner", x, y)[3], 0, (x, y))
+        for x in range(40):
+            for y in range(x):
+                self.assertAlike(self.color("corner", x, y), self.color("corner", y, x), (x, y))
+        dark = self.color("corner", 32, 20)
+        self.assertTrue(max(dark[:3]) < 200 and dark[3] > 60, ("its edge", dark))
+        self.s.send("down", ("id", "corner"), ("region", "dot"), ("x", 0.0), ("y", 0.0), ("by", "eyes"))
+        self.settled("corner")
+        self.assertAlmostEqual(self.color("corner", 20, 20)[3], 0.6 * 255, delta=2)
+        held = self.extent("corner")
+        self.assertAlmostEqual(held[2] - 20, (x1 - 20) / 1.1, delta=1)
+        self.assertAlmostEqual(20 - held[0], (20 - x0) / 1.1, delta=1)
+
     def test_dots_and_palm(self):
-        for id, w, h, regions in ("corner", 32, 32, ["dot"]), ("cursor", 16, 16, []), ("palm", 96, 72, ["home"]):
+        for id, w, h, regions in ("corner", 40, 40, ["dot"]), ("cursor", 16, 16, []), ("palm", 96, 72, ["home"]):
             self.s.wait(lambda: id in self.s.panels and self.s.panels[id].commits, text=id)
             p = self.s.panels[id]
             self.assertEqual((p.kind, p.w, p.h, list(p.regions)), (id, w, h, regions))

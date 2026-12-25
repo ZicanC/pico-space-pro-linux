@@ -69,28 +69,31 @@ class FakeShell:
         ask("add", "palm", "palm", 96, 72)
         ask("region", "palm", "home", "button", 26, 30, 44, 36)
         w = g.dock_width(1 + tour.PINNED)
-        ask("add", "dock", "dock", w, 148)
-        ask("region", "dock", "plate", "move", 0, 4, w, 88)
+        ask("add", "dock", "dock", w, 292)
+        ask("region", "dock", "plate", "move", 0, 76, w, 88)
+        ask("region", "dock", "grip", "move", w / 2 - 48, 241, 96, 48)
         for i, name in enumerate(("library", "app:" + tour.PROBE, "app:" + tour.FILES)):
             x, y = g.dock_item(i, 1 + tour.PINNED)
             ask("region", "dock", name, "button", x - 38, y - 38, 76, 76)
         for name, x, wide in (("spaces", 0, 56), ("tasks", 56, 56), ("status", 112, 160), ("notes", 272, 56)):
-            ask("region", "dock", name, "button", w / 2 - 164 + x, 96, wide, 48)
+            ask("region", "dock", name, "button", w / 2 - 164 + x, 168, wide, 48)
         ask("add", "library", "library", *g.LIBRARY)
-        ask("region", "library", "grid", "scroll", 168, 229, 792, 440)
+        ask("region", "library", "grid", "scroll", 0, 219, g.LIBRARY[0], 501)
         for i, name in enumerate((tour.PROBE, tour.FILES)):
             x, y = g.library_icon(i)
             ask("region", "library", "app:" + name, "button", x - 60, y - 44, 120, 134)
         ask("add", "control", "control", 740, 592)
         ask("region", "control", "plate", "area", 40, 0, 660, 420)
-        ask("region", "control", "home", "button", 338, 456, 64, 56)
-        ask("region", "control", "close", "button", 338, 520, 64, 56)
+        for name, (x, y) in (("home", g.CONTROL_HOME), ("close", g.CONTROL_CLOSE)):
+            ask("region", "control", name, "button", x - 32, y - 28, 64, 56)
         ask("add", "keyboard", "keyboard", 744, 464)
         ask("region", "keyboard", "plate", "area", 0, 64, 744, 400)
         for name in ("language", *"nihao"):
             x, y = g.key(name)
             ask("region", "keyboard", "key:" + name, "button", x - 33, y - 32, 66, 64)
         ask("region", "keyboard", "key:word-0", "button", 12, 0, 80, 64)
+        ask("add", "corner", "corner", 40, 40)
+        ask("region", "corner", "dot", "area", 0, 0, 40, 40)
         ask("add", "pin", "pin", 420, 508)
         for i, name in enumerate((*"123456789", "cancel", "0", "back")):
             if name != "cancel":  # it is not there while it is locked
@@ -101,21 +104,23 @@ class FakeShell:
         self.locks, self.pin = False, ""  # whether there is a PIN; what has been typed
 
     def window(self, name, source):
-        self.core.ask("add", name, "window", 1280, 800)
+        self.core.ask("add", name, "window", *tour.FIRST)
         self.core.ask("add", "bar:" + name, "bar", 300, 104)
-        for region, kind, x in (("move", "move", 102), ("close", "button", 0), ("min", "button", 198)):
-            self.core.ask("region", "bar:" + name, region, kind, x, 24, 96 if region == "move" else 102, 56)
+        for region, *what in (("bar", "area", 0, 0, 300, 104), ("move", "move", 102, 0, 96, 104), ("close", "button", 0, 24, 102, 56),
+                              ("min", "button", 198, 24, 102, 56)):
+            self.core.ask("region", "bar:" + name, region, *what)
         self.core.ask("attach", "bar:" + name, name, 0, 0, "below", 0)
         self.core.ask("show", "bar:" + name)
         self.core.ask("place", name, source)
 
     def menu(self, bar):
         """That of two windows in a group; there is no third one that could join them (9.6)."""
-        self.core.ask("add", "menu", "menu", 300, 8 + 7 * 56 + 8)
-        self.core.ask("region", "menu", "plate", "area", 0, 0, 300, 8 + 7 * 56 + 8)
+        h = 8 + 7 * g.MENU_ROW + 8
+        self.core.ask("add", "menu", "menu", 300, h)
+        self.core.ask("region", "menu", "plate", "area", 0, 0, 300, h)
         for i in range(7):
-            self.core.ask("region", "menu", "item:%d" % i, "button", 8, 8 + 56 * i, 284, 56)
-        self.core.ask("attach", "menu", bar, 150, 80, "below", 20)
+            self.core.ask("region", "menu", "item:%d" % i, "button", 8, 8 + g.MENU_ROW * i, 284, g.MENU_ROW)
+        self.core.ask("attach", "menu", bar, 150, g.MENU_AT, "below", 20)
         self.core.ask("show", "menu", bar)
 
     def write(self):
