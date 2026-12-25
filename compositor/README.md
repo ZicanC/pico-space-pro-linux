@@ -237,7 +237,7 @@ MR 关闭时不生效）。测试图案 `psl-xr-bars --pattern mrquads` 是透�
 
 ### 3.11 图层的颜色缩放和 equirect2（`desktop/logs/check-container-layers.log`）
 
-桌面外壳要让窗口淡入淡出、变暗，还要把一张环境的图铺在四周（`desktop/docs/05-shell.md` 3.11、6.6），用到两个 OpenXR 扩展。上游 Monado 25.1 在图形管线里都做得不对：
+桌面外壳要让窗口淡入淡出、变淡，还要把一张环境的图铺在四周（`desktop/docs/05-shell.md` 3.11、6.6），用到两个 OpenXR 扩展。上游 Monado 25.1 在图形管线里都做得不对：
 
 | 扩展 | 上游 | `25.1.0-22` 的 `layer-color-scale-bias.patch` |
 |---|---|---|
