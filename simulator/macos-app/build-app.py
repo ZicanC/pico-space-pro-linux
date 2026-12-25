@@ -153,12 +153,14 @@ def build():
     cp = run(["codesign", "-s", "-", "--force", "--timestamp=none", tmp], capture=True)
     if cp.returncode != 0:
         die("codesign 失败")
+    # before it gets its name: where iCloud looks after ~/Documents, macOS puts a Finder attribute on a folder called .app 0.1 to 0.3 s after
+    # that, and --strict refuses it
+    cp = run(["codesign", "--verify", "--strict", tmp], capture=True)
+    if cp.returncode != 0:
+        die("codesign --verify 不通过")
     shutil.rmtree(APP, ignore_errors=True)
     tmp.rename(APP)
     shutil.copy2(cli, CLI)
-    cp = run(["codesign", "--verify", "--strict", APP], capture=True)
-    if cp.returncode != 0:
-        die("codesign --verify 不通过")
     STAMP.write_text(digest + "\n")
     log("PSLSim.app：%s（%.1f 秒）" % (APP, time.time() - t0))
     log("pslsim：%s" % CLI)
