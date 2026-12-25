@@ -6,6 +6,8 @@
 #define _GNU_SOURCE
 #include "typing.h"
 
+#include "../shell-proto/shell_proto.h"
+
 #include <glib.h>
 #include <math.h>
 #include <stdio.h>
@@ -27,8 +29,8 @@ static struct panel kbd;
 #define ROWS 5
 #define GAP 8.0
 #define BAR 408.0 // the bar with the handle begins here; the last row of keys can be hit down to it
-#define TEXT_X (PAD + GAP / 2) // in the bar: what has been typed
-#define TEXT_W 216.0
+#define TEXT_X 80.0 // in the bar: what has been typed
+#define TEXT_W 180.0
 
 enum layer
 {
@@ -384,16 +386,29 @@ keyboard_language(void)
  * It comes and goes.
  */
 
-static bool by_itself; // it came up because a field was entered
+#define NEXT_FIELD 0.15 // s: it waits so long for another field
+
+static bool by_itself; // it came up because a field was entered, or clicked
 static bool called;    // the user wanted it for a field of the shell itself, and it goes with that field
-static bool put_away;  // the user has closed it in the field that is or was the last one
+static bool put_away;  // the user has closed it in the field of an application that is or was the last one, or a panel has
+static bool by_panel;  // it was a panel
+static bool by_pinch;  // neither: it has not come, because it was a pinch that gave the window the focus (typing.c)
+static long away_con;  // there: typing_con
 static struct          // the last field that was left
 {
 	struct field field;
 	char win[32];
 	double at;
 } left;
-static int leave_timer;
+
+#define CLOSING 1.0 // s
+static struct // the window that is about to close: it has lost the keyboard for a moment (win_close()), and enters the same field once more
+{
+	char win[32];
+	double at;
+} closing;
+
+static int leave_timer, alike_timer;
 
 static void
 fit_layer(void)
@@ -420,11 +435,14 @@ tell_control(void)
 	}
 }
 
+static void call_over(void);
+
 static void
 come_up(void)
 {
 	shift = SHIFT_OFF;
 	ctrl = false;
+	call_over();
 	fit_layer();
 	panel_show(&kbd, NULL);
 	tell_control();
@@ -434,16 +452,23 @@ come_up(void)
 	}
 }
 
+// It fades out when the user puts it away. When its field is gone it is simply not there any more (9.8).
 static void
-go_away(void)
+go_away(bool fades)
 {
 	by_itself = called = false;
 	ui_timer_stop(&leave_timer);
-	panel_hide(&kbd);
+	if (fades) {
+		panel_hide(&kbd);
+	} else {
+		panel_hide_now(&kbd);
+	}
 	tell_control();
-	if (!typing_by_real()) {
+	if (!typing_by_real() || !status.has_keyboard) {
 		typing_drop();
 	}
+	typing_look();
+	lessons_keyboard_gone();
 }
 
 bool
@@ -452,12 +477,25 @@ keyboard_on(void)
 	return panel_wanted(&kbd);
 }
 
+// While the shell has a field of its own that says nothing about the one of the application behind it.
+static void
+note_put_away(bool yes)
+{
+	if (!typing_for_own()) {
+		put_away = yes;
+		by_pinch = false;
+		away_con = typing_con;
+	}
+	by_panel = false;
+}
+
 void
 keyboard_toggle(void)
 {
-	put_away = keyboard_on() && typing_window[0];
-	if (keyboard_on()) {
-		go_away();
+	bool on = keyboard_on();
+	note_put_away(on && typing_window[0]);
+	if (on) {
+		go_away(true);
 	} else {
 		come_up();
 	}
@@ -466,10 +504,11 @@ keyboard_toggle(void)
 static void
 shown(struct panel *p, bool on, const char *why)
 {
-	// psl-spaced has closed it by itself.
+	// psl-spaced has closed it by itself, for a panel that has been opened (3.4). It does not come back by itself then.
 	if (!on && !panel_wanted(p) && strcmp(why, "asked") != 0) {
-		put_away = typing_window[0];
-		go_away();
+		note_put_away(typing_window[0]);
+		by_panel = put_away && !strcmp(why, "replaced");
+		go_away(false);
 	}
 }
 
@@ -477,12 +516,11 @@ static void
 leave(void *data)
 {
 	(void)data;
-	go_away();
+	go_away(false);
 }
 
-// For the field of an application (9.8)
-static bool
-comes_by_itself(void)
+bool
+keyboard_comes(void)
 {
 	return strcmp(settings.keyboard, "asked") != 0 && !status.has_keyboard;
 }
@@ -491,20 +529,19 @@ void
 keyboard_own(bool on)
 {
 	ui_timer_stop(&leave_timer);
-	put_away = false;
 	if (on && keyboard_on()) {
 		fit_layer();
 	} else if (on && !(status.has_keyboard && typing_taken())) {
 		by_itself = true;
 		come_up();
-	} else if (!on && (by_itself || called) && comes_by_itself()) {
+	} else if (!on && (by_itself || called) && keyboard_comes()) {
 		// The field of an application may follow at once.
 		by_itself = true;
-		leave_timer = ui_timer(0.3, leave, NULL);
+		leave_timer = ui_timer(NEXT_FIELD, leave, NULL);
 	} else if (!on && (by_itself || called)) {
-		go_away();
+		go_away(false);
 	}
-	panel_redraw_region(&kbd, "text");
+	panel_redraw(&kbd); // its lowest strip is another one then
 }
 
 void
@@ -520,8 +557,20 @@ void
 keyboard_put_away(void)
 {
 	if (keyboard_on()) {
-		go_away();
+		go_away(true);
 	}
+}
+
+void
+keyboard_dismiss(void)
+{
+	const struct win *w = win_focused();
+	if ((!put_away || by_pinch) && w && !strcmp(left.win, w->id)) {
+		put_away = true;
+		by_pinch = false;
+		away_con = typing_con;
+	}
+	keyboard_put_away();
 }
 
 void
@@ -529,33 +578,92 @@ keyboard_field_left(void)
 {
 	left.field = typing_field;
 	left.at = ui_now();
-	copy_str(left.win, sizeof(left.win), typing_window);
+	copy_str(left.win, sizeof(left.win), win_find(typing_window) ? typing_window : "");
+	call_over();
+	ui_timer_stop(&alike_timer);
 	if (by_itself) {
 		// The next field may follow at once.
 		ui_timer_stop(&leave_timer);
-		leave_timer = ui_timer(0.3, leave, NULL);
+		leave_timer = ui_timer(NEXT_FIELD, leave, NULL);
 	}
+}
+
+static void alike_waited(void *data);
+
+static void
+entered(bool waited)
+{
+	const struct field *f = &left.field, *now = &typing_field;
+	const bool alike = !strcmp(typing_window, left.win) && now->hint == f->hint && now->purpose == f->purpose &&
+	                   now->tells == f->tells && now->sum == f->sum;
+	const bool elsewhere = put_away && away_con && typing_con && typing_con != away_con;
+	const bool closes = !strcmp(typing_window, closing.win) && ui_now() - closing.at < CLOSING;
+	ui_timer_stop(&leave_timer);
+	ui_timer_stop(&alike_timer);
+	// In a dialog it is another field. But while one comes up GTK 3 enters the field of the window behind it once more, for less
+	// than a moment.
+	if (alike && elsewhere && !waited && !keyboard_on()) {
+		alike_timer = ui_timer(NEXT_FIELD, alike_waited, NULL);
+		return;
+	}
+	// Applications leave and enter the same field again, for instance around a menu. Two empty fields of one window
+	// look the same, but between them there is no pause, and no dialog that has closed.
+	bool same = alike && !elsewhere && (now->sum || closes || ui_now() - left.at > 0.05 || typing_dialog_since(left.at));
+	if (same && put_away && by_itself) {
+		go_away(false); // it was there for a field of the shell in front of this one
+	}
+	if (same && (put_away || keyboard_on())) {
+		return;
+	}
+	by_panel = !keyboard_on() && shell_front(); // opened after the window: one that comes up closes it (3.4)
+	by_pinch = !by_panel && !keyboard_on() && typing_by_focus(); // the click into it, if there is one, says whether it is wanted
+	put_away = by_panel || by_pinch;
+	away_con = typing_con;
+	if (keyboard_on()) {
+		fit_layer();
+	} else if (keyboard_comes() && !put_away) {
+		by_itself = true;
+		come_up();
+	}
+}
+
+// psl-spaced puts the keyboard away when it opens a panel (3.4). One that was just on its way then, because of a field in a window,
+// comes after the panel, and makes room all the same. One for a field of the panel itself, or that the user has called while the panel
+// was there, comes after it as well when psl-spaced has started anew (8.1), and stays.
+void
+keyboard_behind_panel(void)
+{
+	typing_tapped_too_early();
+	if (keyboard_on() && by_itself && !typing_for_own()) {
+		note_put_away(typing_window[0]);
+		by_panel = put_away;
+		go_away(false);
+	}
+}
+
+// The field is in a window that has come up only now. That has closed the panel for which the keyboard has made room.
+void
+keyboard_in_new_window(void)
+{
+	if (put_away && by_panel && !keyboard_on() && !shell_front() && keyboard_comes()) {
+		put_away = by_panel = false;
+		by_itself = true;
+		come_up();
+	}
+}
+
+static void
+alike_waited(void *data)
+{
+	(void)data;
+	alike_timer = 0;
+	entered(true);
 }
 
 void
 keyboard_field_entered(void)
 {
-	const struct field *f = &left.field, *now = &typing_field;
-	ui_timer_stop(&leave_timer);
-	// Applications leave and enter the same field again, for instance around a menu. Two empty fields of one window
-	// look the same, but between them there is no pause.
-	bool same = !strcmp(typing_window, left.win) && now->hint == f->hint && now->purpose == f->purpose &&
-	            now->tells == f->tells && now->sum == f->sum && (now->sum || ui_now() - left.at > 0.05);
-	if (same && (put_away || keyboard_on())) {
-		return;
-	}
-	put_away = false;
-	if (keyboard_on()) {
-		fit_layer();
-	} else if (comes_by_itself()) {
-		by_itself = true;
-		come_up();
-	}
+	entered(false);
 }
 
 void
@@ -564,16 +672,178 @@ keyboard_field_changed(bool purpose)
 	if (purpose) {
 		fit_layer();
 	}
+	if (!typing_field.empty) {
+		call_over();
+	}
 	panel_redraw_region(&kbd, "text");
+}
+
+/*
+ * With a real keyboard this one does not come by itself. A small button at the place where the user has clicked into an empty
+ * field calls it.
+ */
+
+#define CALL 64.0
+#define CALL_AWAY 12.0 // from the point that was clicked
+#define CALL_STAYS 5.0 // s
+
+static bool calls; // it is there
+static int call_timer, call_drop_timer;
+static struct panel call;
+
+static void
+call_drop(void *data)
+{
+	(void)data;
+	call_drop_timer = 0;
+	panel_drop(&call);
+}
+
+static void
+call_over(void)
+{
+	if (calls) {
+		calls = false;
+		ui_timer_stop(&call_timer);
+		panel_hide(&call);
+		call_drop_timer = ui_timer(2, call_drop, NULL); // the picture takes room at psl-spaced
+	}
+}
+
+static void
+call_waited(void *data)
+{
+	(void)data;
+	call_timer = 0;
+	if (call.down[0]) {
+		call_timer = ui_timer(0.5, call_waited, NULL); // not from under a pinch
+	} else {
+		call_over();
+	}
+}
+
+static void
+call_show(const char *id, double x, double y)
+{
+	const struct win *w = win_find(id);
+	if (!w) {
+		return;
+	}
+	bool above = y + CALL_AWAY + CALL > w->h;
+	calls = true;
+	ui_timer_stop(&call_timer);
+	ui_timer_stop(&call_drop_timer);
+	panel_add(&call);
+	panel_attach(&call, id, fmax(fmin(x, w->w - CALL / 2), CALL / 2), above ? y - CALL_AWAY : y + CALL_AWAY, above, 20);
+	panel_show(&call, id);
+	call_timer = ui_timer(CALL_STAYS, call_waited, NULL);
+}
+
+static void
+call_draw(struct panel *p, cairo_t *cr)
+{
+	ui_plate(cr, CALL / 2 - 24, CALL / 2 - 24, 48, 48, 24);
+	ui_round_button(p, cr, "call", "keyboard", CALL / 2, CALL / 2, 48, CALL, CALL, UI_FLAT);
+}
+
+static void
+call_click(struct panel *p, const char *region, double x, double y)
+{
+	(void)p;
+	(void)x;
+	(void)y;
+	if (calls && !strcmp(region, "call")) {
+		put_away = false;
+		by_itself = true; // it goes with the field
+		come_up();
+	}
+}
+
+static void
+call_shown(struct panel *p, bool on, const char *why)
+{
+	(void)p;
+	if (!on && strcmp(why, "asked") != 0) {
+		call_over(); // also when only its window went away: it does not come back with it
+	}
+}
+
+static struct panel call = {.id = "keyboard-call", .kind = "menu", .w = CALL, .h = CALL, .draw = call_draw,
+                            .click = call_click, .hold = call_click, .shown = call_shown};
+
+void
+keyboard_real_key(void)
+{
+	call_over();
+}
+
+void
+keyboard_window_focused(const struct win *w, bool by_hand)
+{
+	typing_window_focused(w, by_hand);
+	if (!by_hand && by_pinch) {
+		put_away = by_pinch = false; // that was about the time before
+	}
+}
+
+void
+keyboard_window_closes(const char *win)
+{
+	copy_str(closing.win, sizeof(closing.win), win);
+	closing.at = ui_now();
+}
+
+void
+keyboard_tapped(const char *win, double x, double y)
+{
+	if (keyboard_on()) {
+		return; // it has been called meanwhile
+	}
+	if (keyboard_comes()) {
+		put_away = false;
+		by_itself = true;
+		come_up();
+	} else if (status.has_keyboard && typing_field.empty && !typing_words.input[0]) {
+		call_show(win, x, y);
+	}
 }
 
 static void
 changed(unsigned what)
 {
-	if ((what & CH_STATUS) && by_itself && status.has_keyboard) {
-		go_away(); // a real one has been connected
+	static bool real, comes;
+	if (status.has_keyboard != real) {
+		real = !real;
+		if (real && by_itself) {
+			go_away(true);
+		} else if (!real && !keyboard_on()) {
+			typing_drop(); // nobody can go on with it
+		}
+		call_over();
+	}
+	if (keyboard_comes() != comes) {
+		comes = !comes;
+		typing_look(); // while it did not come by itself nobody has asked where the cursor is
 	}
 	typing_changed(what);
+	if (!win_find(left.win)) {
+		left.win[0] = 0; // the next window of this application may get the same name (10.3). What is in that is another field
+	}
+}
+
+static void
+message(const struct sm_msg *m)
+{
+	const char *id = sm_get_or(m, "id", "");
+	if (!strcmp(m->verb, "tap")) {
+		typing_tapped(id, sm_num_or(m, "x", 0), sm_num_or(m, "y", 0));
+	} else if (!strcmp(m->verb, "moved") && !strcmp(id, kbd.id)) {
+		double d = fmin(fmax(sm_num_or(m, "distance", settings.keyboard_distance), 0.3), 1); // 3.8
+		if (fabs(d - settings.keyboard_distance) > 0.0005) {
+			settings.keyboard_distance = d;
+			settings_changed();
+		}
+	}
 }
 
 /*
@@ -588,6 +858,9 @@ static struct
 	bool pinyin; // it has begun with changing the pinyin, and does not go on in the application
 	bool acts;   // it has begun to repeat
 	int timer;
+	char win[32]; // where it went down, and
+	long con;     // typing_con there, or
+	bool own;     // it was a field of the shell itself
 } hold;
 
 static bool
@@ -641,6 +914,17 @@ press(const struct key *k)
 	}
 }
 
+// Another window is in front now, or a dialog. What is held does nothing there, as with a real keyboard.
+static bool
+hold_is_over(void)
+{
+	const struct win *w = win_focused();
+	if (hold.own || typing_for_own()) {
+		return hold.own != typing_for_own();
+	}
+	return strcmp(hold.win, w ? w->id : "") != 0 || (hold.con && typing_con && typing_con != hold.con);
+}
+
 static void
 repeat(void *data)
 {
@@ -650,9 +934,9 @@ repeat(void *data)
 		held = NULL;
 		return;
 	}
-	bool ok = hold.acts ? typing_key(hold.sym, hold.shift, hold.ctrl, hold.pinyin) : type_key(held->key);
+	bool ok = !hold_is_over() && (hold.acts ? typing_key(hold.sym, hold.shift, hold.ctrl, hold.pinyin) : type_key(held->key));
 	hold.acts = true;
-	hold.timer = ok ? ui_timer(1.0 / 12, repeat, NULL) : 0;
+	hold.timer = ok ? ui_timer(0.1, repeat, NULL) : 0;
 }
 
 // Notices that a key goes down or up: a panel is drawn again then.
@@ -663,10 +947,34 @@ watch_held(void)
 	pl = pl && pl->key->repeats ? pl : NULL;
 	if (pl != held) {
 		ui_timer_stop(&hold.timer);
+		const struct win *w = win_focused();
 		held = pl;
 		hold.acts = false;
 		hold.timer = pl ? ui_timer(0.5, repeat, NULL) : 0;
+		copy_str(hold.win, sizeof(hold.win), w ? w->id : "");
+		hold.con = typing_con;
+		hold.own = typing_for_own();
 	}
+}
+
+// The settings come up in front of the user, at the page of the keyboard (9.9). It would be in the way there.
+static void
+open_settings(void)
+{
+	struct app *a = app_find("psl-settings");
+	const char *rt = getenv("XDG_RUNTIME_DIR");
+	char path[256];
+	if (!a) {
+		toast(T("The settings are not installed", "没有装设置"));
+		return;
+	}
+	if (rt && snprintf(path, sizeof(path), "%s/psl-desktop/settings-page", rt) < (int)sizeof(path)) {
+		write_file(path, "keyboard\n"); // without it they come up at the first page
+	}
+	if (keyboard_on()) {
+		keyboard_toggle();
+	}
+	app_open(a, NULL);
 }
 
 static void
@@ -681,7 +989,11 @@ click(struct panel *p, const char *region, double x, double y)
 	held = NULL;
 	ui_timer_stop(&hold.timer);
 	if (!strcmp(region, "hide")) {
-		keyboard_toggle();
+		if (keyboard_on()) { // it may have gone with its field a moment ago
+			keyboard_toggle();
+		}
+	} else if (!strcmp(region, "settings")) {
+		open_settings();
 	} else if (!strcmp(region, "key:more")) {
 		show_layer(layer == WORDS ? LETTERS : WORDS);
 		if (layer == WORDS) {
@@ -691,6 +1003,9 @@ click(struct panel *p, const char *region, double x, double y)
 		typing_pick(spot->word);
 	} else if (pl && !done) {
 		press(pl->key);
+	}
+	if (pl || spot) {
+		lessons_key();
 	}
 }
 
@@ -704,9 +1019,10 @@ draw_language(cairo_t *cr, double cx, double cy)
 {
 	bool zh = typing_chinese();
 	double alpha = typing_secret() ? 0.35 : 1; // nothing can be changed there
-	ui_text_mid(cr, zh ? "中" : "英", cx - 23, cy, 30, (struct ui_text){.size = 26, .weight = 600, .alpha = alpha, .align = UI_CENTER});
-	ui_text_mid(cr, zh ? "英" : "中", cx + 6, cy + 5, 18,
-	            (struct ui_text){.size = 15, .rgb = UI_TEXT2, .alpha = 0.8 * alpha, .align = UI_CENTER});
+	ui_text_mid(cr, zh ? "中" : "英", cx - 26, cy, 33,
+	            (struct ui_text){.size = 29, .weight = 600, .alpha = alpha, .align = UI_CENTER});
+	ui_text_mid(cr, zh ? "英" : "中", cx + 6, cy + 5, 21,
+	            (struct ui_text){.size = 17, .rgb = UI_TEXT2, .alpha = 0.8 * alpha, .align = UI_CENTER});
 }
 
 static void
@@ -726,19 +1042,19 @@ draw_key(struct panel *p, cairo_t *cr, const struct place *pl)
 	}
 	ui_box(cr, pl->x, pl->y, w, h, 12, ground, types || hot || down || on ? 1 : 0.6);
 	if (k->icon || k->deed == SHIFT) {
-		ui_icon(cr, k->icon ? k->icon : shift == SHIFT_LOCKED ? "caps" : "shift", cx, cy, 28, UI_TEXT,
+		ui_icon(cr, k->icon ? k->icon : shift == SHIFT_LOCKED ? "caps" : "shift", cx, cy, 31, UI_TEXT,
 		        k->deed != TURN || can_turn(k->by) ? 1 : 0.3);
 	} else if (k->deed == LANGUAGE) {
 		draw_language(cr, cx, cy);
 	} else if (k->text) {
-		ui_text_mid(cr, k->text, pl->x, cy, w, (struct ui_text){.size = 17, .align = UI_CENTER});
+		ui_text_mid(cr, k->text, pl->x, cy, w, (struct ui_text){.size = 19, .align = UI_CENTER});
 	} else {
 		// Signs are small in every font.
 		char c[8];
 		const char *mark = chinese_mark(k);
 		xkb_keysym_to_utf8(key_sym(k), c, sizeof(c));
 		ui_text_mid(cr, mark ? mark : c, pl->x, cy, w,
-		            (struct ui_text){.size = g_ascii_isalnum(c[0]) ? 26 : 31, .align = UI_CENTER});
+		            (struct ui_text){.size = g_ascii_isalnum(c[0]) ? 29 : 35, .align = UI_CENTER});
 	}
 	if (hot || down) {
 		ui_ring(cr, pl->x, pl->y, w, h, 12);
@@ -840,7 +1156,7 @@ draw_bar(struct panel *p, cairo_t *cr)
 	const double cx = WIDTH / 2, cy = (BAR + HEIGHT) / 2;
 	bool hot = ui_hot(p, "move") || ui_down(p, "move");
 	ui_region(p, "text", UI_AREA, TEXT_X, BAR, TEXT_W + 8, HEIGHT - BAR);
-	ui_region(p, "move", UI_MOVES, cx - 120, BAR, 240, HEIGHT - BAR);
+	ui_region(p, "move", UI_MOVES, cx - 104, BAR, 208, HEIGHT - BAR);
 	ui_box(cr, cx - 72, cy - 18, 144, 36, 18, hot ? UI_TILE_HOT : UI_TILE, hot ? 1 : 0.5);
 	ui_box(cr, cx - 24, cy - 2.5, 48, 5, 2.5, UI_TEXT, 0.9);
 	if (hot) {
@@ -848,6 +1164,10 @@ draw_bar(struct panel *p, cairo_t *cr)
 	}
 	ui_round_button(p, cr, "hide", "keyboard-hide", WIDTH - PAD - GAP / 2 - 20, cy, 40, 72, HEIGHT - BAR, 0);
 	ui_tip(p, "hide", T("Put away", "收起"));
+	if (!typing_for_own()) { // what goes on there would be left behind the window of the settings
+		ui_round_button(p, cr, "settings", "settings", PAD + GAP / 2 + 20, cy, 40, 72, HEIGHT - BAR, 0);
+		ui_tip(p, "settings", T("Keyboard settings", "键盘设置"));
+	}
 }
 
 static void
@@ -951,6 +1271,9 @@ shots(const char *dir)
 	shift = SHIFT_LOCKED;
 	ui_shot(&kbd, dir, "-caps", "hide", NULL);
 	shift = SHIFT_OFF;
+	ui_shot(&kbd, dir, "-settings", "settings", NULL);
+	ui_shot(&call, dir, "", NULL, NULL);
+	ui_shot(&call, dir, "-hot", "call", NULL);
 
 	copy_str(settings.typing, sizeof(settings.typing), "zh");
 	copy_str(typing_field.before, sizeof(typing_field.before), T("See you ", "明天"));
@@ -988,4 +1311,4 @@ shots(const char *dir)
 }
 
 const struct part part_keyboard = {.name = "keyboard", .start = start, .changed = changed, .command = command,
-                                   .shots = shots};
+                                   .message = message, .shots = shots};

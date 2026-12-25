@@ -45,9 +45,14 @@ struct field // a text field, as the input method sees it
 	bool tells;       // the application tells what is in it
 	uint32_t sum;     // of all its text, to know the field again; 0: empty
 	char before[128]; // the end of the line in front of the cursor
+	// The same for something secret, of which nothing else is kept:
+	bool placed;             // the application tells where the cursor is
+	uint32_t cursor, anchor; // there, and where the selection begins
+	bool empty;              // it says that there is no text
 };
 extern struct field typing_field; // the one that has the focus
 extern char typing_window[32];    // the window it is in, "": none that the user sees
+extern long typing_con;           // sway's number of what has the keyboard, that window or a dialog of it, 0: not known
 
 enum
 {
@@ -75,6 +80,12 @@ bool typing_is_char(xkb_keysym_t sym);
 bool typing_key(xkb_keysym_t sym, bool shift, bool ctrl, bool again);
 void typing_text(const char *text); // as it is, whatever the language is: for tests
 void typing_drop(void);             // the pinyin is not wanted any more
+void typing_tapped(const char *win, double x, double y); // psl-spaced has delivered a click there: is it for a text field?
+void typing_tapped_too_early(void); // a panel has opened since: whatever that was for, no keyboard comes
+void typing_look(void);             // the next click may count: where the cursor is now is asked, to compare it then
+bool typing_dialog_since(double at); // since then the keyboard has gone from a window to its dialog, or back
+void typing_window_focused(const struct win *w, bool by_hand); // by_hand: with a pinch into it, or at its bar or a corner
+bool typing_by_focus(void);          // only because of such a pinch the application has entered its field now
 
 // The pinyin and its words. from is 0 here. typing_more: other ones, that typing_page() or typing_turn() has asked for.
 // They are gone (n is 0) as soon as the pinyin changes.
@@ -99,7 +110,7 @@ struct own
 	void (*composing)(void);     // typing_composed() has changed. NULL: letters are never pinyin, and no keyboard comes up
 	const char *(*before)(void); // with composing: the text in front of the cursor
 };
-void typing_own(enum hold who, const struct own *to); // HOLD_PAD or HOLD_FIELD; NULL: it is over
+void typing_own(enum hold who, const struct own *to); // HOLD_PAD, HOLD_FIELD or HOLD_LESSON; NULL: it is over
 const char *typing_composed(int *cursor); // what is still pinyin, and words behind it; cursor: bytes
 void typing_held(void); // for hold.c: something has changed there
 
@@ -108,14 +119,21 @@ void typing_held(void); // for hold.c: something has changed there
  */
 
 void keyboard_field_entered(void);
+void keyboard_in_new_window(void); // typing_window has become another one, which has just come up
 void keyboard_field_left(void); // typing_field and typing_window still say which one
 void keyboard_field_changed(bool purpose); // what is in it; purpose: also what belongs into it
+void keyboard_window_focused(const struct win *w, bool by_hand); // it has got it now. by_hand: as in typing_window_focused()
+void keyboard_window_closes(const char *win); // it is about to, and enters its field once more because of that
+void keyboard_tapped(const char *win, double x, double y); // the user has clicked into the field, at this point of its window
+bool keyboard_comes(void);    // by itself, for the field of an application
+void keyboard_real_key(void); // a real one is typed on
 void keyboard_words(void);    // typing_words or typing_waits()
 void keyboard_further(void);  // typing_more
 void keyboard_language(void); // what typing_chinese(), typing_secret() or pinyin_there() says
 void keyboard_own(bool on);   // there is a text field of the shell itself, or not any more
 void keyboard_call(void);     // for that field: the user wants it, although there is a real keyboard
 void keyboard_put_away(void);
+void keyboard_dismiss(void);  // and it does not come up again for the field that is behind before the user wants it
 
 const char *typing_before(void); // the text in front of the cursor, NULL: nobody tells it
 bool typing_for_own(void);       // it goes into a text field of the shell itself
@@ -129,7 +147,7 @@ const char *text_tail(const char *s, double w, struct ui_text style); // the end
  * The real keyboard (candidates.c): what typing.c and it do for each other
  */
 
-#define BAR_WORDS 5 // in the small bar
+#define BAR_WORDS 7 // in the small bar, at most
 
 extern struct typing_wl // the connection to the compositor. NULL: it does not have that
 {
@@ -150,6 +168,7 @@ bool typing_by_real(void); // the last key was a real one
 
 void real_connected(void); // there is a seat
 void real_bound(void);     // sway has used a key for itself
+void real_heard(void);     // the keys that were waiting have been read
 void real_lost(void);      // the input method ends
 void real_disconnected(void);
 void real_fit(bool want, bool busy); // the keys come here first; they still have to while busy
@@ -159,6 +178,8 @@ void real_send_mods(const uint32_t mods[4]);
 void real_taken(uint32_t code, xkb_keysym_t sym, bool shift, bool pinyin);
 void real_let_go(void);    // the application never sees the end of the keys that are down
 void real_words(void);     // as keyboard_words()
+int real_shows(void);      // how many of the words have room in the small bar
+bool real_there(void);     // the keys come here first, or something stands at the cursor
 void real_left(void);      // the text field has lost the focus
 void real_aside(bool chinese); // the user has changed the language for the moment
 void real_shots(const char *dir);

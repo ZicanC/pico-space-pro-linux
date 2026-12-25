@@ -21,6 +21,7 @@
 
 #include <errno.h>
 #include <glib.h>
+#include <math.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,8 +34,18 @@
 
 struct field typing_field;
 char typing_window[32];
+long typing_con;
 static struct field next; // what the events say; it counts when "done" comes
 static bool entered;      // there was an "activate" since the last "done"
+
+static struct // the input method has been given back and taken again: the application says once more what it says about its field
+{
+	bool on;     // its answer is not here yet
+	bool left;   // there was a "deactivate" since the last "done"
+	bool wanted; // to be done as soon as nothing is on its way
+	double at;
+	int timer;
+} anew;
 
 /*
  * Connection to the compositor.
@@ -149,6 +160,32 @@ static struct preedit
 	char text[sizeof(typing_words.preedit) + BAR_WORDS * (sizeof(typing_words.word[0]) + 4)];
 	int cursor;
 } shown, sent; // what the application shows of what is being composed, and what is on its way to it
+
+// An application that is about to say something when text comes gets it with an old number. foot does not take it then, but keeps it until
+// the next one, and then only the last: words were lost, or came with the next key, or the pinyin stayed behind the word. One cannot see
+// that from here. So after a word nothing goes on before the application has said something (it does: its cursor has moved), and when it
+// has, what is being composed is sent once more.
+#define TAKEN 0.1 // s: or so long
+#define NEWS 1.0  // s: what it says after that has nothing to do with the text
+static struct
+{
+	bool wait; // there was a word
+	int timer;
+	double at; // the last text that had something new
+	bool due;  // once more
+	int left;  // so often at most
+	bool last; // that was the last text
+} taking;
+
+static void not_taken(void *data);
+
+static void
+taken(void)
+{
+	ui_timer_stop(&taking.timer);
+	taking.wait = taking.due = false;
+	taking.left = 0;
+}
 
 static const struct own *own; // it all goes there, NULL: to the windows, or nowhere while keys_held()
 
@@ -330,28 +367,38 @@ concerns_pinyin(const struct stroke *s)
 }
 
 // Sends the first strokes, as many as are text, and when nothing is behind them also what is being composed: every commit
-// takes the place of all that was shown of it before.
+// takes the place of all that was shown of it before. again: only what it shows already.
 static void
-send_text(void)
+send_text(bool again)
 {
 	char text[1024] = "";
 	size_t len = 0;
 	int n = 0;
-	while (n < nstrokes && len + 8 <= sizeof(text) && goes_as_text(&strokes[n])) {
+	while (!again && n < nstrokes && len + 8 <= sizeof(text) && goes_as_text(&strokes[n])) {
 		len += (size_t)xkb_keysym_to_utf8(strokes[n++].sym, text + len, sizeof(text) - len) - 1;
 	}
 	wl.echo = wl_display_sync(typing_wl.display);
 	wl_callback_add_listener(wl.echo, &echo_events, NULL);
 	wl.echo_serial = wl.serial;
 	wl.echo_count = n;
-	sent = n == nstrokes ? composed_there() : (struct preedit){0};
+	sent = again ? shown : n == nstrokes ? composed_there() : (struct preedit){0};
+	taking.due = false;
+	taking.left = again ? taking.left - 1 : 3;
+	taking.last = again;
+	taking.at = again ? taking.at : ui_now();
 	if (len) {
+		taking.wait = true;
+		ui_timer_stop(&taking.timer);
+		taking.timer = ui_timer(TAKEN, not_taken, NULL);
 		zwp_input_method_v2_commit_string(typing_wl.text, text);
 	}
 	if (sent.text[0]) {
 		zwp_input_method_v2_set_preedit_string(typing_wl.text, sent.text, sent.cursor, sent.cursor);
 	}
 	zwp_input_method_v2_commit(typing_wl.text, wl.serial);
+	if (again && !sent.text[0]) {
+		zwp_input_method_v2_commit(typing_wl.text, wl.serial); // the first one may have brought pinyin that was kept as well
+	}
 }
 
 // The shell keeps them for itself.
@@ -376,14 +423,17 @@ send_strokes(void)
 {
 	int done = 0, lost = 0;
 	take_strokes();
-	while (done < nstrokes && !wl.echo) {
+	if (taking.due && !wl.echo && !anew.on && typing_wl.text && typing_field.active) {
+		send_text(true);
+	}
+	while (done < nstrokes && !wl.echo && !anew.on && !taking.wait) {
 		const struct stroke *s = &strokes[done];
 		int made;
 		// A key for the pinyin only goes on when there is none. What the application still shows of it has to go first.
 		if (goes_as_text(s) || (shown.text[0] && concerns_pinyin(s))) {
 			take_off(strokes, &nstrokes, done);
 			done = 0;
-			send_text();
+			send_text(false);
 		} else if (s->what == REAL_KEY) {
 			if (!s->released && !(s->sym >= XKB_KEY_Shift_L && s->sym <= XKB_KEY_Hyper_R)) {
 				real_left(); // the key may close the window. The words come back with the next key that is for them
@@ -408,8 +458,8 @@ send_strokes(void)
 	}
 	const struct preedit now = composed_there();
 	bool differs = strcmp(shown.text, now.text) != 0 || (shown.text[0] && shown.cursor != now.cursor);
-	if (differs && !nstrokes && !wl.echo && typing_wl.text && typing_field.active) {
-		send_text();
+	if (differs && !nstrokes && !wl.echo && !anew.on && typing_wl.text && typing_field.active) {
+		send_text(false);
 	}
 }
 
@@ -435,6 +485,7 @@ static bool elsewhere; // it would answer with other words than the first ones
 static bool passed;    // the language was another one: it has not seen what was typed last
 static int settling;   // so many questions have been for that
 static bool by_real;   // the last key was a real one: the words are in the small bar
+static int turned[100], nturned; // the pages before the one in the small bar: their first words
 static bool waits;     // for psl-pinyin, for some time already
 static int wait_timer;
 static char composed_in[32]; // the window that has been typed into
@@ -510,7 +561,7 @@ static void
 set_words(const struct pinyin *p)
 {
 	typing_words = p ? *p : (struct pinyin){0};
-	typing_more.n = 0;
+	typing_more.n = nturned = 0;
 	state++;
 	if (!typing_words.input[0]) {
 		settling = 0;
@@ -615,24 +666,37 @@ enum fate // of a stroke
 	GOES_ON, // to the application
 };
 
-// Other words in the small bar.
+// So many of the words the user of a real keyboard sees, and can take by their numbers.
+static int
+words_in_view(void)
+{
+	return typing_words_behind() ? MIN((typing_more.n ? &typing_more : &typing_words)->n, BAR_WORDS) : real_shows();
+}
+
+// Other words in the small bar: those that had no room, or the page before.
 static enum fate
 turn(int by)
 {
 	const struct pinyin *p = typing_more.n ? &typing_more : &typing_words;
-	int from = first_word() + by * BAR_WORDS;
-	if (from >= p->from + p->n && !p->more) {
-		real_words(); // there are none; the bar may have gone before a key for the application
-		return DONE;
+	int from = first_word(), behind = from + words_in_view();
+	if (question != NOTHING) {
+		return WAITS;
 	}
-	if (from <= 0) {
+	if (by > 0 && (behind < p->from + p->n || p->more) && nturned < (int)G_N_ELEMENTS(turned)) {
+		turned[nturned++] = from;
+		ask_further(behind, BAR_WORDS);
+		return WAITS;
+	}
+	if (by < 0 && nturned > 0 && turned[--nturned] > 0) {
+		ask_further(turned[nturned], BAR_WORDS);
+		return WAITS;
+	}
+	if (by < 0) {
 		typing_more.n = 0;
-		real_words();
-		tell_own();
-		return DONE;
 	}
-	ask_further(from, BAR_WORDS);
-	return WAITS;
+	real_words(); // also when there are no others: the bar may have gone before a key for the application
+	tell_own();
+	return DONE;
 }
 
 // A key while there is pinyin
@@ -649,7 +713,7 @@ judge_in_pinyin(const struct stroke *s)
 	} else if (sym == XKB_KEY_Down || sym == XKB_KEY_Page_Down || (real && sym == '=')) {
 		return real ? turn(1) : DONE;
 	} else if (real && number >= 0) {
-		if (number >= MIN((typing_more.n ? &typing_more : &typing_words)->n, BAR_WORDS)) {
+		if (number >= words_in_view()) {
 			real_words();
 			return DONE;
 		}
@@ -815,6 +879,18 @@ tell_language(void)
 	}
 }
 
+static void look_when_quiet(void);
+
+// Whether the compositor has said more than has been taken in. There may be keys among it, that nobody else gets.
+static bool reading;
+
+static bool
+unread(void)
+{
+	struct pollfd p = {.fd = typing_wl.display ? wl_display_get_fd(typing_wl.display) : -1, .events = POLLIN};
+	return reading || poll(&p, 1, 0) > 0;
+}
+
 // Everything goes on as far as it can. To be called after every change.
 static void
 pump(void)
@@ -833,9 +909,11 @@ pump(void)
 	if (words && !were) {
 		pinyin_start();
 	}
-	real_fit((words || keys_held()) && wl.usable, ntyped || (typing_words.input[0] && !typing_chinese()) || nstrokes || wl.echo);
+	real_fit((words || keys_held()) && wl.usable,
+	         unread() || ntyped || (typing_words.input[0] && !typing_chinese()) || nstrokes || wl.echo || taking.wait || anew.on);
 	watch_waiting();
 	tell_language();
+	look_when_quiet();
 	typing_flush();
 }
 
@@ -871,6 +949,7 @@ typing_answer(const struct pinyin *p)
 		elsewhere = false;
 	} else if (asked == FURTHER) {
 		typing_more = *p;
+		nturned = p->n ? nturned : 0; // there are none, and the first ones are shown again
 		elsewhere = true;
 		next_stroke();
 		keyboard_further();
@@ -1026,8 +1105,11 @@ typing_real_key(uint32_t time, uint32_t code, bool released, xkb_keysym_t sym, b
 {
 	if (!released && !by_real) {
 		by_real = true;
-		typing_more.n = 0; // a page of the list on the screen, which closes
+		typing_more.n = nturned = 0; // a page of the list on the screen, which closes
 		words_changed();
+	}
+	if (!released) {
+		keyboard_real_key();
 	}
 	type((struct stroke){.what = REAL_KEY, .sym = sym, .shift = shift, .ctrl = ctrl, .released = released, .again = again,
 	                     .n = {time, code}});
@@ -1037,6 +1119,15 @@ void
 typing_real_mods(uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group)
 {
 	type((struct stroke){.what = REAL_MODS, .n = {depressed, latched, locked, group}});
+}
+
+static void
+not_taken(void *data)
+{
+	(void)data;
+	taking.timer = 0;
+	taking.wait = false;
+	pump();
 }
 
 // sway ignores text whose serial is out of date, which happens when the application says something about its field in
@@ -1052,19 +1143,35 @@ on_echo(void *data, struct wl_callback *cb, uint32_t unused)
 	if (wl.serial == wl.echo_serial) {
 		take_off(strokes, &nstrokes, wl.echo_count);
 		shown = sent;
+	} else {
+		ui_timer_stop(&taking.timer);
+		taking.wait = false;
+		taking.due = taking.last && taking.left > 0;
 	}
-	pump();
+	// What the application says about it may be here too: only then does it go on (on_compositor()).
 }
 
 /*
  * The text field that has the focus.
  */
 
+#define NEW_WINDOW 1.0 // s: psl-spaced tells of a new window when it comes up, and its application may have been quicker
+
+static double entered_at; // when the application has entered its field
+static double said_at;    // when the application has said something about its field by itself
+static double moved_at;   // and that the cursor is somewhere else in the same text
+static double con_at;     // when the keyboard has gone from a window to its dialog, or back
+
 static void
 leave_field(void)
 {
+	struct win *w = win_find(typing_window);
+	if (w) {
+		w->in_field = w != win_focused(); // else only the cursor has gone
+	}
 	keyboard_field_left();
 	typing_window[0] = 0;
+	said_at = moved_at = 0;
 }
 
 static void
@@ -1074,21 +1181,43 @@ enter_field(const char *win)
 	keyboard_field_entered();
 }
 
+// Which one has the keyboard, the window itself or a dialog of it
+static void
+look_at_con(void)
+{
+	static char win[32];
+	const struct win *w = win_focused();
+	const struct sway_desk *d = w ? sway_desk_find(w->id) : NULL;
+	const long con = d ? d->focus : 0;
+	if (con && typing_con && con != typing_con && !strcmp(w->id, win)) {
+		con_at = ui_now();
+	}
+	typing_con = con;
+	copy_str(win, sizeof(win), w ? w->id : "");
+}
+
+static void
+keep_secret(struct field *f)
+{
+	if (secret(f)) {
+		f->tells = false;
+		f->sum = 0;
+		f->before[0] = 0;
+	}
+}
+
 // Takes over what the events have said.
 static void
 field_update(void)
 {
 	const struct field old = typing_field;
-	if (secret(&next)) {
-		next.tells = false;
-		next.sum = 0;
-		next.before[0] = 0;
-	}
+	keep_secret(&next);
 	if (typing_window[0] && (entered || !next.active)) {
 		leave_field();
 	}
 	if (entered || !next.active) {
 		shown = (struct preedit){0}; // the application has forgotten it
+		taken();
 	}
 	typing_field = next;
 	if (keys_held()) {
@@ -1108,19 +1237,324 @@ field_update(void)
 	entered = false;
 	const struct win *w = win_focused();
 	if (typing_field.active && w && !typing_window[0]) {
+		entered_at = ui_now();
 		enter_field(w->id);
 	} else if (typing_window[0] && typing_field.purpose != old.purpose) {
 		keyboard_field_changed(true);
 	}
-	if (typing_field.active != old.active || typing_field.tells != old.tells || strcmp(typing_field.before, old.before) != 0) {
+	if (typing_field.active != old.active || typing_field.tells != old.tells || typing_field.empty != old.empty ||
+	    strcmp(typing_field.before, old.before) != 0) {
 		keyboard_field_changed(false);
 	}
 	pump();
 }
 
+/*
+ * Was a click for the text field (9.8)? Nobody tells an input method where in its window a field is, so what the application
+ * does with the click has to answer that. Often it says something about the field by itself. When it does not, it is asked: the
+ * input method goes and comes back, and the application says once more what is in the field and where the cursor is. A click
+ * into the field has moved the cursor then, one beside it has not.
+ */
+
+#define EARLY 0.03    // s: what the application or sway says may be here before what it follows from
+#define SILENT 0.15   // after so long it says nothing by itself
+#define LATE 0.3      // but it may enter the field until then
+#define BUSY 0.05     // an answer that takes longer may be about the time before the click. So long it is not asked again either
+#define ASKED_FOR 1.0 // so long after the click it is asked again when that happens
+#define NO_ANSWER 1.0
+#define NO_FIELD 0.2  // it has let go of the field and does not take it again
+
+static struct
+{
+	char win[32]; // "": there is nothing to be found out
+	double x, y, at;
+	int timer;
+	bool awake;     // the application has been asked since, and has answered
+	bool too_early; // for the keyboard. Where the cursor is after it matters all the same: the next click is compared with that
+} tapped;
+
+// The window that has got the focus with a pinch: into it, or at its bar or a corner. Because of the focus its application enters the
+// field again in which the cursor was: that is not what the user has pinched. The click into it comes when the hand opens. Mostly the
+// application is quicker, but not when it is busy.
+#define GIVEN 1.0 // s: so long it may take
+static struct
+{
+	char win[32];
+	double at;
+	bool owed; // it will do so, and has not yet
+} given;
+
+static void judge_tap(void);
+
+bool
+typing_dialog_since(double at)
+{
+	return con_at >= at - EARLY;
+}
+
+// A keyboard that is there comes along into the other window.
+void
+typing_window_focused(const struct win *w, bool by_hand)
+{
+	copy_str(given.win, sizeof(given.win), by_hand && !keyboard_on() ? w->id : "");
+	given.at = ui_now();
+	given.owed = given.win[0] && w->in_field;
+}
+
+bool
+typing_by_focus(void)
+{
+	return given.win[0] && !strcmp(typing_window, given.win) && ui_now() - given.at < GIVEN;
+}
+
+static void
+tap_over(bool for_field)
+{
+	ui_timer_stop(&tapped.timer);
+	if (tapped.win[0] && for_field && !tapped.too_early) {
+		keyboard_tapped(tapped.win, tapped.x, tapped.y);
+	}
+	tapped.win[0] = 0;
+}
+
+static void
+tap_waited(void *data)
+{
+	(void)data;
+	tapped.timer = 0;
+	judge_tap();
+}
+
+static void
+judge_tap_at(double age)
+{
+	ui_timer_stop(&tapped.timer);
+	tapped.timer = ui_timer(fmax(tapped.at + age - ui_now(), 0.001), tap_waited, NULL);
+}
+
+// What the application has said by itself, a moment ago or in the middle of being asked, is about the field that has the focus.
+static void
+said(void)
+{
+	said_at = ui_now();
+	judge_tap();
+}
+
+// It has entered a field. When it does so late because of the focus, it looks at the click only now, and has the usual time for that.
+static void
+came_in(void)
+{
+	if (!given.owed || !typing_by_focus()) {
+		said();
+		return;
+	}
+	given.owed = false;
+	if (tapped.at >= given.at) {
+		given.win[0] = 0; // what it does next is because of the click
+		tapped.at = ui_now();
+	}
+	judge_tap();
+}
+
+// Whether the place of the cursor is worth asking for
+static bool
+can_compare(void)
+{
+	return typing_window[0] && typing_field.active && typing_field.placed && typing_field.purpose != PURPOSE_TERMINAL &&
+	       keyboard_comes();
+}
+
+// Nothing is on its way that belongs to this input method.
+static bool
+quiet(void)
+{
+	return typing_wl.text && wl.usable && !wl.check && !wl.echo && !taking.wait && !anew.on && !ntyped && !nstrokes &&
+	       !typing_words.input[0] && !shown.text[0] && !keys_held() && !real_there();
+}
+
+static void not_answered(void *data);
+static void take_text(void);
+
+static void
+ask_anew(void)
+{
+	zwp_input_method_v2_destroy(typing_wl.text);
+	take_text();
+	next = (struct field){0};
+	entered = anew.left = anew.wanted = false;
+	anew.on = true;
+	anew.at = ui_now();
+	ui_timer_stop(&anew.timer);
+	anew.timer = ui_timer(NO_ANSWER, not_answered, NULL);
+	typing_flush();
+}
+
+static void
+judge_tap(void)
+{
+	const double age = ui_now() - tapped.at;
+	const bool here = typing_field.active && !strcmp(typing_window, tapped.win);
+	// The click was for a dialog, or for the window behind one: that is why the application enters its field once more. Whether it
+	// was for the field too shows only where the cursor is.
+	const bool dialog = typing_dialog_since(tapped.at);
+	const double late = !strcmp(tapped.win, given.win) ? GIVEN : LATE;
+	if (!tapped.win[0]) {
+		return;
+	}
+	if (keyboard_on()) {
+		tap_over(false);
+	} else if (here && (dialog ? moved_at : said_at) >= tapped.at - EARLY) {
+		tap_over(true);
+	} else if (anew.on) {
+		ui_timer_stop(&tapped.timer); // the answer goes on with it, or that there is none
+	} else if (age < SILENT) {
+		judge_tap_at(SILENT);
+	} else if (here && !dialog && (typing_field.purpose == PURPOSE_TERMINAL || !typing_field.placed)) {
+		tap_over(true); // it never says anything. All of such a window is one field
+	} else if (here && can_compare() && age < ASKED_FOR) {
+		if (quiet()) {
+			ask_anew();
+		} else {
+			judge_tap_at(age + 0.05);
+		}
+	} else if (age < late) {
+		judge_tap_at(late);
+	} else {
+		tap_over(false);
+	}
+}
+
+static void
+not_asked_any_more(void)
+{
+	ui_timer_stop(&anew.timer);
+	anew.on = anew.left = anew.wanted = false;
+}
+
+static void
+not_answered(void *data)
+{
+	(void)data;
+	anew.timer = 0;
+	not_asked_any_more();
+	next = (struct field){0};
+	entered = false;
+	field_update(); // the field is gone. An application that has only been busy enters it again
+	judge_tap();
+}
+
+// There is another text than before the click. GTK 3 does not tell when the application changes it, because of a button for
+// instance, and the cursor stays in front of a new text, or behind the words that it was behind; a button that types moves it by
+// one character. A click into another line of a longer text has other words in front of it, or finds an empty line.
+static bool
+changed_by_itself(const struct field *was, const struct field *now)
+{
+	const char *a = was->before, *b = now->before;
+	while (*a && *a == *b) {
+		a++;
+		b++;
+	}
+	return now->placed && !now->empty && (now->cursor == 0 || g_utf8_strlen(a, -1) + g_utf8_strlen(b, -1) <= 1);
+}
+
+// "done", while the application is asked
+static void
+answered(void)
+{
+	const struct field was = typing_field;
+	const struct win *w = win_focused();
+	keep_secret(&next);
+	bool same_text = next.placed && next.sum == was.sum && next.empty == was.empty;
+	if (!next.active) {
+		// First it lets go of the field. Before that it may say something that it has had in mind already.
+		if (anew.left) {
+			ui_timer_stop(&anew.timer);
+			anew.timer = ui_timer(NO_FIELD, not_answered, NULL);
+		}
+		bool by_itself = !anew.left && same_text;
+		anew.left = false;
+		next = (struct field){0};
+		if (by_itself) {
+			said();
+		}
+		return;
+	}
+	const bool earlier = anew.at <= tapped.at; // it was asked before the click
+	const bool quick = ui_now() - anew.at < BUSY;
+	not_asked_any_more();
+	if (!typing_window[0] || !w || strcmp(w->id, typing_window) != 0 || next.hint != was.hint || next.purpose != was.purpose) {
+		field_update(); // another one has taken its place
+		came_in();
+		return;
+	}
+	entered = false;
+	shown = (struct preedit){0};
+	taken();
+	typing_field = next;
+	if (typing_field.empty != was.empty || strcmp(typing_field.before, was.before) != 0) {
+		keyboard_field_changed(false);
+	}
+	bool moved = same_text ? next.cursor != was.cursor || next.anchor != was.anchor : !changed_by_itself(&was, &next);
+	// An application that was busy reads the click and the question in one go, and GTK 3 answers before it looks at the click. It gets
+	// to that in a moment, and what it says then would be lost with this input method. So only a second answer says no, and a quick one.
+	if (moved && !earlier) {
+		tap_over(true);
+	} else if (tapped.awake && quick) {
+		tap_over(false);
+	} else if (tapped.win[0]) {
+		tapped.awake = !earlier;
+		judge_tap_at(ui_now() - tapped.at + BUSY);
+	}
+	pump();
+}
+
+void
+typing_tapped_too_early(void)
+{
+	tapped.too_early = true;
+}
+
+void
+typing_tapped(const char *win, double x, double y)
+{
+	tap_over(false);
+	if (!strcmp(win, given.win) && !(given.owed && ui_now() - given.at < GIVEN)) {
+		given.win[0] = 0;
+	}
+	if (!keyboard_on() && !keys_held()) {
+		copy_str(tapped.win, sizeof(tapped.win), win);
+		tapped.x = x;
+		tapped.y = y;
+		tapped.at = ui_now();
+		tapped.awake = false;
+		tapped.too_early = shell_front() != NULL; // the fingers had closed before the panel came up, or it would have closed
+		taking.due = false; // nothing may make the application say something now that is not about the click
+		taking.left = 0;
+		judge_tap();
+	}
+}
+
+void
+typing_look(void)
+{
+	anew.wanted = true;
+	pump();
+}
+
+static void
+look_when_quiet(void)
+{
+	if (anew.wanted && (keyboard_on() || !can_compare())) {
+		anew.wanted = false;
+	} else if (anew.wanted && quiet()) {
+		ask_anew();
+	}
+}
+
 void
 typing_changed(unsigned what)
 {
+	look_at_con();
 	if ((what & CH_WINS) && !keys_held()) {
 		const struct win *w = win_focused();
 		// sway leaves the focus with a window that the user has minimised.
@@ -1128,6 +1562,9 @@ typing_changed(unsigned what)
 			leave_field();
 		} else if (typing_field.active && w && !typing_window[0]) {
 			enter_field(w->id);
+		} else if (typing_field.active && w && strcmp(typing_window, w->id) != 0 && ui_now() - entered_at < NEW_WINDOW) {
+			copy_str(typing_window, sizeof(typing_window), w->id);
+			keyboard_in_new_window();
 		}
 		look_at_window();
 	}
@@ -1145,13 +1582,19 @@ static bool was_held;
 void
 typing_held(void)
 {
-	const struct own *now = owns[HOLD_PAD] ? owns[HOLD_PAD] : keys_held_by(HOLD_MODE) ? NULL : owns[HOLD_FIELD];
+	const struct own *now = owns[HOLD_PAD]              ? owns[HOLD_PAD]
+	                        : keys_held_by(HOLD_MODE) ? NULL
+	                        : owns[HOLD_FIELD]        ? owns[HOLD_FIELD]
+	                                                  : owns[HOLD_LESSON];
 	bool had = typing_for_own();
 	if (now == own && keys_held() == was_held) {
 		return;
 	}
 	was_held = keys_held();
 	own = now;
+	if (was_held) {
+		tap_over(false);
+	}
 	if (was_held && typing_window[0]) {
 		leave_field();
 	}
@@ -1217,6 +1660,7 @@ on_deactivate(void *data, struct zwp_input_method_v2 *im)
 	(void)im;
 	next = (struct field){0};
 	entered = false;
+	anew.left = true;
 	real_left(); // at once: the window may be about to go
 	typing_flush();
 }
@@ -1226,9 +1670,11 @@ on_surrounding_text(void *data, struct zwp_input_method_v2 *im, const char *text
 {
 	(void)data;
 	(void)im;
-	(void)anchor;
 	size_t end = strlen(text);
-	next.tells = true;
+	next.tells = next.placed = true;
+	next.cursor = cursor;
+	next.anchor = anchor;
+	next.empty = !end;
 	next.sum = 0;
 	for (size_t i = 0; i < end; i++) {
 		next.sum = next.sum * 31 + (unsigned char)text[i] + 1;
@@ -1271,7 +1717,29 @@ on_done(void *data, struct zwp_input_method_v2 *im)
 	(void)data;
 	(void)im;
 	wl.serial++;
+	if (anew.on) {
+		answered();
+		return;
+	}
+	const struct field old = typing_field, *now = &typing_field;
+	bool came = entered;
+	anew.left = false;
+	if (!wl.echo) {
+		ui_timer_stop(&taking.timer);
+		taking.wait = false;
+		taking.due = taking.due || (taking.left > 0 && ui_now() - taking.at < NEWS);
+	}
 	field_update();
+	// A click into a field leaves its text alone. When that is another one, a button beside the field may have done it.
+	const bool same_text = now->sum == old.sum && now->empty == old.empty;
+	if (now->active && !came && same_text && (now->cursor != old.cursor || now->anchor != old.anchor)) {
+		moved_at = ui_now();
+	}
+	if (now->active && came) {
+		came_in();
+	} else if (now->active && same_text) {
+		said();
+	}
 }
 
 static void set_up(void *data);
@@ -1302,6 +1770,7 @@ on_unavailable(void *data, struct zwp_input_method_v2 *im)
 	real_lost();
 	zwp_input_method_v2_destroy(im);
 	typing_wl.text = NULL;
+	not_asked_any_more();
 	next = (struct field){0};
 	field_update();
 	wl.retry = ui_timer(5, set_up, NULL);
@@ -1317,6 +1786,14 @@ static const struct zwp_input_method_v2_listener text_events = {
     .unavailable = on_unavailable,
 };
 
+static void
+take_text(void)
+{
+	wl.serial = 0;
+	typing_wl.text = zwp_input_method_manager_v2_get_input_method(wl.text_manager, typing_wl.seat);
+	zwp_input_method_v2_add_listener(typing_wl.text, &text_events, NULL);
+}
+
 // Makes what can be made from the globals that are known. The keyboard is made long before it is needed: applications
 // see that there is one and have the time to listen to it.
 static void
@@ -1329,9 +1806,7 @@ set_up(void *data)
 		zwp_virtual_keyboard_v1_keymap(wl.keys, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, keymap_fd, keymap_size);
 	}
 	if (typing_wl.seat && wl.text_manager && !typing_wl.text) {
-		wl.serial = 0;
-		typing_wl.text = zwp_input_method_manager_v2_get_input_method(wl.text_manager, typing_wl.seat);
-		zwp_input_method_v2_add_listener(typing_wl.text, &text_events, NULL);
+		take_text();
 		if (!wl.check) {
 			wl.check = wl_display_sync(typing_wl.display);
 			wl_callback_add_listener(wl.check, &check_events, NULL);
@@ -1439,6 +1914,7 @@ disconnected(void)
 	memset(&typing_wl, 0, sizeof(typing_wl));
 	forget();
 	ntyped = nstrokes = 0;
+	not_asked_any_more();
 	next = (struct field){0};
 	field_update();
 	wl.retry = ui_timer(1, connect_compositor, NULL);
@@ -1451,15 +1927,20 @@ on_compositor(int fd, short revents, void *data)
 	(void)data;
 	struct wl_display *d = typing_wl.display;
 	bool ok = true;
+	reading = true;
 	while (ok && wl_display_prepare_read(d) != 0) {
 		ok = wl_display_dispatch_pending(d) >= 0;
 	}
-	ok = ok && wl_display_read_events(d) >= 0 && wl_display_dispatch_pending(d) >= 0;
+	ok = ok && wl_display_read_events(d) >= 0;
+	sway_hear(); // which window has the keyboard, before the field in it is entered; and which keys it has used for itself
+	ok = ok && wl_display_dispatch_pending(d) >= 0;
+	real_heard();
+	reading = false;
 	// libwayland reports no error when the compositor has ended in the middle of a message.
 	if (!ok || wl.over || (revents & POLLHUP)) {
 		disconnected();
 	} else {
-		typing_flush();
+		pump(); // now the keyboard is given back when it is not needed here any more
 	}
 }
 

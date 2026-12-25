@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSL-1.0
 /*
  * candidates.c - Chinese with a real keyboard (desktop/docs/05-shell.md 9.8): its keys come here first, and a small bar at
- * the text cursor shows the pinyin and five words with numbers.
+ * the text cursor shows the words, one row of them with numbers. The pinyin stands in the text field itself.
  *
  * The keys come through a grab of zwp_input_method_v2. Those that are not for psl-pinyin go on to the application from a
  * virtual keyboard with the same keymap: sway does not send its keys into the grab, because both belong to one client.
@@ -45,6 +45,7 @@ static struct
 	} held;         // it was not for the application, which therefore does not repeat it
 	uint32_t alone; // shift, and nothing else has been pressed since
 	double alone_at;
+	bool bound; // sway has used a key for itself, and nothing has come here since then
 } real;
 
 static struct
@@ -215,7 +216,7 @@ on_key(void *data, struct zwp_input_method_keyboard_grab_v2 *grab, uint32_t seri
 	}
 	typing_real_key(time, code, !pressed, sym, shift, ctrl, false);
 	if (pressed) {
-		real.alone = (sym == XKB_KEY_Shift_L || sym == XKB_KEY_Shift_R) && !others ? code : 0;
+		real.alone = (sym == XKB_KEY_Shift_L || sym == XKB_KEY_Shift_R) && !others && !real.bound ? code : 0;
 		real.alone_at = ui_now();
 	} else if (code == real.alone) {
 		real.alone = 0;
@@ -229,6 +230,13 @@ void
 real_bound(void)
 {
 	real.alone = 0;
+	real.bound = true;
+}
+
+void
+real_heard(void)
+{
+	real.bound = false;
 }
 
 static void
@@ -305,19 +313,20 @@ real_fit(bool want, bool busy)
  * before a key that may close the window does.
  */
 
-#define PAD 6.0
-#define LINE 22.0  // the pinyin
-#define ROW 48.0   // the words
-#define ARROW 56.0 // to further words
-#define MARK 48.0  // the language, for a moment
+#define PAD 4.0      // at both ends
+#define ROW 50.0     // it is one row
+#define SHORTEST 56.0
+#define NUMBER 30.0  // of a word goes to its number and the edges
+#define ARROW 56.0   // to further words
+#define MARK 48.0    // the language, for a moment
 
 static const struct ui_text word_style = {.size = 22}, number_style = {.size = 13, .rgb = UI_TEXT2},
-                            pinyin_style = {.size = 16, .rgb = UI_TEXT2};
+                            wait_style = {.size = 18, .rgb = UI_TEXT2};
 
 static const char *
-line_text(void)
+wait_text(void)
 {
-	return typing_waits() ? T("Getting the words ready …", "正在准备词库…") : typing_words.preedit;
+	return T("Getting the words ready …", "正在准备词库…");
 }
 
 static const struct pinyin *
@@ -326,68 +335,73 @@ words(void)
 	return typing_more.n ? &typing_more : &typing_words;
 }
 
-static void
-add_spot(double *x, double w, int word, int turn)
+static double
+add_spot(struct spot *spots, int *n, double x, double w, int word, int turn)
 {
-	bar.spots[bar.nspots++] = (struct spot){*x, w, word, turn};
-	*x += w;
+	spots[(*n)++] = (struct spot){x, w, word, turn};
+	return x + w;
 }
 
-// Puts five words side by side and returns the width of it all. sway aligns the bar with the cursor, to the left or to the
-// right: one of the two always has room for half the window. When that is not enough it goes without the arrows, for which
-// there are keys, and then long words are cut.
-static double
-place_words(void)
+// Puts words side by side, as many as have room, and an arrow for each side on which there are others. Returns how many words
+// that are. sway lets the bar begin at the cursor, or end there when it does not fit and has more room on that side: one of the
+// two always has half the window, and nobody says which.
+static int
+place_words(struct spot spots[BAR_WORDS + 2], int *nspots, double *width)
 {
 	const struct pinyin *p = words();
 	const struct win *win = win_focused();
-	const double shortest = 60, room = fmin(fmax(win ? floor(win->w / 2) : 0, 440), 640);
-	double longest = room, x;
-	int n = p->n < BAR_WORDS ? p->n : BAR_WORDS;
-	bool arrows = p->from > 0 || p->more || p->n > n;
-	for (;;) {
-		x = PAD;
-		bar.nspots = 0;
+	const double own = win ? floor(win->w) : 1280, room = fmin(fmin(fmax(floor(own / 2), 300), 740), own);
+	for (int n = p->n < BAR_WORDS ? p->n : BAR_WORDS;; n--) {
+		bool back = p->from > 0, forth = p->more || p->n > n;
+		const double longest = n > 1 ? room : fmax(room - 2 * PAD - ARROW * (back + forth), SHORTEST); // the only one is cut
+		double x = PAD;
+		*nspots = 0;
 		for (int i = 0; i < n; i++) {
-			add_spot(&x, fmin(fmax(ceil(ui_text_width(p->word[i], word_style)) + 34, shortest), longest), p->from + i, 0);
+			double w = fmax(ceil(ui_text_width(p->word[i], word_style)) + NUMBER, SHORTEST);
+			x = add_spot(spots, nspots, x, fmin(w, longest), p->from + i, 0);
 		}
-		if (arrows) {
-			add_spot(&x, ARROW, 0, -1);
-			add_spot(&x, ARROW, 0, 1);
+		x = back ? add_spot(spots, nspots, x, ARROW, 0, -1) : x;
+		x = forth ? add_spot(spots, nspots, x, ARROW, 0, 1) : x;
+		*width = x + PAD;
+		if (*width <= room || n <= 1) {
+			return n;
 		}
-		if (x + PAD <= room || (!arrows && longest == shortest)) {
-			break;
-		}
-		longest = arrows ? longest : fmax(longest - 10, shortest);
-		arrows = false;
 	}
-	return fmax(x + PAD, fmin(ceil(ui_text_width(line_text(), pinyin_style)) + 2 * PAD + 22, room));
+}
+
+int
+real_shows(void)
+{
+	struct spot spots[BAR_WORDS + 2];
+	int nspots;
+	double width;
+	return place_words(spots, &nspots, &width);
 }
 
 static void
 draw_words(cairo_t *cr, double w, double h)
 {
 	const struct pinyin *p = words();
-	const double room = w - 2 * PAD - 11;
 	ui_plate(cr, 0, 0, w, h, 14);
-	ui_text_mid(cr, text_tail(line_text(), room, pinyin_style), PAD + 11, PAD + LINE / 2, room, pinyin_style);
+	if (typing_waits()) {
+		ui_text_mid(cr, wait_text(), PAD + 10, h / 2, w - 2 * PAD - 20, wait_style);
+	}
 	for (int i = 0; i < bar.nspots; i++) {
 		const struct spot *s = &bar.spots[i];
-		const double y = PAD + LINE, cy = y + ROW / 2;
+		const double y = 3, bh = h - 2 * y;
 		bool hot = i == bar.hot;
 		if (hot || i == 0) {
-			ui_box(cr, s->x + 2, y + 2, s->w - 4, ROW - 4, 10, hot ? UI_TILE_HOT : UI_TILE, 1);
+			ui_box(cr, s->x + 1, y, s->w - 2, bh, 10, hot ? UI_TILE_HOT : UI_TILE, 1);
 		}
 		if (s->turn) {
-			bool any = s->turn > 0 ? p->more || p->n > BAR_WORDS : p->from > 0;
-			ui_icon(cr, s->turn > 0 ? "chevron-right" : "chevron-left", s->x + s->w / 2, cy, 22, UI_TEXT, any ? 1 : 0.3);
+			ui_icon(cr, s->turn > 0 ? "chevron-right" : "chevron-left", s->x + s->w / 2, h / 2, 22, UI_TEXT, 1);
 		} else {
 			const char number[] = {(char)('1' + i), 0};
-			ui_text_mid(cr, number, s->x + 11, cy + 1, 12, number_style);
-			ui_text_mid(cr, p->word[s->word - p->from], s->x + 24, cy, s->w - 32, word_style);
+			ui_text_mid(cr, number, s->x + 10, h / 2 + 1, 12, number_style);
+			ui_text_mid(cr, p->word[s->word - p->from], s->x + 22, h / 2, s->w - NUMBER + 2, word_style); // 2: rounding
 		}
 		if (hot) {
-			ui_ring(cr, s->x + 2, y + 2, s->w - 4, ROW - 4, 10);
+			ui_ring(cr, s->x + 1, y, s->w - 2, bh, 10);
 		}
 	}
 }
@@ -466,7 +480,7 @@ static int
 spot_at(double x, double y)
 {
 	for (int i = 0; i < bar.nspots; i++) {
-		if (y >= PAD + LINE && x >= bar.spots[i].x && x < bar.spots[i].x + bar.spots[i].w) {
+		if (y >= 0 && x >= bar.spots[i].x && x < bar.spots[i].x + bar.spots[i].w) {
 			return i;
 		}
 	}
@@ -477,16 +491,19 @@ void
 real_words(void)
 {
 	bool never = typing_words_behind();
-	if (real.grab && can_show() && typing_by_real() && !never && (typing_words.input[0] || typing_waits())) {
+	if (real.grab && can_show() && typing_by_real() && !never && (typing_waits() || (typing_words.input[0] && words()->n))) {
 		ui_timer_stop(&bar.mark_timer);
 		bar.mark[0] = 0;
-		double w = place_words();
+		double w = ceil(ui_text_width(wait_text(), wait_style)) + 2 * PAD + 21;
+		if (typing_waits()) {
+			bar.nspots = 0;
+		} else {
+			place_words(bar.spots, &bar.nspots, &w);
+		}
 		bar.hot = spot_at(bar.x, bar.y);
-		show(w, 2 * PAD + LINE + (bar.nspots ? ROW : 0), draw_words);
-	} else if (!bar.mark[0]) {
-		hide();
-	} else if (never) {
-		real_left();
+		show(w, ROW, draw_words);
+	} else if (!bar.mark[0] || typing_words.input[0] || never) {
+		real_left(); // the language stays there until the next key
 	}
 }
 
@@ -627,6 +644,12 @@ static const struct wl_seat_listener seat_events = {.capabilities = on_capabilit
  * It comes and goes with the connection.
  */
 
+bool
+real_there(void)
+{
+	return real.grab || bar.surface;
+}
+
 void
 real_connected(void)
 {
@@ -670,7 +693,7 @@ draw_panel(struct panel *p, cairo_t *cr)
 	for (int i = 0; i < bar.nspots; i++) {
 		char name[32];
 		snprintf(name, sizeof(name), "spot-%d", i + 1);
-		ui_region(p, name, UI_BUTTON, bar.spots[i].x, PAD + LINE, bar.spots[i].w, ROW);
+		ui_region(p, name, UI_BUTTON, bar.spots[i].x, 0, bar.spots[i].w, ROW);
 		bar.hot = ui_hot(p, name) ? i : bar.hot;
 	}
 	draw_words(cr, p->w, p->h);
@@ -679,8 +702,8 @@ draw_panel(struct panel *p, cairo_t *cr)
 void
 real_shots(const char *dir)
 {
-	struct panel p = {.id = "words", .kind = "keyboard", .draw = draw_panel};
-	p.w = place_words();
-	p.h = 2 * PAD + LINE + ROW;
+	struct panel p = {.id = "words", .kind = "keyboard", .h = ROW, .draw = draw_panel};
+	place_words(bar.spots, &bar.nspots, &p.w);
 	ui_shot(&p, dir, "", "spot-2", NULL);
+	bar.nspots = 0;
 }
